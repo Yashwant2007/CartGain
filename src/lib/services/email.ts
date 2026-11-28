@@ -207,11 +207,15 @@ export const EmailTemplates = {
     const ctaLabel = opts?.cta?.trim() || 'Complete Your Order'
     const showEmoji = opts?.emoji !== false
     const itemCount = items?.length || 0
+    const hasCartTotal = Number.isFinite(Number(cartTotal)) && Number(cartTotal) > 0
+    const cartTotalText = hasCartTotal ? Number(cartTotal).toFixed(2) : ''
     const itemsHtml = (items || [])
       .map((item: any) => {
         const img = safeImageSrc(item.image)
         const qty = item.quantity || 1
-        const price = Number(item.price || 0).toFixed(2)
+        const rawPrice = Number(item.price)
+        const hasPrice = Number.isFinite(rawPrice) && rawPrice > 0
+        const price = hasPrice ? rawPrice.toFixed(2) : ''
         return `
         <tr>
           <td style="padding: 16px 0; border-bottom: 1px solid #f1f5f9;">
@@ -229,7 +233,7 @@ export const EmailTemplates = {
                   ${item.description ? `<div style="font-size: 13px; color: #64748b; margin-top: 4px;">${escapeHtml(item.description)}</div>` : ''}
                   <div style="margin-top: 10px; display: flex; align-items: center; justify-content: space-between;">
                     <div style="font-size: 13px; color: #475569;">Qty: <strong style="color: #0f172a;">${qty}</strong></div>
-                    <div style="font-size: 16px; font-weight: 700; color: #4f46e5;">${escapeHtml(currencySymbol)}${price}</div>
+                    ${hasPrice ? `<div style="font-size: 16px; font-weight: 700; color: #4f46e5;">${escapeHtml(currencySymbol)}${price}</div>` : ''}
                   </div>
                 </td>
               </tr>
@@ -280,10 +284,13 @@ export const EmailTemplates = {
                 ${itemsHtml}
               </table>
 
+              ${
+                hasCartTotal
+                  ? `
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-top: 20px;">
                 <tr>
                   <td style="text-align: right; font-size: 16px; color: #475569;">Subtotal</td>
-                  <td style="text-align: right; font-size: 16px; font-weight: 700; color: #0f172a; width: 140px;">${escapeHtml(currencySymbol)}${Number(cartTotal || 0).toFixed(2)}</td>
+                  <td style="text-align: right; font-size: 16px; font-weight: 700; color: #0f172a; width: 140px;">${escapeHtml(currencySymbol)}${cartTotalText}</td>
                 </tr>
                 <tr>
                   <td colspan="2" style="padding-top: 16px;">
@@ -292,9 +299,12 @@ export const EmailTemplates = {
                 </tr>
                 <tr>
                   <td style="padding-top: 16px; text-align: right; font-size: 18px; font-weight: 700; color: #0f172a;">Total</td>
-                  <td style="padding-top: 16px; text-align: right; font-size: 22px; font-weight: 800; color: #0f172a;">${escapeHtml(currencySymbol)}${Number(cartTotal || 0).toFixed(2)}</td>
+                  <td style="padding-top: 16px; text-align: right; font-size: 22px; font-weight: 800; color: #0f172a;">${escapeHtml(currencySymbol)}${cartTotalText}</td>
                 </tr>
               </table>
+              `
+                  : ''
+              }
 
               ${
                 opts?.offer

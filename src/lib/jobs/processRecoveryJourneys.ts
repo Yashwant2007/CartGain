@@ -1,21 +1,19 @@
 import prisma from '@/lib/db'
 import { canSendToIdentity } from '@/lib/recovery/journeys/service'
-import { sendEmail } from '@/lib/services/email'
-import { sendWhatsAppMessage } from '@/lib/services/whatsapp'
+import { EmailTemplates, sendEmail } from '@/lib/services/email'
+import { WhatsAppTemplates, sendWhatsAppMessage } from '@/lib/services/whatsapp'
 import { isWhatsAppConfigured, resolveWhatsAppUtilityTemplateName } from '@/lib/whatsapp/config'
 import { decideWhatsAppMessage } from '@/lib/whatsapp/decision'
 import { buildOptOutUrl } from '@/lib/opt-out'
 import { isWithinQuietHours } from '@/lib/conversation/variety'
-import { loadStoreVoiceSettings } from '@/lib/conversation/store'
-
-function escapeHtml(value: unknown): string {
-  return String(value ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
-}
+import { loadStoreVoiceSettings, type StoreVoiceSettings } from '@/lib/conversation/store'
+import { DEFAULT_VOICE } from '@/lib/conversation/voice'
+import { composeRecoveryMessage, singleLineMessage, stripLeadingGreeting } from '@/lib/conversation/recovery'
+import { trustedFirstName } from '@/lib/conversation/facts'
+import { buildRecoveryOfferLine } from '@/lib/recovery/offer-line'
+import { buildRecoveryLink, isSafeDiscountCode, type RecoveryLinkKind } from '@/lib/recovery/links'
+import { getRecoveryShortLink } from '@/lib/recovery/short-links'
+import { currencySymbolFor } from '@/lib/bargain/i18n'
 
 function safeHttpUrl(value: unknown): string | null {
   if (typeof value !== 'string' || !value.trim()) return null
@@ -33,6 +31,75 @@ function storefrontBase(store: any): string {
   if (/^https?:\/\//i.test(domain)) return domain.replace(/\/$/, '')
   if (domain.includes('.')) return `https://${domain}`
   return `https://${domain}.myshopify.com`
+}
+
+function itemImage(value: any): string | null {
+  if (!value || typeof value !== 'object') return safeHttpUrl(typeof value === 'string' ? value : null)
+  return (
+    safeHttpUrl(value.src) ||
+    safeHttpUrl(value.url) ||
+    safeHttpUrl(value.image_url) ||
+    safeHttpUrl(value.featured_image?.src) ||
+    safeHttpUrl(value.featured_image?.url) ||
+    null
+  )
+}
+
+function journeyItems(raw: unknown, productTitle: string | null, productImage: string | null): any[] {
+  const fromCart = Array.isArray(raw)
+    ? raw
+        .map((entry: any) => {
+          if (!entry || typeof entry !== 'object') return null
+          const name = String(
+            entry.title ?? entry.name ?? entry.productTitle ?? entry.product_title ?? '',
+          ).trim().slice(0, 120)
+          if (!name) return null
+          const price = Number(entry.finalPrice ?? entry.final_price ?? entry.price ?? entry.linePrice ?? entry.line_price ?? 0)
+          const qty = Number(entry.quantity ?? 1)
+          const description = String(entry.variantTitle ?? entry.variant_title ?? entry.description ?? '').trim().slice(0, 140)
+          const image = itemImage(entry.image ?? entry.featured_image ?? entry.image_url)
+          return {
+            name,
+            price: Number.isFinite(price) && price > 0 ? price : 0,
+            quantity: Number.isFinite(qty) && qty > 0 ? Math.floor(qty) : 1,
+            description,
+            image: image || productImage,
+          }
+        })
+        .filter(Boolean)
+    : []
+  if (fromCart.length) return fromCart.slice(0, 8)
+  return productTitle
+    ? [{ name: productTitle.slice(0, 120), price: 0, quantity: 1, description: '', image: productImage }]
+    : []
+}
+
+async function trackedLink(opts: {
+  cartId: string
+  channel: 'email' | 'whatsapp'
+  kind: RecoveryLinkKind
+  appUrl: string
+  discountCode?: string | null
+}): Promise<{ code: string; url: string }> {
+  const discountCode = opts.kind === 'checkout' ? opts.discountCode || '' : ''
+  const short = await getRecoveryShortLink({
+    cartId: opts.cartId,
+    channel: opts.channel,
+    kind: opts.kind,
+    discountCode,
+    appUrl: opts.appUrl,
+  }).catch(() => null)
+  if (short) return short
+  return {
+    code: '',
+    url: buildRecoveryLink({
+      appUrl: opts.appUrl,
+      cartId: opts.cartId,
+      channel: opts.channel,
+      kind: opts.kind,
+      discountCode,
+    }),
+  }
 }
 
 export async function processRecoveryJourneys(limit = 50) {
@@ -67,7 +134,7 @@ export async function processRecoveryJourneys(limit = 50) {
 
       const store = await prisma.store.findUnique({
         where: { id: journey.storeId },
-        select: { id: true, name: true, domain: true, isActive: true },
+        select: { id: true, name: true, domain: true, currency: true, isActive: true },
       })
       if (!store?.isActive) {
         await prisma.recoveryJourney.update({
@@ -78,10 +145,23 @@ export async function processRecoveryJourneys(limit = 50) {
         continue
       }
 
+      let cart: any = null
       if (journey.cartId) {
-        const cart = await prisma.cart.findUnique({
+        cart = await prisma.cart.findUnique({
           where: { id: journey.cartId },
-          select: { id: true, isRecovered: true, convertedAt: true, platformStatus: true, recoveredCart: { select: { id: true } } },
+          select: {
+            id: true,
+            cartId: true,
+            items: true,
+            totalValue: true,
+            currency: true,
+            platform: true,
+            recoveryUrlStatus: true,
+            isRecovered: true,
+            convertedAt: true,
+            platformStatus: true,
+            recoveredCart: { select: { id: true } },
+          },
         })
         const purchased = Boolean(
           cart?.recoveredCart ||
@@ -115,10 +195,15 @@ export async function processRecoveryJourneys(limit = 50) {
         continue
       }
 
-      const voice = await loadStoreVoiceSettings(store.id).catch(() => null)
+      const storedVoice = await loadStoreVoiceSettings(store.id).catch(() => null)
+      const voice: StoreVoiceSettings = storedVoice || {
+        ...DEFAULT_VOICE,
+        quietHoursStart: null,
+        quietHoursEnd: null,
+      }
       if (
-        voice?.quietHoursStart != null &&
-        voice?.quietHoursEnd != null &&
+        voice.quietHoursStart != null &&
+        voice.quietHoursEnd != null &&
         isWithinQuietHours(new Date(), { start: voice.quietHoursStart, end: voice.quietHoursEnd })
       ) {
         await prisma.recoveryJourney.update({
@@ -148,17 +233,46 @@ export async function processRecoveryJourneys(limit = 50) {
         ? meta.productTitle.trim().slice(0, 200)
         : null
       const productUrl = safeHttpUrl(meta.productUrl)
-      const cartUrl = safeHttpUrl(meta.cartUrl)
-      const productImage = safeHttpUrl(meta.productImage)
+      const productImage = safeHttpUrl(meta.productImage) || safeHttpUrl(meta.image)
       const fallbackCartUrl = `${storefrontBase(store)}/cart`
-      const destination = cartUrl || productUrl || fallbackCartUrl
-      const firstName = (identity?.name || 'there').split(' ')[0]
-      const subject = productTitle
-        ? `Still thinking about ${productTitle} at ${store.name}?`
-        : `Your picks at ${store.name} are waiting`
-      const bodyText = productTitle
-        ? `The ${productTitle} you chose at ${store.name} is still waiting. Pick up where you left off: ${destination}`
-        : `Your picks at ${store.name} are still waiting. Finish whenever you are ready: ${destination}`
+      const firstName = trustedFirstName(identity?.name) ||
+        trustedFirstName(email ? String(email).split('@')[0] : null) ||
+        'there'
+      const currencySymbol = currencySymbolFor(store.currency || cart?.currency || 'USD')
+      const items = journeyItems(cart?.items, productTitle, productImage)
+      const cartTotal = Number(cart?.totalValue) || 0
+      const productSummary = items.map((item) => item.name).join(', ').slice(0, 140) || productTitle || 'cart'
+      const headerImage = itemImage(items.find((item) => item.image)?.image) ||
+        productImage ||
+        process.env.WHATSAPP_TEMPLATE_HEADER_IMAGE_URL ||
+        'https://cart-gain.com/logo.png'
+      const discountCode = isSafeDiscountCode(meta.discountCode) ? meta.discountCode : null
+
+      const cartLink = cart
+        ? await trackedLink({ cartId: cart.id, channel: 'email', kind: 'cart', appUrl, discountCode })
+        : null
+      const checkoutLink = cart
+        ? await trackedLink({ cartId: cart.id, channel: 'email', kind: 'checkout', appUrl, discountCode })
+        : null
+      const bargainLink = cart
+        ? await trackedLink({ cartId: cart.id, channel: 'email', kind: 'bargain', appUrl })
+        : null
+      const cartUrl = cartLink?.url || safeHttpUrl(meta.cartUrl) || productUrl || fallbackCartUrl
+      const checkoutUrl = checkoutLink?.url || cartUrl
+      const bargainUrl = bargainLink?.url || null
+
+      const sharedFacts = {
+        storeId: store.id,
+        storeName: store.name,
+        currencySymbol,
+        customerName: identity?.name || firstName,
+        items,
+        total: cartTotal,
+        cartUrl,
+        step: 0,
+        maxRounds: 1,
+        voice,
+      }
 
       let didSend = false
       const whatsappGate = await canSendToIdentity(identity, 'whatsapp')
@@ -180,35 +294,52 @@ export async function processRecoveryJourneys(limit = 50) {
           if (decision.action.kind === 'skip') {
             console.warn(`journey whatsapp skipped: ${decision.reason}`)
           } else {
-            const result =
-              decision.action.kind === 'send_free_form'
-                ? await sendWhatsAppMessage({
-                    to: phone,
-                    content: `${bodyText}\n\nClaim Your Item: ${destination}`,
-                  })
-                : await sendWhatsAppMessage({
-                    to: phone,
-                    templateName:
-                      decision.action.kind === 'send_utility_template'
-                        ? decision.action.templateName
-                        : process.env.WHATSAPP_TEMPLATE_REMINDER || 'cart_reminders',
-                    templateParams: {
-                      header: {
-                        type: 'image',
-                        imageUrl:
-                          productImage ||
-                          process.env.WHATSAPP_TEMPLATE_HEADER_IMAGE_URL ||
-                          'https://cart-gain.com/logo.png',
-                      },
-                      body: [
-                        firstName,
-                        productTitle
-                          ? `Your ${productTitle} at ${store.name} is still waiting 🛒`
-                          : `Your picks at ${store.name} are still waiting 🛒`,
-                        `Claim Your Item: ${destination}`,
-                      ],
+            const composed = await composeRecoveryMessage({
+              ...sharedFacts,
+              channel: 'whatsapp',
+            }).catch(() => null)
+            const body = composed?.body ||
+              `Your ${productSummary} at ${store.name} is waiting 🛒 finish it whenever you like!`
+            const offerLine = buildRecoveryOfferLine({
+              firstName,
+              storeName: store.name,
+              productSummary,
+              productPrice: items[0]?.price || null,
+              productQty: items[0]?.quantity || null,
+              currencySymbol,
+              code: discountCode,
+              linkType: 'checkout',
+              linkUrl: checkoutUrl,
+              includeLink: !checkoutLink?.code,
+            })
+            const result = decision.action.kind === 'send_free_form'
+              ? await sendWhatsAppMessage({
+                  to: phone,
+                  content: [
+                    singleLineMessage(stripLeadingGreeting(body, firstName)),
+                    offerLine,
+                    bargainUrl ? `Prefer to name your price? ${bargainUrl}` : '',
+                  ]
+                    .filter(Boolean)
+                    .join('\n\n'),
+                })
+              : await sendWhatsAppMessage({
+                  to: phone,
+                  templateName:
+                    decision.action.kind === 'send_utility_template'
+                      ? decision.action.templateName
+                      : WhatsAppTemplates.abandoned_cart.name,
+                  templateParams: WhatsAppTemplates.abandoned_cart.generateParams(
+                    firstName,
+                    singleLineMessage(stripLeadingGreeting(body, firstName)),
+                    offerLine,
+                    headerImage,
+                    {
+                      buttonUrlSuffix: checkoutLink?.code || undefined,
+                      buttonText: 'Complete Your Order',
                     },
-                  })
+                  ),
+                })
             if (result.success || result.messageId) {
               didSend = true
               await prisma.recoveryReminder.create({
@@ -233,10 +364,45 @@ export async function processRecoveryJourneys(limit = 50) {
       if (!didSend && email && emailGate.ok) {
         try {
           const optOutUrl = buildOptOutUrl(appUrl, { storeId: store.id, email })
+          const composed = await composeRecoveryMessage({
+            ...sharedFacts,
+            channel: 'email',
+          }).catch(() => null)
+          const subject = composed?.subject?.trim().slice(0, 80) ||
+            (productTitle
+              ? `Your ${productTitle} is waiting at ${store.name}`
+              : `Your picks at ${store.name} are waiting`)
+          const body = composed?.body ||
+            `Your ${productSummary} at ${store.name} is saved and ready when you are.`
+          const html = EmailTemplates.abandoned(
+            identity?.name || firstName,
+            items,
+            cartTotal,
+            cartUrl,
+            store.name,
+            currencySymbol,
+            body,
+            optOutUrl,
+            {
+              emoji: voice.emojiIntensity !== 'off',
+              checkoutUrl,
+              bargainUrl: bargainUrl || undefined,
+              headline: composed?.headline,
+              cta: cart ? composed?.cta : 'View Your Pick',
+            },
+          )
           const result = await sendEmail({
             to: email,
             subject,
-            html: `<p>Hi ${escapeHtml(firstName)}, ${escapeHtml(bodyText)}</p><p><a href="${escapeHtml(destination)}">Claim Your Item</a></p><p><a href="${escapeHtml(optOutUrl)}">Unsubscribe</a></p>`,
+            html,
+            text: [
+              body,
+              `Complete your order: ${checkoutUrl}`,
+              bargainUrl ? `Prefer to name your price? ${bargainUrl}` : '',
+              `Unsubscribe: ${optOutUrl}`,
+            ]
+              .filter(Boolean)
+              .join('\n\n'),
           } as any)
           if (result.success || result.messageId) {
             didSend = true

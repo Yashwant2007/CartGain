@@ -7,6 +7,7 @@ import { canSendToIdentity } from '@/lib/recovery/journeys/service'
 import { sendEmail } from '@/lib/services/email'
 import { sendWhatsAppMessage } from '@/lib/services/whatsapp'
 import { loadStoreVoiceSettings } from '@/lib/conversation/store'
+import { composeRecoveryMessage } from '@/lib/conversation/recovery'
 import { buildOptOutUrl } from '@/lib/opt-out'
 import { isWithinQuietHours } from '@/lib/conversation/variety'
 import { resolveWhatsAppUtilityTemplateName } from '@/lib/whatsapp/config'
@@ -26,9 +27,32 @@ jest.mock('@/lib/recovery/journeys/service', () => ({
   canSendToIdentity: jest.fn(async () => ({ ok: true })),
 }))
 
-jest.mock('@/lib/services/email', () => ({ sendEmail: jest.fn() }))
-jest.mock('@/lib/services/whatsapp', () => ({ sendWhatsAppMessage: jest.fn() }))
+jest.mock('@/lib/services/email', () => ({
+  ...(jest.requireActual('@/lib/services/email') as any),
+  sendEmail: jest.fn(),
+}))
+jest.mock('@/lib/services/whatsapp', () => ({
+  ...(jest.requireActual('@/lib/services/whatsapp') as any),
+  sendWhatsAppMessage: jest.fn(),
+}))
 jest.mock('@/lib/conversation/store', () => ({ loadStoreVoiceSettings: jest.fn() }))
+jest.mock('@/lib/conversation/recovery', () => ({
+  composeRecoveryMessage: jest.fn(async ({ channel }: any) => ({
+    body: channel === 'email'
+      ? 'Hi Priya! Your Sneaker is saved at Test Store. Finish it whenever you are ready.'
+      : 'your Sneaker at Test Store is waiting 🛒 finish it whenever you like!',
+    subject: channel === 'email' ? 'Your Sneaker is waiting ✨' : undefined,
+    headline: channel === 'email' ? 'Your Sneaker is waiting 🛒' : undefined,
+    cta: channel === 'email' ? 'Finish Checkout' : undefined,
+    source: 'fallback',
+    promptVersion: 'test',
+    variant: 'test',
+    issues: [],
+  })),
+  singleLineMessage: (value: string) => value.replace(/\s+/g, ' ').trim(),
+  stripLeadingGreeting: (value: string) => value.replace(/^Hi\s+[^\s]+\s*[!,.]\s*/i, ''),
+}))
+jest.mock('@/lib/recovery/short-links', () => ({ getRecoveryShortLink: jest.fn(async () => null) }))
 jest.mock('@/lib/opt-out', () => ({ buildOptOutUrl: jest.fn(() => 'https://cart-gain.com/opt-out?token=t') }))
 jest.mock('@/lib/conversation/variety', () => ({ isWithinQuietHours: jest.fn(() => false) }))
 jest.mock('@/lib/whatsapp/config', () => ({
@@ -42,6 +66,7 @@ const gateMock = canSendToIdentity as jest.Mock
 const emailMock = sendEmail as jest.Mock
 const whatsappMock = sendWhatsAppMessage as jest.Mock
 const voiceMock = loadStoreVoiceSettings as jest.Mock
+const composeMock = composeRecoveryMessage as jest.Mock
 const optOutMock = buildOptOutUrl as jest.Mock
 const quietMock = isWithinQuietHours as jest.Mock
 const utilityTemplateMock = resolveWhatsAppUtilityTemplateName as jest.Mock
@@ -119,7 +144,7 @@ describe('processRecoveryJourneys', () => {
     expect(emailMock).toHaveBeenCalledWith(
       expect.objectContaining({
         to: 'buyer@example.com',
-        subject: 'Still thinking about Sneaker at Test Store?',
+        subject: 'Your Sneaker is waiting ✨',
         html: expect.stringContaining('https://test-store.myshopify.com/products/sneaker'),
       }),
     )
@@ -140,6 +165,41 @@ describe('processRecoveryJourneys', () => {
       where: { id: 'journey-1' },
       data: expect.objectContaining({ status: 'SENT', reasonCode: null }),
     })
+  })
+
+  it('adds tracked checkout and bargain CTAs when a real cart exists', async () => {
+    prismaMock.recoveryJourney.findMany.mockResolvedValue([
+      journey({
+        cartId: 'cart-1',
+        metadata: {
+          productTitle: 'Sneaker',
+          productUrl: 'https://test-store.myshopify.com/products/sneaker',
+          productImage: 'https://cdn.shopify.com/sneaker.jpg',
+        },
+      }),
+    ])
+    prismaMock.cart.findUnique.mockResolvedValue({
+      id: 'cart-1',
+      cartId: 'shopify-cart-token',
+      items: [{ title: 'Sneaker', price: 100, quantity: 1, image: 'https://cdn.shopify.com/sneaker.jpg' }],
+      totalValue: 100,
+      currency: 'USD',
+      platform: 'shopify',
+      recoveryUrlStatus: 'AVAILABLE',
+      isRecovered: false,
+      convertedAt: null,
+      platformStatus: 'abandoned',
+      recoveredCart: null,
+    })
+
+    const result = await processRecoveryJourneys()
+
+    expect(result.sent).toBe(1)
+    const html = emailMock.mock.calls[0][0].html
+    expect(html).toContain('https://cart-gain.com/r/cart-1?c=email&amp;to=checkout')
+    expect(html).toContain('https://cart-gain.com/r/cart-1?c=email&amp;to=bargain')
+    expect(html).toContain('Make an offer')
+    expect(html).toContain('src="https://cdn.shopify.com/sneaker.jpg"')
   })
 
   it('falls back to the storefront cart instead of a broken platform link', async () => {

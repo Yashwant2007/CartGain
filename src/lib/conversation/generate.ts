@@ -286,7 +286,11 @@ export function buildFallbackMessage(
     ? rawDetail.slice(0, 70)
     : ''
   const detailBit = detail ? ` — ${detail}` : ''
-  const total = `${facts.currencySymbol}${facts.total.toFixed(2)}`
+  const totalAmount = Number.isFinite(facts.total) && facts.total > 0
+    ? `${facts.currencySymbol}${facts.total.toFixed(2)}`
+    : ''
+  const totalBit = totalAmount ? ` — ${totalAmount}` : ''
+  const totalLine = totalAmount ? `Total ${totalAmount}. ` : ''
   const offerValue = facts.discount
     ? facts.discount.type === 'percentage'
       ? `${facts.discount.value}% off`
@@ -327,15 +331,15 @@ export function buildFallbackMessage(
     : {
         reminder_1: [
           `${greeting}
-your ${firstItemName}${detailBit}${place} is waiting — ${total}.${offer}
+your ${firstItemName}${detailBit}${place} is waiting${totalBit}.${offer}
 
 It's right where you left it, ready when you are. Claim it now 🛒`,
           `${greeting}
-the ${firstItemName}${detailBit} you picked${place} is saved — ${total}.${offer}
+the ${firstItemName}${detailBit} you picked${place} is saved${totalBit}.${offer}
 
 Checkout stays easy. Come finish it whenever you're ready ✨`,
           `${greeting}
-your ${firstItemName}${detailBit}${place} is still here — ${total}.${offer}
+your ${firstItemName}${detailBit}${place} is still here${totalBit}.${offer}
 
 Your cart kept it together. Finish your order when you're ready.`,
         ],
@@ -343,27 +347,27 @@ Your cart kept it together. Finish your order when you're ready.`,
           `${greeting}
 still deciding on your ${firstItemName}${detailBit}${place}? It's right where you left it.${offer}
 
-Total ${total}. Take another look — claim it now 💬`,
+${totalLine}Take another look — claim it now 💬`,
           `${greeting}
-no pressure — your ${firstItemName}${detailBit} is still in your cart (${total}).${offer}
+no pressure — your ${firstItemName}${detailBit} is still in your cart${totalBit}.${offer}
 
 Your cart has been waiting patiently. Finish it when you're ready 🛒`,
           `${greeting}
-your ${firstItemName}${detailBit} hasn't gone anywhere. Total ${total}.${offer}
+your ${firstItemName}${detailBit} hasn't gone anywhere${totalBit}.${offer}
 
 If the price is the sticking point, make us an offer 🤝`,
         ],
         reminder_3: [
           `${greeting}
-this is the last note${place} about your ${firstItemName}${detailBit}. It's still here — ${total}.${offer}
+this is the last note${place} about your ${firstItemName}${detailBit}. It's still here${totalBit}.${offer}
 
 If now isn't the time, no hard feelings. Claim it now 💛`,
           `${greeting}
-we'll stop nudging after this one. Your ${firstItemName}${detailBit} is here if you want it — ${total}.${offer}
+we'll stop nudging after this one. Your ${firstItemName}${detailBit} is here if you want it${totalBit}.${offer}
 
 Thanks for taking a look either way 🙌`,
           `${greeting}
-one last note about your ${firstItemName}${detailBit} — ${total}.${offer}
+one last note about your ${firstItemName}${detailBit}${totalBit}.${offer}
 
 No pressure at all. Finish checkout or just leave it here 👋`,
         ],

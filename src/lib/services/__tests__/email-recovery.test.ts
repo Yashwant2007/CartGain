@@ -26,6 +26,22 @@ describe('EmailTemplates.abandoned — recovery email', () => {
     expect(noImage).not.toContain('<img src="undefined"')
   })
 
+  it('omits unknown prices instead of showing a fake zero total', () => {
+    const html = EmailTemplates.abandoned(
+      'Priya',
+      [{ name: 'Serum', price: 0, quantity: 1 }],
+      0,
+      'https://cart-gain.com/r/cart_1?c=email',
+      'Acme',
+      '₹',
+      'Your pick is still saved.',
+      'https://cart-gain.com/opt-out?x=1',
+    )
+    expect(html).not.toContain('₹0.00')
+    expect(html).not.toContain('Subtotal')
+    expect(html).toContain('Serum')
+  })
+
   it('renders only truthful, neutral copy by default', () => {
     const html = render()
     expect(html).toContain('Your cart is still saved')
