@@ -63,6 +63,7 @@ jest.mock('@/lib/financial-safety', () => ({
     bulkQuantity: null,
     unitPriceMinor: 85000,
   })),
+  clampOrderPercentForProduct: jest.fn(() => ({ ok: true, percent: 15 })),
 }))
 
 jest.mock('@/lib/bargain/offer-validation', () => ({

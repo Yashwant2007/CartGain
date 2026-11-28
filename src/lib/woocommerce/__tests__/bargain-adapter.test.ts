@@ -139,6 +139,7 @@ describe('WooCommerce bargain adapter helpers', () => {
       type: 'percentage',
       value: 15,
       usageLimit: 1,
+      individualUse: true,
     }))
   })
 

@@ -2,7 +2,7 @@ import type { AdaptiveContext } from '../learning/behavior-context'
 import type { CustomerEmotion, SocialSignals } from '../behavior'
 import type { ConversationState } from '../conversation-state'
 import type { ClaimAssessment, CustomerClaimCategory, CustomerClaimStatus } from '../claims'
-import type { IntentAnalysis, ObjectionCategory, ShopperIntent, ShopperObjection } from '../intent'
+import type { IntentAnalysis, ObjectionCategory, ObjectionDetail, ObjectionDetailCode, ShopperIntent, ShopperObjection, ValueBudgetChoice } from '../intent'
 import type { LiveTurnAnalysis } from '../live-turn'
 import type { ProductContext } from '../product-context'
 import type { SessionMemory } from '../session-memory'
@@ -87,6 +87,18 @@ export interface CustomerUnderstandingSnapshot {
   claimRisk: ClaimRisk
   claimStatuses: CustomerClaimStatus[]
   claimCategories: CustomerClaimCategory[]
+  objectionDetail?: ObjectionDetail | null
+}
+
+export interface PublicObjectionView {
+  primary: ObjectionDetailCode
+  valueVsBudgetChoice: ValueBudgetChoice
+  needsValueVsBudgetClarification: boolean
+  humanInterventionRequired: boolean
+}
+
+export type PublicCustomerUnderstandingView = Pick<CustomerUnderstandingSnapshot, 'readiness' | 'engagement' | 'urgency' | 'productKnowledge' | 'claimRisk' | 'offerBasis' | 'offerQuantity' | 'offerClarificationNeeded'> & {
+  objection: PublicObjectionView
 }
 
 export interface StrategyDecision {
@@ -189,7 +201,7 @@ export interface BargainIntelligenceState extends BargainIntelligenceView {
 
 export interface PublicBargainIntelligenceView {
   schemaVersion: number
-  customer: Pick<CustomerUnderstandingSnapshot, 'readiness' | 'engagement' | 'urgency' | 'productKnowledge' | 'claimRisk' | 'offerBasis' | 'offerQuantity' | 'offerClarificationNeeded'>
+  customer: PublicCustomerUnderstandingView
   state: Pick<StateTransitionView, 'current' | 'terminal'>
   recommendation: RecommendationPosture
   metrics: Pick<IntelligenceMetrics, 'llmCalls' | 'deterministic'>

@@ -223,6 +223,12 @@ export function publicIntelligenceView(state: BargainIntelligenceState): PublicB
       offerBasis: state.customer.offerBasis,
       offerQuantity: state.customer.offerQuantity,
       offerClarificationNeeded: state.customer.offerClarificationNeeded,
+      objection: {
+        primary: state.customer.objectionDetail?.primary ?? 'none',
+        valueVsBudgetChoice: state.customer.objectionDetail?.valueVsBudgetChoice ?? 'unclear',
+        needsValueVsBudgetClarification: state.customer.objectionDetail?.needsValueVsBudgetClarification ?? false,
+        humanInterventionRequired: state.customer.objectionDetail?.humanInterventionRequired ?? false,
+      },
     },
     state: {
       current: state.state.current,

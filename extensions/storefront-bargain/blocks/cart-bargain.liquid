@@ -66,6 +66,12 @@
     <div class="cg-bargain-inline" data-cg-inline-mount></div>
   {% endif %}
 </div>
+<script
+  src="{{ 'behavioral-tracker.js' | asset_url }}"
+  defer
+  data-cg-store-id="{{ shop.permanent_domain }}"
+  data-cg-shop-domain="{{ shop.permanent_domain }}"
+></script>
 {% render 'cg-recovery-capture',
   surface: 'cart',
   enabled: block.settings.recovery_capture,

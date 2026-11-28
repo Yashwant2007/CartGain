@@ -21,6 +21,7 @@ import { exactPercentOff } from '@/lib/financial-safety'
 export const QUOTE_STATUSES = [
   'CREATED',
   'ACCEPTED',
+  'ISSUING',
   'CHECKOUT_PENDING',
   'REDEEMED',
   'EXPIRED',
@@ -38,9 +39,10 @@ const QUOTE_TOKEN_PREFIX = 'bquote:'
 // Forward-only state machine. Every other transition is a conflict. Terminal
 // states have no outgoing edges, which is what makes REDEEMED/REVOKED/… final.
 const TRANSITIONS: Record<QuoteStatus, QuoteStatus[]> = {
-  CREATED: ['ACCEPTED', 'EXPIRED', 'REVOKED', 'INVALIDATED', 'CANCELLED'],
-  ACCEPTED: ['CHECKOUT_PENDING', 'REDEEMED', 'EXPIRED', 'REVOKED', 'INVALIDATED', 'CANCELLED'],
-  CHECKOUT_PENDING: ['REDEEMED', 'EXPIRED', 'REVOKED', 'INVALIDATED', 'CANCELLED'],
+  CREATED: ['ACCEPTED', 'ISSUING', 'EXPIRED', 'REVOKED', 'INVALIDATED', 'CANCELLED'],
+  ACCEPTED: ['ISSUING', 'CHECKOUT_PENDING', 'REDEEMED', 'EXPIRED', 'REVOKED', 'INVALIDATED', 'CANCELLED'],
+  ISSUING: ['ACCEPTED', 'CHECKOUT_PENDING', 'INVALIDATED', 'EXPIRED', 'REVOKED', 'CANCELLED'],
+  CHECKOUT_PENDING: ['ISSUING', 'REDEEMED', 'EXPIRED', 'REVOKED', 'INVALIDATED', 'CANCELLED'],
   REDEEMED: [],
   EXPIRED: [],
   REVOKED: [],
@@ -385,6 +387,7 @@ export async function transitionQuote(opts: {
   // When set, also require the row still carries this discount code (guards the
   // redeem path against a code swapped underneath us).
   requireDiscountCode?: string | null
+  discountCode?: string
 }): Promise<TransitionResult | null> {
   const froms = REVERSE[opts.to]
   if (!froms || froms.length === 0) return null
@@ -395,9 +398,13 @@ export async function transitionQuote(opts: {
   if (opts.to === 'REDEEMED') data.redeemedAt = now
   if (opts.to === 'REVOKED') data.revokedAt = now
   if (opts.to === 'REVOKED' && typeof opts.detail?.reason === 'string') data.revokeReason = opts.detail.reason
+  if (opts.discountCode !== undefined) data.discountCode = opts.discountCode
 
   const where: any = { id: opts.quoteId, status: { in: froms } }
   if (opts.requireDiscountCode !== undefined) where.discountCode = opts.requireDiscountCode
+  if (opts.discountCode !== undefined) {
+    where.OR = [{ discountCode: null }, { discountCode: opts.discountCode }]
+  }
 
   try {
     // Resolve storeId for the audit row (the CAS is what guarantees correctness;
@@ -431,6 +438,41 @@ export async function transitionQuote(opts: {
 export async function acceptQuote(quote: { id: string; status: string }) {
   if (quote.status === 'ACCEPTED') return { id: quote.id, status: 'ACCEPTED' as const }
   return transitionQuote({ quoteId: quote.id, to: 'ACCEPTED' })
+}
+
+export async function claimQuoteForIssuance(
+  quote: { id: string; status: string; storeId?: string | null },
+  discountCode: string,
+) {
+  if (quote.status === 'ISSUING') return null
+  return transitionQuote({
+    quoteId: quote.id,
+    to: 'ISSUING',
+    storeId: quote.storeId ?? undefined,
+    discountCode,
+    detail: { reason: 'issuing_discount' },
+  })
+}
+
+export async function completeQuoteIssuance(
+  quote: { id: string; status: string; storeId?: string | null },
+  to: 'ACCEPTED' | 'CHECKOUT_PENDING' = 'ACCEPTED',
+) {
+  if (quote.status === to) return { id: quote.id, status: to, storeId: quote.storeId ?? '' }
+  return transitionQuote({ quoteId: quote.id, to, storeId: quote.storeId ?? undefined })
+}
+
+export async function failQuoteIssuance(
+  quote: { id: string; status: string; storeId?: string | null },
+  reason: string,
+) {
+  if (quote.status === 'INVALIDATED') return { id: quote.id, status: 'INVALIDATED' as const, storeId: quote.storeId ?? '' }
+  return transitionQuote({
+    quoteId: quote.id,
+    to: 'INVALIDATED',
+    storeId: quote.storeId ?? undefined,
+    detail: { reason },
+  })
 }
 
 /** ACCEPTED → CHECKOUT_PENDING (idempotent when already pending). */

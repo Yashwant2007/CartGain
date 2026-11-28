@@ -5,7 +5,7 @@ import { generateBargainDiscountCode } from '@/lib/bargain/discount'
 import { buildBargainCartCheckoutUrl, buildBargainCheckoutUrl, generateBargainCode } from '@/lib/bargain/purchase'
 import { computeMinPrice } from '@/lib/services/bargain'
 import { fetchShopifyProductPrice, fetchShopifyProductDetail } from '@/lib/shopify'
-import { buildExecutablePrice } from '@/lib/financial-safety'
+import { buildExecutablePrice, clampOrderPercentForProduct } from '@/lib/financial-safety'
 import { publicOfferRejection, validateOffer } from '@/lib/bargain/offer-validation'
 import { bargainCampaignStatus } from '@/lib/bargain/policy'
 import { getBargainGate, decideDealMode, recordBargainDealOps, BARGAIN_DEALS_EXHAUSTED } from '@/lib/bargain/gate'
@@ -18,12 +18,17 @@ import {
   resolveCheckoutStore,
 } from '@/lib/bargain/checkout-origin'
 import {
+  claimQuoteForIssuance,
+  completeQuoteIssuance,
+  failQuoteIssuance,
   loadQuoteByToken,
   markQuoteCheckoutPending,
   quoteBindingMatches,
   quoteMatchesDeal,
   revalidateQuote,
 } from '@/lib/bargain/quote'
+import { resolveVerifiedCartContext } from '@/lib/bargain/cart-context-server'
+import { computeCartOffer } from '@/lib/bargain/cart-offer'
 import { checkoutAcceptedMessage } from '@/lib/bargain/post-deal'
 import { enginePersonaFor } from '@/lib/bargain/experience/personality'
 import { publishedPersonality } from '@/lib/bargain/experience/config'
@@ -37,6 +42,59 @@ import {
 } from '@/lib/woocommerce/bargain-adapter'
 
 export const dynamic = 'force-dynamic'
+
+async function cartQuoteStillValid(opts: {
+  quote: any
+  conditions: Record<string, unknown>
+  store: any
+  platform: string
+  cartToken: string | null | undefined
+  config: any
+}): Promise<boolean> {
+  const storedContext = opts.conditions.cartContext
+  if (!storedContext || typeof storedContext !== 'object' || Array.isArray(storedContext)) return false
+  const verified = await resolveVerifiedCartContext(
+    { ...(storedContext as Record<string, unknown>), source: 'client' },
+    {
+      store: opts.store,
+      platform: opts.platform,
+      config: opts.config,
+      expectedCartToken: opts.cartToken ?? null,
+    },
+  )
+  if (!verified || verified.versionHash !== opts.conditions.versionHash) return false
+  const floorResults = await Promise.all(verified.lines.map((line) => computeMinPrice({
+    storeId: opts.store.id,
+    shopifyProductId: line.productId || line.variantId || '',
+    platform: opts.platform,
+    platformProductId: line.productId || line.variantId || undefined,
+    originalPrice: line.unitPrice,
+  })))
+  const floorTotal = verified.lines.reduce((sum, line, index) => {
+    const floor = Math.min(line.unitPrice, floorResults[index]?.minPrice ?? line.unitPrice)
+    return sum + Math.round(floor * line.quantity * 100) / 100
+  }, 0)
+  const requestedPercent = Number(opts.conditions.percentOff ?? opts.quote.discountPercent)
+  const requestedAmount = verified.mode === 'cart_fixed' && Number.isFinite(Number(opts.conditions.discountAmount))
+    ? Number(opts.conditions.discountAmount)
+    : null
+  if (
+    verified.mode === 'cart_percentage' &&
+    !(clampOrderPercentForProduct({ originalPrice: verified.subtotal, floorPrice: floorTotal, requestedPercent }).ok)
+  ) {
+    return false
+  }
+  const recomputed = computeCartOffer({
+    mode: verified.mode,
+    context: verified,
+    requestedPercent,
+    requestedAmount,
+    floorTotal,
+  })
+  if (!recomputed.ok) return false
+  return Math.abs(recomputed.offer.finalTotal - Number(opts.quote.finalPrice)) <= 0.01 &&
+    Math.abs(recomputed.offer.subtotal - Number(opts.quote.originalPrice)) <= 0.01
+}
 
 export async function OPTIONS(request: NextRequest) {
   return new NextResponse(null, {
@@ -147,6 +205,24 @@ export async function POST(request: NextRequest) {
       }
       if (code && code !== cartQuote.discountCode) {
         return NextResponse.json({ message: 'Quote code mismatch' }, { status: 409, headers })
+      }
+      const cartConfig = await prisma.bargainConfig.findUnique({
+        where: { storeId: store.id },
+        select: { bundleNegotiationEnabled: true },
+      })
+      const stillValid = await cartQuoteStillValid({
+        quote: cartQuote,
+        conditions: cartQuoteConditions,
+        store,
+        platform,
+        cartToken: buyer.cartToken,
+        config: cartConfig,
+      })
+      if (!stillValid) {
+        return NextResponse.json({
+          message: 'Cart offer has changed — please renegotiate.',
+          code: 'OFFER_REJECTED_OFFER_NOT_AVAILABLE',
+        }, { status: 409, headers })
       }
       const pending = await markQuoteCheckoutPending(cartQuote)
       if (!pending && cartQuote.status !== 'CHECKOUT_PENDING') {
@@ -273,6 +349,7 @@ export async function POST(request: NextRequest) {
           )
         }
         await markQuoteCheckoutPending(quote)
+        authorisedQuote = quote
       }
     }
 
@@ -372,6 +449,13 @@ export async function POST(request: NextRequest) {
       }, { status: 402, headers })
     }
 
+    if (authorisedQuote) {
+      const issueClaim = await claimQuoteForIssuance(authorisedQuote, issuedCode)
+      if (!issueClaim) {
+        return NextResponse.json({ message: 'Quote is being processed — please retry in a moment.' }, { status: 409, headers })
+      }
+    }
+
     let result: { code: string; status: 'created' | 'pending' | 'failed'; error?: string }
     let purchaseUrl: string | null = null
     if (platform === 'woocommerce') {
@@ -412,6 +496,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (result.status !== 'created') {
+      if (authorisedQuote) await failQuoteIssuance(authorisedQuote, 'checkout_code_failed')
       return NextResponse.json({
         message: result.status === 'pending'
           ? 'This store is not connected to Shopify yet. Please try again shortly.'
@@ -426,6 +511,11 @@ export async function POST(request: NextRequest) {
         productId: String(productId),
         variantId: variantId ?? null,
       })
+    }
+
+    if (authorisedQuote) {
+      const complete = await completeQuoteIssuance(authorisedQuote, 'CHECKOUT_PENDING')
+      if (!complete) console.error('[BARGAIN_CHECKOUT_ACCEPT_QUOTE]', 'quote completion lost')
     }
 
     // ── RECORD THE DEAL ──

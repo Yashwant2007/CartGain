@@ -67,6 +67,12 @@
   {% endif %}
 </div>
 {%- if cg_surface == 'product' -%}<script src="{{ 'dwell.js' | asset_url }}" defer></script>{%- endif -%}
+<script
+  src="{{ 'behavioral-tracker.js' | asset_url }}"
+  defer
+  data-cg-store-id="{{ shop.permanent_domain }}"
+  data-cg-shop-domain="{{ shop.permanent_domain }}"
+></script>
 {% render 'cg-recovery-capture',
   surface: cg_surface,
   enabled: block.settings.recovery_capture,

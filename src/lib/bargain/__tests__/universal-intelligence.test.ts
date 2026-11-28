@@ -6,6 +6,7 @@ import {
 } from '../universal-intelligence'
 import { buildSessionMemory, countSessionMemorySignals, readSessionMemoryFromMessages } from '../session-memory'
 import type { ProductContext } from '../product-context'
+import { analyzeIntent } from '../intent'
 
 function product(over: Partial<ProductContext> = {}): ProductContext {
   return {
@@ -91,14 +92,33 @@ describe('universal conversation intelligence', () => {
       product: product(),
       history: [
         { role: 'customer', content: 'I am Batman 😎' },
-        { role: 'ai', content: 'Batman entry noted' },
+        { role: 'ai', content: 'Batman entry noted — I\'ll keep this a deal, not an origin story.' },
       ],
     })
     expect(state.memory.priorReferences).toContain('Batman')
+    expect(state.memory.assistantReferences).toContain('Batman')
     expect(state.memory.returningCustomer).toBe(true)
     const reply = composeUniversalDeterministicReply(state, { persona: 'friendly_shopkeeper' })
-    expect(reply?.reply).toMatch(/again/i)
-    expect(reply?.reply).toMatch(/one callback/i)
+    expect(reply?.reply).toMatch(/Batman|Gotham/i)
+    expect(reply?.reply).not.toMatch(/one callback/i)
+    expect(reply?.reply).not.toMatch(/Batman entry noted/i)
+  })
+
+  it('routes a dark-knight sales pitch to the commercial path instead of the reference reply', () => {
+    const intent = analyzeIntent('pitch me for this product as i am the dark knight')
+    const state = buildUniversalConversationState({
+      message: 'pitch me for this product as i am the dark knight',
+      intent,
+      persona: 'playful_friend',
+      product: product(),
+      history: [
+        { role: 'customer', content: 'i am batman' },
+        { role: 'ai', content: 'Batman entry noted — I\'ll keep this a deal, not an origin story.' },
+      ],
+    })
+    expect(intent.salesPitchRequest).toBe(true)
+    expect(state.intents.some((entry) => entry.name === 'sales_pitch')).toBe(true)
+    expect(canHandleDeterministically(state)).toBe(false)
   })
 
   it('classifies product category and verified facts separately', () => {
@@ -174,5 +194,59 @@ describe('universal conversation intelligence', () => {
     expect(second.offTopicCount).toBe(2)
     expect(second.concessionCount).toBe(1)
     expect(second.pattern).toContain('drifted repeatedly')
+  })
+
+  it('asks one bounded value-versus-budget clarification before discussing price', () => {
+    const message = "I really like this serum, but I'm not sure if it's worth ₹700"
+    const state = buildUniversalConversationState({
+      message,
+      intent: analyzeIntent(message),
+      persona: 'friendly_shopkeeper',
+      product: product(),
+    })
+
+    expect(state.intents.some((intent) => intent.name === 'value_budget_clarification')).toBe(true)
+    expect(state.strategy).toBe('clarify_value_or_budget')
+    expect(canHandleDeterministically(state)).toBe(true)
+    const reply = composeUniversalDeterministicReply(state, {
+      persona: 'friendly_shopkeeper',
+      product: product(),
+      originalPrice: 700,
+      currency: 'INR',
+    })
+    expect(reply?.tactic).toBe('value_budget_clarification')
+    expect(reply?.reply).toMatch(/whether the serum delivers the results/i)
+    expect(reply?.reply).toMatch(/₹700/)
+    expect(reply?.reply).toMatch(/budget/i)
+    expect(reply?.reply).not.toMatch(/floor|minimum|margin|confidence/i)
+  })
+
+  it('answers a resolved value clarification with only verified product facts', () => {
+    const intent = analyzeIntent('value', { pendingValueClarification: true })
+    const state = buildUniversalConversationState({
+      message: 'value',
+      intent,
+      persona: 'friendly_shopkeeper',
+      product: product(),
+    })
+    const reply = composeUniversalDeterministicReply(state, { persona: 'friendly_shopkeeper', product: product() })
+
+    expect(reply?.reply).toContain('lightweight daily vitamin C formula')
+    expect(reply?.reply).not.toContain('₹')
+    expect(reply?.metadata?.valueClarification).toEqual({ needed: false, choice: 'value', resolved: true })
+  })
+
+  it('leaves budget clarifications to normal authority-bounded negotiation', () => {
+    const intent = analyzeIntent('it is outside my budget', { pendingValueClarification: true })
+    const state = buildUniversalConversationState({
+      message: 'it is outside my budget',
+      intent,
+      persona: 'friendly_shopkeeper',
+      product: product(),
+    })
+
+    expect(state.valueClarification?.choice).toBe('budget')
+    expect(canHandleDeterministically(state)).toBe(false)
+    expect(composeUniversalDeterministicReply(state, { product: product() })).toBeNull()
   })
 })

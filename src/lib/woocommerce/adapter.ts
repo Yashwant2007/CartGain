@@ -78,6 +78,8 @@ function couponMatches(existing: unknown, coupon: PlatformCouponInput, now: numb
 
   const expectedIds = couponIdValues(coupon.productIds)
   if (JSON.stringify(couponIdValues(row.product_ids)) !== JSON.stringify(expectedIds)) return false
+  const expectedIndividualUse = coupon.individualUse !== false
+  if (row.individual_use !== expectedIndividualUse && Number(row.individual_use) !== Number(expectedIndividualUse)) return false
   return true
 }
 
@@ -164,6 +166,7 @@ export const wooCommerceAdapter: PlatformAdapter = {
           ? { minimum_amount: coupon.minimumSubtotal.toFixed(2) }
           : {}),
         ...(productIds.length > 0 ? { product_ids: productIds } : {}),
+        individual_use: coupon.individualUse !== false,
       })
 
       const readback = await client.listCoupons(coupon.code)

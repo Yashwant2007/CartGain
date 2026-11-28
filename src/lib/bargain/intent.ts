@@ -55,6 +55,39 @@ export type ObjectionCategory =
   | 'PURCHASE_HESITATION'
   | 'OTHER_OR_UNKNOWN'
 
+export type ValueBudgetChoice = 'unclear' | 'value' | 'budget'
+
+export type ObjectionDetailCode =
+  | 'none'
+  | 'value_vs_budget_ambiguity'
+  | 'value_uncertainty'
+  | 'budget_constraint'
+  | 'explicit_bid'
+  | 'price_complaint'
+
+export type ObjectionRecommendedAction =
+  | 'clarify_value_or_budget'
+  | 'pitch_verified_value'
+  | 'negotiate_within_authority'
+  | 'answer_from_verified_facts'
+  | 'continue'
+
+export interface ObjectionDetail {
+  primary: ObjectionDetailCode
+  secondary: ObjectionDetailCode[]
+  category: ObjectionCategory
+  confidence: number
+  evidence: string[]
+  recommendedAction: ObjectionRecommendedAction
+  needsValueVsBudgetClarification: boolean
+  valueVsBudgetChoice: ValueBudgetChoice
+  humanInterventionRequired: boolean
+}
+
+export interface AnalyzeIntentOptions {
+  pendingValueClarification?: boolean
+}
+
 /** How the shopper framed the number they shared. */
 export type BudgetType = 'maximum' | 'approximate' | 'minimum' | null
 
@@ -108,6 +141,7 @@ export interface IntentAnalysis {
   salesPitchRequest: boolean
   /** Published nine-category objection taxonomy (Phase 1 intent→action routing). */
   category: ObjectionCategory
+  objectionDetail: ObjectionDetail
   shopperCategory: ShopperIntentCategoryCode
   shopperCategoryName: ShopperIntentCategoryName
 }
@@ -138,7 +172,10 @@ const RE = {
   stopRecommendations: /\b(no\s+more|nothing\s+else|don'?t\s+show|stop\s+showing|not\s+interested\s+in\s+(more|other|alternatives)|aur\s+nahi|aur\s+mat|mat\s+dikhao|mat\s+bhejo)\b/i,
   humanSupportRequest: /\b(?:talk|speak|chat)\s+(?:to|with)\s+(?:a\s+)?(?:human|person|agent|support|representative|someone)\b|\b(?:human|live)\s+(?:agent|support|person)\b|\b(?:connect|transfer)\s+me\s+to\s+(?:a\s+)?(?:human|agent|support|person|someone)\b|\b(?:insaan|vyakti|support)\s+(?:se|ke\s+sath)\s+(?:baat|bole|chahiye)\b/i,
   optOutRequest: /^\s*stop\s*$|\b(?:stop|do\s+not|don'?t)\s+(?:messag(?:e|ing)|contact|call|text|email|send|bother)(?:s|ed)?\s+(?:me|us)?\b|\bunsubscribe\b|\bopt\s*-?\s*out\b|\bno\s+more\s+(?:messages|offers|contact)\b|\band\s+nahi\s+(?:bhej|message|call)\b/i,
-  salesPitch: /\b(?:convince\s+me|persuade\s+me|sell\s+me|talk\s+me\s+into|why\s+should\s+i\s+(?:buy|get|choose|pick)|give\s+me\s+(?:a\s+)?reasons?|make\s+me\s+want|what\s+makes\s+(?:this|it)\s+worth|kyun\s+kharidu|kyon\s+kharidu|manaao|samjhao)\b/i,
+  salesPitch: /\b(?:pitch\s+me|pitch\s+(?:it|this|this\s+product)|convince\s+me|persuade\s+me|sell\s+me|talk\s+me\s+into|why\s+should\s+i\s+(?:buy|get|choose|pick)|give\s+me\s+(?:a\s+)?reasons?|make\s+me\s+want|what\s+makes\s+(?:this|it)\s+worth|kyun\s+kharidu|kyon\s+kharidu|manaao|samjhao)\b/i,
+  valueUncertainty: /\b(?:not\s+sure\s+(?:if|whether)|unclear\s+(?:if|whether)|is\s+(?:it|this)\s+(?:really\s+)?worth|what\s+makes\s+(?:it|this)\s+worth|does\s+it\s+(?:actually\s+)?work|will\s+it\s+work|how\s+do\s+i\s+know|worth\s+(?:the\s+)?(?:price|money|it)|value\s+for\s+(?:the\s+)?(?:money|price)|sure\s+(?:it'?s|it\s+is)\s+worth)\b/i,
+  explicitBudget: /\b(?:outside\s+(?:my\s+)?budget|over\s+(?:my\s+)?budget|above\s+(?:my\s+)?budget|beyond\s+(?:my\s+)?budget|under\s+(?:my\s+)?budget|below\s+(?:my\s+)?budget|within\s+(?:my\s+)?budget|can'?t\s+afford|afford|budget|max(?:imum)?|only\s+have|only\s+spend)\b/i,
+  explicitBundle: /\b(?:bundle|combo|package\s+deal|two\s+items|multiple\s+items)\b/i,
 }
 
 const STOPWORDS_NEED = new Set(['this', 'that', 'it', 'the', 'a', 'an', 'me', 'you', 'your', 'my', 'for', 'of', 'in', 'within', 'with', 'like', 'some', 'something', 'looking', 'want', 'wanted', 'need', 'needed', 'instead', 'near', 'under', 'price', 'budget', 'amount', 'money', 'option', 'options', 'alternative', 'alternatives', 'product', 'products', 'cheaper', 'sasta', 'discount', 'better', 'ese', 'aise', 'ye', 'wo', 'vo', 'h', 'kya', 'pas', 'tumhare', 'bhi', 'aur', 'do', 'you', 'have', 'store', 'shop', 'hai', 'chahiye'])
@@ -176,6 +213,30 @@ export function extractBudget(message: string): { amount: number; type: NonNulla
   return null
 }
 
+export function valueBudgetChoice(message: string): Exclude<ValueBudgetChoice, 'unclear'> | null {
+  const text = ` ${normalizeCustomerText(message).trim().toLowerCase()} `
+  if (RE.explicitBudget.test(text)) return 'budget'
+  if (RE.valueUncertainty.test(text)) return 'value'
+  return null
+}
+
+function nonOfferContextForAmount(message: string, amount: number | null): NonOfferNumberContext {
+  if (amount == null) return null
+  const normalized = normalizeCustomerText(message)
+  const numberRe = /\d{1,3}(?:,\d{3})+|\d+(?:\.\d{1,2})?/g
+  let target: { index: number; raw: string } | null = null
+  let match: RegExpExecArray | null
+  while ((match = numberRe.exec(normalized)) !== null) {
+    if (parseFloat(match[0].replace(/,/g, '')) === amount) {
+      target = { index: match.index, raw: match[0] }
+    }
+  }
+  if (!target) return null
+  const before = normalized.slice(Math.max(0, target.index - 80), target.index).replace(/\d[\d,]*/g, '#')
+  const after = normalized.slice(target.index + target.raw.length, target.index + target.raw.length + 80).replace(/\d[\d,]*/g, '#')
+  return classifyNonOfferNumber(`${before}${target.raw}${after}`)
+}
+
 const NEED_PATTERN = /\b(?:instead\s+of|in\s+place\s+of|koi\s+aur|any\s+other|something\s+(?:like|in|for|within)|looking\s+for|need(?:ed)?\s+(?:something|a|an)|want(?:ed)?\s+(?:something|a|an)|for\s+(?:my|the|that)|suits?\s+my|under\s+(?:my|the)\s+range|do\s+you\s+have|tumhare\s+pas(?:\s+kya)?|mujhe\s+(?:ek\s+)?|[a-z][a-z\s-]{1,28}\s+(?:bhi\s+)?chahiye)\s+([a-z][a-z0-9'\- ]{1,28})/i
 
 const COMPLEMENT_RE = /\b(go(?:es)?\s+with|pair(?:s|ed)?\s+with|match(?:es)?\s+with|combine|bundle\s+with|also\s+need|add\s+to\s+(?:my|this|the)\s+(?:order|cart)|complete\s+the\s+(?:look|set|kit)|accessor(?:y|ies)|together\s+with|what\s+else\s+(?:goes|works)|with\s+this\s+(?:one|item|product))\b/i
@@ -201,7 +262,95 @@ export function extractNeed(message: string): string | null {
   return cleanNeed(m[1])
 }
 
-export function analyzeIntent(input: string): IntentAnalysis {
+function buildObjectionDetail(args: {
+  category: ObjectionCategory
+  priceComplaint: boolean
+  budgetIntent: boolean
+  budget: number | null
+  valueUncertainty: boolean
+  explicitBudgetLanguage: boolean
+  explicitBundleLanguage: boolean
+  priceAnchor: boolean
+  realOffer: boolean
+  terminalSignal: boolean
+  humanInterventionRequired: boolean
+  pendingValueClarification: boolean
+}): ObjectionDetail {
+  const evidence: string[] = []
+  const secondary: ObjectionDetailCode[] = []
+  const pendingChoice: ValueBudgetChoice | null = args.pendingValueClarification
+    ? args.explicitBudgetLanguage || args.budgetIntent || args.budget !== null
+      ? 'budget'
+      : 'value'
+    : null
+  const shouldClarify =
+    !args.terminalSignal &&
+    !args.realOffer &&
+    pendingChoice === null &&
+    args.valueUncertainty &&
+    args.priceAnchor &&
+    !args.explicitBudgetLanguage &&
+    !args.budgetIntent &&
+    args.budget === null
+  const explicitBudget = args.explicitBudgetLanguage || args.budgetIntent || args.budget !== null
+
+  let primary: ObjectionDetailCode = 'none'
+  let recommendedAction: ObjectionRecommendedAction = 'continue'
+  let confidence = 0.62
+
+  if (args.humanInterventionRequired || args.terminalSignal) {
+    evidence.push('terminal_guard')
+  } else if (shouldClarify) {
+    primary = 'value_vs_budget_ambiguity'
+    recommendedAction = 'clarify_value_or_budget'
+    confidence = 0.94
+    evidence.push('value_uncertainty', 'price_anchor', 'no_explicit_budget', 'no_real_bid')
+  } else if (pendingChoice === 'budget' || explicitBudget) {
+    primary = 'budget_constraint'
+    recommendedAction = 'negotiate_within_authority'
+    confidence = pendingChoice ? 0.9 : 0.87
+    evidence.push(pendingChoice ? 'pending_clarification' : 'explicit_budget')
+  } else if (args.realOffer) {
+    primary = 'explicit_bid'
+    recommendedAction = 'continue'
+    confidence = 0.91
+    evidence.push('real_bid')
+  } else if (args.priceComplaint) {
+    primary = 'price_complaint'
+    recommendedAction = 'answer_from_verified_facts'
+    confidence = 0.86
+    evidence.push('price_complaint')
+  } else if (args.valueUncertainty || pendingChoice === 'value') {
+    primary = 'value_uncertainty'
+    recommendedAction = 'pitch_verified_value'
+    confidence = pendingChoice ? 0.9 : 0.78
+    evidence.push(pendingChoice ? 'pending_clarification' : 'value_uncertainty')
+  }
+
+  if (primary !== 'price_complaint' && args.priceComplaint) secondary.push('price_complaint')
+  if (primary !== 'value_uncertainty' && (args.valueUncertainty || pendingChoice === 'value')) secondary.push('value_uncertainty')
+  if (primary !== 'budget_constraint' && explicitBudget) secondary.push('budget_constraint')
+  if (primary !== 'explicit_bid' && args.realOffer) secondary.push('explicit_bid')
+  if (args.explicitBundleLanguage) evidence.push('bundle_guard')
+
+  const valueVsBudgetChoice: ValueBudgetChoice = shouldClarify
+    ? 'unclear'
+    : pendingChoice ?? (explicitBudget ? 'budget' : args.valueUncertainty ? 'value' : 'unclear')
+
+  return {
+    primary,
+    secondary,
+    category: args.category,
+    confidence: Math.max(0, Math.min(1, confidence)),
+    evidence: evidence.slice(0, 6),
+    recommendedAction,
+    needsValueVsBudgetClarification: shouldClarify,
+    valueVsBudgetChoice,
+    humanInterventionRequired: args.humanInterventionRequired,
+  }
+}
+
+export function analyzeIntent(input: string, options: AnalyzeIntentOptions = {}): IntentAnalysis {
   const message = normalizeCustomerText(input)
   const text = ` ${message.trim().toLowerCase()} `
   const signals: string[] = []
@@ -233,13 +382,26 @@ export function analyzeIntent(input: string): IntentAnalysis {
   const needHumanSupport = hits('humanSupportRequest', 'human_support_request')
   const optOutRequested = hits('optOutRequest', 'opt_out_request')
   const salesPitchRequest = hits('salesPitch', 'sales_pitch_request')
+  const valueUncertainty = hits('valueUncertainty', 'value_uncertainty')
+  const explicitBudgetLanguage = hits('explicitBudget', 'explicit_budget_signal')
+  const explicitBundleLanguage = hits('explicitBundle', 'bundle_request_signal')
+  const pendingValueClarification = options.pendingValueClarification === true
 
   const budget = extractBudget(message)
   const need = extractNeed(message)
   const nonOfferNumberContext = classifyNonOfferNumber(message)
   const structuredOffer = parseStructuredOffer(message)
+  const offerAmountContext = nonOfferContextForAmount(message, structuredOffer.rawAmount)
   const offerBasis = priceComplaint ? 'none' : structuredOffer.basis
   const offerClarificationNeeded = !priceComplaint && structuredOffer.needsClarification
+  const realOffer =
+    structuredOffer.basis !== 'none' &&
+    structuredOffer.rawAmount != null &&
+    !offerClarificationNeeded &&
+    offerAmountContext !== 'reference' &&
+    offerAmountContext !== 'complaint' &&
+    offerAmountContext !== 'casual'
+  const priceAnchor = priceIntent || valueIntent || isMoney || priceComplaint
 
   let intent: ShopperIntent = 'UNKNOWN'
   if (isWalkout) intent = 'WALKOUT'
@@ -291,6 +453,20 @@ export function analyzeIntent(input: string): IntentAnalysis {
     optOutRequested,
     salesPitchRequest,
     category: objectionCategory(objection),
+    objectionDetail: buildObjectionDetail({
+      category: objectionCategory(objection),
+      priceComplaint,
+      budgetIntent,
+      budget: budget?.amount ?? null,
+      valueUncertainty,
+      explicitBudgetLanguage,
+      explicitBundleLanguage,
+      priceAnchor,
+      realOffer,
+      terminalSignal: isWalkout || purchaseIntent || needHumanSupport || optOutRequested || explicitBundleLanguage,
+      humanInterventionRequired: needHumanSupport || optOutRequested,
+      pendingValueClarification,
+    }),
   }
   const shopperCategory = classifyShopperIntentCategory(analysis, message)
   return {
@@ -429,12 +605,26 @@ export function shopperIntentToPromptBlock(analysis: IntentAnalysis): string {
     lines.push(`- Objection detected: ${OBJECTION_LABEL[analysis.objection]}`)
     lines.push(`- Objection category: ${analysis.category} → recommended action: ${objectionAction(analysis.category)}`)
   }
+  const detail = analysis.objectionDetail
+  if (detail.needsValueVsBudgetClarification) {
+    lines.push(
+      `- VALUE VS BUDGET CLARIFICATION: the shopper may be asking whether the product is worth the price OR whether the price fits their budget. Ask exactly ONE short either/or question before any counter-offer or discount. Do not quote a number, do not repeat the shopper's amount back as a bid, and do not claim what the product will do; use only verified facts if you answer at all.`,
+    )
+  } else if (detail.valueVsBudgetChoice === 'value' && detail.primary === 'value_uncertainty') {
+    lines.push(
+      `- VALUE CONCERN (resolved clarification): answer the value concern first with verified product facts and merchant-approved selling points only. Do not invent benefits and do not issue a discount or counter-offer in this turn.`,
+    )
+  } else if (detail.valueVsBudgetChoice === 'budget' && detail.primary === 'budget_constraint') {
+    lines.push(
+      `- BUDGET CONCERN: the shopper is framing a spending limit. Treat it as a budget constraint, not a bid, and only move within the server's authorised pricing.`,
+    )
+  }
   if (analysis.intent === 'PURCHASE_HESITATION') {
     lines.push(`- The shopper is hesitating, not rejecting. Do NOT lead with a discount  -  reduce friction, answer the real concern, and give them room.`)
   }
   if (analysis.salesPitchRequest) {
     lines.push(
-      `- The shopper explicitly asks to be CONVINCED. Lead with a concise, truthful value pitch from verified product facts and merchant-approved selling points. Do NOT ask them to name a price first, do NOT invent claims, and do NOT reveal pricing guardrails.`,
+      `- The shopper explicitly asks to be CONVINCED. Lead with a concise, truthful value pitch from verified product facts and merchant-approved selling points. If they frame it as roleplay or a fictional character, acknowledge that framing once in a fresh phrase, then pivot to the pitch. Do NOT ask them to name a price first, do NOT invent claims, do NOT reuse a previous assistant opener, and do NOT reveal pricing guardrails.`,
     )
   }
   if (analysis.asksBestPrice) {

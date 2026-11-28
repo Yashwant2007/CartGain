@@ -188,5 +188,6 @@ export function buildCustomerUnderstanding(input: CustomerUnderstandingInput): C
     claimRisk: claimRiskFor(input.claims),
     claimStatuses: statuses,
     claimCategories: categories,
+    objectionDetail: input.intent.objectionDetail ?? null,
   }
 }

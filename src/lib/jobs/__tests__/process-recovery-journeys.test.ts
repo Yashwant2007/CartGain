@@ -14,10 +14,11 @@ import { resolveWhatsAppUtilityTemplateName } from '@/lib/whatsapp/config'
 jest.mock('@/lib/db', () => ({
   __esModule: true,
   default: {
-    recoveryJourney: { findMany: jest.fn(), update: jest.fn() },
+    recoveryJourney: { findMany: jest.fn(), findUnique: jest.fn(), update: jest.fn() },
     recoveryReminder: { create: jest.fn() },
     cart: { findUnique: jest.fn() },
     customerIdentity: { findUnique: jest.fn() },
+    store: { findUnique: jest.fn() },
   },
 }))
 
@@ -70,6 +71,7 @@ beforeEach(() => {
   process.env.NEXT_PUBLIC_APP_URL = 'https://cart-gain.com'
   jest.clearAllMocks()
   prismaMock.recoveryJourney.findMany.mockResolvedValue([journey()])
+  prismaMock.recoveryJourney.findUnique.mockResolvedValue({ id: 'journey-1', status: 'SCHEDULED' })
   prismaMock.recoveryJourney.update.mockResolvedValue({})
   prismaMock.recoveryReminder.create.mockResolvedValue({})
   prismaMock.cart.findUnique.mockResolvedValue(null)
@@ -83,6 +85,12 @@ beforeEach(() => {
     consentSms: false,
     suppressed: false,
     optedOutAt: null,
+  })
+  prismaMock.store.findUnique.mockResolvedValue({
+    id: 'store-1',
+    name: 'Test Store',
+    domain: 'test-store.myshopify.com',
+    isActive: true,
   })
   gateMock.mockResolvedValue({ ok: true })
   emailMock.mockResolvedValue({ success: true, messageId: 'email-1' })
@@ -226,5 +234,40 @@ describe('processRecoveryJourneys', () => {
 
     expect(result).toEqual({ sent: 0, failed: 1, suppressed: 0, processed: 1 })
     expect(emailMock).not.toHaveBeenCalled()
+  })
+
+  it('does not enqueue/send for a converted or purchased cart', async () => {
+    prismaMock.recoveryJourney.findMany.mockResolvedValue([journey({ cartId: 'cart-1' })])
+    prismaMock.cart.findUnique.mockResolvedValue({
+      id: 'cart-1',
+      isRecovered: false,
+      convertedAt: new Date('2026-11-28T00:00:00Z'),
+      platformStatus: 'purchased',
+      recoveredCart: null,
+    })
+
+    const result = await processRecoveryJourneys()
+
+    expect(result).toEqual({ sent: 0, failed: 0, suppressed: 1, processed: 1 })
+    expect(emailMock).not.toHaveBeenCalled()
+    expect(whatsappMock).not.toHaveBeenCalled()
+    expect(prismaMock.recoveryJourney.update).toHaveBeenCalledWith({
+      where: { id: 'journey-1' },
+      data: expect.objectContaining({ status: 'CONVERTED', reasonCode: 'already_converted' }),
+    })
+  })
+
+  it('does not enqueue/send when identity is opted out or suppressed', async () => {
+    gateMock.mockResolvedValue({ ok: false, reason: 'opted_out' })
+
+    const result = await processRecoveryJourneys()
+
+    expect(result).toEqual({ sent: 0, failed: 0, suppressed: 1, processed: 1 })
+    expect(emailMock).not.toHaveBeenCalled()
+    expect(whatsappMock).not.toHaveBeenCalled()
+    expect(prismaMock.recoveryJourney.update).toHaveBeenCalledWith({
+      where: { id: 'journey-1' },
+      data: { status: 'SUPPRESSED', reasonCode: 'opted_out' },
+    })
   })
 })

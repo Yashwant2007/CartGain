@@ -57,6 +57,16 @@ export function chooseNegotiationStrategy(input: StrategyInput): StrategyDecisio
   if (input.needHumanSupport) {
     return decision('PATIENT', 'hold_boundary', 'no_quote', 'human_support_required', customer, goalPressure)
   }
+  const detail = customer.objectionDetail ?? null
+  if (detail?.needsValueVsBudgetClarification) {
+    return decision('PATIENT', 'diagnose_need', 'no_quote', 'value_vs_budget_clarification_needed', customer, goalPressure)
+  }
+  if (detail?.valueVsBudgetChoice === 'value' && detail.primary === 'value_uncertainty') {
+    return decision('VALUE_FOCUS', 'resolve_objection', 'no_quote', 'verified_value_followup', customer, goalPressure)
+  }
+  if (detail?.valueVsBudgetChoice === 'budget' && detail.primary === 'budget_constraint') {
+    return decision('VALUE_FOCUS', 'resolve_objection', 'hold', 'explicit_budget_followup', customer, goalPressure)
+  }
   if (customer.offerClarificationNeeded) {
     return decision('PATIENT', 'diagnose_need', 'no_quote', 'offer_basis_unclear', customer, goalPressure)
   }

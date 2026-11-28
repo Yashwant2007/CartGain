@@ -27,7 +27,8 @@ import { applyRulePreferences } from '@/lib/bargain/rule-preferences'
 import { buildBundle, validateBundleOffer, allocateDiscount, bundleSummary, type BundleItem } from '@/lib/bargain/bundle'
 import { walkoutOutcome } from '@/lib/bargain/negotiation-state'
 import { buildGoalContextForNegotiation, publicGoalView } from '@/lib/bargain/goals'
-import { analyzeIntent, hasRecommendationStopRequest } from '@/lib/bargain/intent'
+import { analyzeIntent, hasRecommendationStopRequest, type ValueBudgetChoice } from '@/lib/bargain/intent'
+import { buildUniversalConversationState, composeUniversalDeterministicReply } from '@/lib/bargain/universal-intelligence'
 import { adaptNegotiationResult, sanitizeEngineResponseForCustomer } from '@/lib/bargain/engine-contract'
 import { applicationTerminationBody } from '@/lib/bargain/application-termination'
 import {
@@ -64,7 +65,7 @@ import { track } from '@/lib/analytics/track'
 import { resolveSessionLearning, recordLearningEvent, loadLearningConfig } from '@/lib/bargain/learning/service'
 import { isFeatureEnabled } from '@/lib/feature-flags'
 import { bargainRequestMetrics } from '@/lib/bargain/request-metrics'
-import type { BargainDecision, BargainOfferSuccess } from '@/lib/bargain/api-types'
+import type { BargainDecision, BargainOfferSuccess, BargainValueClarification } from '@/lib/bargain/api-types'
 import {
   bargainPlatformFor,
   buildWooCommerceCheckoutUrl,
@@ -105,6 +106,29 @@ function earlyEngineResponse(
   hints: Record<string, unknown> = {},
 ) {
   return publicEngineResponseFor(decision, reply, counterOffer, intelligence.state.current, hints)
+}
+
+function valueClarificationFromMeta(meta: unknown): BargainValueClarification | null {
+  if (!meta || typeof meta !== 'object') return null
+  const raw = (meta as Record<string, unknown>).valueClarification
+  if (!raw || typeof raw !== 'object') return null
+  const candidate = raw as Record<string, unknown>
+  const choice = candidate.choice
+  if (choice !== 'unclear' && choice !== 'value' && choice !== 'budget') return null
+  return {
+    needed: candidate.needed === true,
+    choice: choice as ValueBudgetChoice,
+    ...(candidate.resolved === true || candidate.resolved === false ? { resolved: candidate.resolved } : {}),
+  }
+}
+
+function pendingValueClarificationFromMessages(messages: unknown): boolean {
+  if (!Array.isArray(messages)) return false
+  const lastAi = [...messages].reverse().find((message: any) => message?.role === 'ai')
+  const meta = lastAi?.metadata
+  if (!meta || typeof meta !== 'object') return false
+  return (meta as Record<string, unknown>).tactic === 'value_budget_clarification'
+    && valueClarificationFromMeta(meta)?.needed === true
 }
 
 function finalQuoteFor(session: any, minPrice: number): number {
@@ -370,6 +394,7 @@ function duplicateTurnPayload(session: any, ai: any | null): BargainOfferSuccess
         needsClarification: meta.offerClarificationNeeded === true,
       }
     : undefined
+  const valueClarification = valueClarificationFromMeta(meta)
   return {
     reply: typeof ai?.content === 'string' ? ai.content : '',
     decision,
@@ -387,6 +412,8 @@ function duplicateTurnPayload(session: any, ai: any | null): BargainOfferSuccess
     engineResponse,
     ...(publicIntelligence ? { negotiationIntelligence: publicIntelligence } : {}),
     ...(offerInterpretation ? { offerInterpretation } : {}),
+    ...(meta.needsClarification === true || valueClarification?.needed ? { needsClarification: true } : {}),
+    ...(valueClarification ? { valueClarification } : {}),
     discountCode: session.discountCode ?? null,
     quoteToken: typeof meta.quoteToken === 'string' ? meta.quoteToken : null,
     purchaseUrl: session.purchaseUrl ?? null,
@@ -582,7 +609,8 @@ export async function POST(request: NextRequest) {
       })
     }
 
-    const intentAnalysis = analyzeIntent(interpretedMessage)
+    const pendingValueClarification = pendingValueClarificationFromMessages(bargainSession.messages)
+    const intentAnalysis = analyzeIntent(interpretedMessage, { pendingValueClarification })
 
     // Automated decision-making opt-out (DPDP Act 2023, GDPR Art. 22): end the
     // session without the AI consuming an attempt or responding.
@@ -774,6 +802,124 @@ export async function POST(request: NextRequest) {
       ...turnMetadata,
       bargainIntelligence: intelligence.metadata,
       publicIntelligence: publicIntelligenceView(intelligence),
+    }
+
+    const valueCartDealRequested = verifiedCartContext != null
+      && verifiedCartContext.mode !== 'product_only'
+      && (customerOffer != null || intentAnalysis.priceComplaint === true
+        || /\b(?:percent|%|off|discount|deal|total|cart|whole)\b/i.test(interpretedMessage))
+    const objectionDetail = intentAnalysis.objectionDetail
+    const valueChoice = objectionDetail?.valueVsBudgetChoice ?? 'unclear'
+    const valueClarificationNeeded = objectionDetail?.needsValueVsBudgetClarification === true
+      || (pendingValueClarification && valueChoice === 'unclear')
+    const resolvedValueChoice = objectionDetail?.primary === 'value_uncertainty' && valueChoice === 'value'
+    const valueBranchGuard = bundleRequested
+      || valueCartDealRequested
+      || isWalkout
+      || intentAnalysis.needHumanSupport
+      || intentAnalysis.optOutRequested
+      || intentAnalysis.intent === 'PURCHASE_READY'
+      || intentAnalysis.objectionDetail?.primary === 'explicit_bid'
+      || customerOffer != null
+      || effectiveOfferStructure.needsClarification
+      || bargainSession.finalPrice != null
+      || Boolean(bargainSession.discountCode)
+    const shouldHandleValueClarification = !valueBranchGuard
+      && (valueClarificationNeeded || (pendingValueClarification && resolvedValueChoice))
+
+    if (shouldHandleValueClarification && valueChoice !== 'budget') {
+      const universalState = buildUniversalConversationState({
+        message: interpretedMessage,
+        intent: intentAnalysis,
+        history: intelligenceHistory,
+        product: productCtx,
+        productTitle,
+        persona: enginePersonaFor(publishedPersonality(config)),
+        language: lang,
+      })
+      const universalReply = composeUniversalDeterministicReply(universalState, {
+        product: productCtx,
+        productTitle,
+        persona: enginePersonaFor(publishedPersonality(config)),
+        language: lang,
+        originalPrice: bargainSession.originalPrice,
+        currency: bargainSession.store.currency,
+      })
+      if (universalReply?.tactic === 'value_budget_clarification') {
+        const valueClarification: BargainValueClarification = {
+          needed: valueClarificationNeeded,
+          choice: valueChoice,
+          resolved: !valueClarificationNeeded,
+        }
+        const needsClarification = valueClarification.needed
+        const metadata = universalReply.metadata as Record<string, unknown>
+        const engineResponse = earlyEngineResponse(intelligence, 'chat', universalReply.reply, null, {
+          ...metadata,
+          needsClarification,
+          valueClarification,
+          source: 'value_clarification',
+        })
+        await prisma.$transaction([
+          prisma.bargainMessage.create({
+            data: {
+              sessionId: bargainSession.id,
+              role: 'customer',
+              content: data.message,
+              offeredPrice: null,
+              metadata: {
+                ...turnMetadata,
+                needsClarification,
+                valueClarification,
+              } as any,
+            },
+          }),
+          prisma.bargainMessage.create({
+            data: {
+              sessionId: bargainSession.id,
+              role: 'ai',
+              content: universalReply.reply,
+              offeredPrice: null,
+              metadata: {
+                ...turnMetadata,
+                ...metadata,
+                decision: 'chat',
+                tactic: 'value_budget_clarification',
+                needsClarification,
+                valueClarification,
+                engineResponse,
+              } as any,
+            },
+          }),
+        ])
+        await track({
+          name: 'cartgain_value_budget_clarification',
+          storeId: bargainSession.storeId,
+          properties: {
+            sessionId: bargainSession.id,
+            needed: needsClarification,
+            choice: valueChoice,
+            resolved: !needsClarification,
+            pending: pendingValueClarification,
+            intent: intentAnalysis.intent,
+            objection: intentAnalysis.objection,
+            objectionPrimary: objectionDetail?.primary ?? 'none',
+            bundleRequested,
+            cartDealRequested: valueCartDealRequested,
+            attemptsConsumed: false,
+          },
+        })
+        return NextResponse.json({
+          reply: universalReply.reply,
+          decision: 'chat',
+          sessionStatus: 'active',
+          sessionId: bargainSession.id,
+          attemptsUsed: bargainSession.attemptsUsed,
+          needsClarification,
+          valueClarification,
+          ...intelligenceResponseFields(intelligence, offerView),
+          engineResponse,
+        })
+      }
     }
 
     const alreadyQuarantined = Boolean((bargainSession as any).learningQuarantined)

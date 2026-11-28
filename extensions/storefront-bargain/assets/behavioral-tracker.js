@@ -14,14 +14,24 @@
     } catch(e){ return 'cg_'+Date.now().toString(36); }
   })();
 
+  function readStoreId(el, attrs){
+    if(!el) return null;
+    for(var i=0;i<attrs.length;i++){
+      var v = el.getAttribute(attrs[i]);
+      if(v && String(v).trim()) return String(v).trim();
+    }
+    return null;
+  }
+
   function getStoreId(){
     if(STORE_ID) return STORE_ID;
     var m = document.querySelector('meta[name="cg-store-id"]');
-    if(m && m.content){ STORE_ID = m.content; return STORE_ID; }
-    var root = document.querySelector('[data-cg-store-id]');
-    if(root){ STORE_ID = root.getAttribute('data-cg-store-id'); return STORE_ID; }
-    var s = document.querySelector('script[data-cg-store-id]');
-    if(s){ STORE_ID = s.getAttribute('data-cg-store-id'); return STORE_ID; }
+    if(m && m.content && String(m.content).trim()){ STORE_ID = String(m.content).trim(); return STORE_ID; }
+    var candidates = document.querySelectorAll('[data-cg-store-id],[data-cg-shop],[data-cg-shop-domain],[data-cg-bargain-root],script[data-cg-store-id],script[data-cg-shop],script[data-cg-shop-domain]');
+    for(var i=0;i<candidates.length;i++){
+      var value = readStoreId(candidates[i], ['data-cg-store-id','data-cg-shop','data-cg-shop-domain']);
+      if(value){ STORE_ID = value; return STORE_ID; }
+    }
     return null;
   }
 
@@ -54,13 +64,11 @@
     } catch(e){}
   }
 
-  // Product view
   if(/\/products\//.test(location.pathname)){
     var pid = null;
     var m = location.pathname.match(/\/products\/([^\/]+)/);
     if(m) pid = m[1];
     track('product_viewed', { productId: pid, path: location.pathname });
-    // Engagement threshold after 90s visible
     var visible = 0, timer = null;
     function tick(){
       if(document.visibilityState === 'hidden') return;
@@ -72,10 +80,8 @@
       }
     }
     timer = setInterval(tick, 1000);
-    document.addEventListener('visibilitychange', function(){ /* counting visible only via check */ });
   }
 
-  // Cart events via fetch/XHR interception (best effort)
   var origFetch = window.fetch;
   if(origFetch){
     window.fetch = function(){
@@ -86,25 +92,18 @@
           if(url.indexOf('/cart/add') >= 0 || url.indexOf('cart/add.js') >= 0){
             track('cart_item_added', { path: url });
           }
-          if(url.indexOf('/checkout') >= 0){
-            track('checkout_started', { path: url });
-          }
         } catch(e){}
         return res;
       });
     };
   }
 
-  // Form submits to cart/checkout
   document.addEventListener('submit', function(e){
     try {
       var form = e.target;
       var action = form.getAttribute('action') || '';
       if(action.indexOf('/cart/add') >= 0){
         track('cart_item_added', { action: action });
-      }
-      if(action.indexOf('/checkout') >= 0){
-        track('checkout_started', { action: action });
       }
     } catch(e){}
   }, true);

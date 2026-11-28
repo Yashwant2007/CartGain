@@ -81,6 +81,7 @@ export type PlatformCouponInput = {
   minimumSubtotal?: number | null
   description?: string | null
   productIds?: string[]
+  individualUse?: boolean
 }
 
 export type PlatformCouponResult = {

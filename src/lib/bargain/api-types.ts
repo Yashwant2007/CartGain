@@ -182,6 +182,12 @@ export type BargainOfferBody = {
   platform?: 'shopify' | 'woocommerce'
 }
 
+export type BargainValueClarification = {
+  needed: boolean
+  choice: 'unclear' | 'value' | 'budget'
+  resolved?: boolean
+}
+
 export type BargainOfferSuccess = {
   reply: string
   decision: BargainDecision
@@ -231,6 +237,7 @@ export type BargainOfferSuccess = {
   /** Public-safe coordination snapshot. No prices, floors, internal strategy, raw text or PII. */
   negotiationIntelligence?: PublicBargainIntelligenceView
   needsClarification?: boolean
+  valueClarification?: BargainValueClarification
   offerInterpretation?: {
     basis: OfferBasis
     quantity: number

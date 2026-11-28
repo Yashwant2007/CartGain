@@ -493,6 +493,7 @@ export async function createOrReuseWooCommerceCoupon(opts: {
   productIds?: string[]
   expiresAt?: Date | null
   description?: string | null
+  individualUse?: boolean
 }): Promise<{ code: string; status: 'created' | 'reused'; purchaseUrl: string } | null> {
   try {
     const result = await createWooCouponForStore(opts.store.id, {
@@ -504,6 +505,7 @@ export async function createOrReuseWooCommerceCoupon(opts: {
       minimumSubtotal: opts.minimumSubtotal ?? null,
       description: opts.description ?? `CartGain ${opts.code}`,
       productIds: opts.productIds,
+      individualUse: opts.individualUse ?? true,
     })
     if (!result.verified || (result.status !== 'created' && result.status !== 'existing')) return null
     return {

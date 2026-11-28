@@ -1,6 +1,7 @@
 import type { LiveTurnAnalysis } from './live-turn'
-import type { IntentAnalysis } from './intent'
+import type { IntentAnalysis, ValueBudgetChoice } from './intent'
 import type { ProductContext } from './product-context'
+import { currencySymbolFor, uiText } from './i18n'
 import { verifiedProductFact } from './sales-pitch'
 import type { Persona } from './engine'
 
@@ -9,6 +10,7 @@ export const UNIVERSAL_INTELLIGENCE_VERSION = 1 as const
 export type UniversalIntentName =
   | 'price_signal'
   | 'price_objection'
+  | 'value_budget_clarification'
   | 'best_price_ask'
   | 'sales_pitch'
   | 'budget'
@@ -46,6 +48,7 @@ export type UniversalEmotion = 'neutral' | 'playful' | 'frustrated' | 'hesitant'
 export type UniversalMode = 'commercial' | 'social_reference' | 'emotional' | 'small_talk' | 'unknown'
 export type UniversalStrategy =
   | 'respect_terminal'
+  | 'clarify_value_or_budget'
   | 'commercial_clarity'
   | 'trust_without_defensiveness'
   | 'de_escalate'
@@ -82,9 +85,17 @@ export interface UniversalMemory {
   priorOffers: number
   lastOffer: number | null
   priorReferences: string[]
+  assistantReferences: string[]
+  lastAiReply: string | null
   priorQuestions: number
   lastQuestion: string | null
   returningCustomer: boolean
+}
+
+export interface UniversalValueClarification {
+  needed: boolean
+  choice: ValueBudgetChoice
+  resolved?: boolean
 }
 
 export interface UniversalConversationState {
@@ -101,6 +112,7 @@ export interface UniversalConversationState {
   productCategory: UniversalProductCategory
   strategy: UniversalStrategy
   productFact: string | null
+  valueClarification?: UniversalValueClarification | null
   unresolvedQuestion: string | null
 }
 
@@ -126,6 +138,8 @@ export interface UniversalReplyContext {
   productTitle?: string | null
   persona?: Persona | null
   language?: string | null
+  originalPrice?: number | null
+  currency?: string | null
 }
 
 export interface UniversalDeterministicReply {
@@ -237,10 +251,12 @@ function detectProductCategory(product?: ProductContext | null, productTitle?: s
 function buildMemory(history: UniversalHistoryEntry[] | null | undefined): UniversalMemory {
   const entries = Array.isArray(history) ? history : []
   const customer = entries.filter((entry) => entry.role === 'customer')
+  const assistant = entries.filter((entry) => entry.role === 'ai')
   const offers = customer
     .map((entry) => entry.offeredPrice)
     .filter((value): value is number => typeof value === 'number' && Number.isFinite(value))
   const references = customer.flatMap((entry) => detectReferences(entry.content).map((reference) => reference.label))
+  const assistantReferences = assistant.flatMap((entry) => detectReferences(entry.content).map((reference) => reference.label))
   const questions = customer
     .map((entry) => entry.content)
     .filter((content) => content.includes('?'))
@@ -249,6 +265,8 @@ function buildMemory(history: UniversalHistoryEntry[] | null | undefined): Unive
     priorOffers: offers.length,
     lastOffer: offers.length > 0 ? offers[offers.length - 1] : null,
     priorReferences: Array.from(new Set(references)).slice(-6),
+    assistantReferences: Array.from(new Set(assistantReferences)).slice(-6),
+    lastAiReply: assistant.length > 0 ? clean(assistant[assistant.length - 1].content, 180) : null,
     priorQuestions: questions.length,
     lastQuestion: questions.length > 0 ? clean(questions[questions.length - 1], 140) : null,
     returningCustomer: customer.length > 0,
@@ -258,7 +276,7 @@ function buildMemory(history: UniversalHistoryEntry[] | null | undefined): Unive
 function deriveMode(intents: UniversalIntent[], emotion: UniversalEmotion, references: UniversalReference[]): UniversalMode {
   if (intents.some((intent) => intent.name === 'human_support' || intent.name === 'opt_out')) return 'commercial'
   if (intents.some((intent) =>
-    intent.name === 'price_signal' || intent.name === 'price_objection' || intent.name === 'best_price_ask'
+    intent.name === 'price_signal' || intent.name === 'price_objection' || intent.name === 'value_budget_clarification' || intent.name === 'best_price_ask'
     || intent.name === 'sales_pitch' || intent.name === 'budget' || intent.name === 'competitor_comparison'
     || intent.name === 'bundle_request' || intent.name === 'product_question' || intent.name === 'purchase_ready'
     || intent.name === 'checkout' || intent.name === 'hesitation' || intent.name === 'walkout'
@@ -273,6 +291,7 @@ function deriveMode(intents: UniversalIntent[], emotion: UniversalEmotion, refer
 function deriveStrategy(state: Omit<UniversalConversationState, 'strategy'>): UniversalStrategy {
   const names = new Set(state.intents.map((intent) => intent.name))
   if (names.has('human_support') || names.has('opt_out')) return 'respect_terminal'
+  if (names.has('value_budget_clarification')) return 'clarify_value_or_budget'
   if (names.has('trust_objection')) return 'trust_without_defensiveness'
   if (state.emotion === 'frustrated') return 'de_escalate'
   if (names.has('bundle_request')) return 'bundle_clarify'
@@ -312,6 +331,12 @@ export function buildUniversalConversationState(input: UniversalIntelligenceInpu
     intents.push({ name: 'price_signal', confidence: intent?.offersPriceSignal ? 0.95 : 0.8, evidence: 'validated price signal or localized price request' })
   }
   if (intent?.priceComplaint) intents.push({ name: 'price_objection', confidence: 0.88, evidence: 'complaint-aware price objection' })
+  const objectionDetail = intent?.objectionDetail ?? null
+  if (objectionDetail?.needsValueVsBudgetClarification) {
+    intents.push({ name: 'value_budget_clarification', confidence: objectionDetail.confidence, evidence: 'value-versus-budget ambiguity' })
+  } else if (objectionDetail?.valueVsBudgetChoice === 'value' && objectionDetail.primary === 'value_uncertainty') {
+    intents.push({ name: 'value_budget_clarification', confidence: objectionDetail.confidence, evidence: 'resolved value clarification' })
+  }
   if (intent?.asksBestPrice) intents.push({ name: 'best_price_ask', confidence: 0.9, evidence: 'best-price request' })
   if (intent?.salesPitchRequest) intents.push({ name: 'sales_pitch', confidence: 0.94, evidence: 'explicit value pitch request' })
   if (intent?.budget != null) intents.push({ name: 'budget', confidence: 0.85, evidence: 'parsed budget amount' })
@@ -351,6 +376,13 @@ export function buildUniversalConversationState(input: UniversalIntelligenceInpu
       product: input.product ?? undefined,
       productTitle: input.productTitle ?? undefined,
     }),
+    valueClarification: objectionDetail
+      ? {
+          needed: objectionDetail.needsValueVsBudgetClarification,
+          choice: objectionDetail.valueVsBudgetChoice,
+          resolved: !objectionDetail.needsValueVsBudgetClarification && objectionDetail.valueVsBudgetChoice !== 'unclear',
+        }
+      : null,
     unresolvedQuestion: message.includes('?') ? clean(message, 140) : null,
   }
   return { ...base, strategy: deriveStrategy(base) }
@@ -359,42 +391,107 @@ export function buildUniversalConversationState(input: UniversalIntelligenceInpu
 export function canHandleDeterministically(state: UniversalConversationState): boolean {
   const names = new Set(state.intents.map((intent) => intent.name))
   if (names.has('human_support') || names.has('opt_out')) return false
+  if (names.has('value_budget_clarification')) return state.valueClarification?.choice !== 'budget'
   if (names.has('price_signal') || names.has('best_price_ask') || names.has('sales_pitch') || names.has('budget')) return false
   if (names.has('product_question') && state.references.length === 0 && state.productCategory === 'general') return false
   if (state.mode === 'small_talk' && state.references.length === 0 && state.emotion === 'neutral') return false
   return state.mode === 'social_reference' || state.mode === 'emotional' || state.mode === 'small_talk'
 }
 
-function personaClose(persona: Persona | null | undefined): string {
-  if (persona === 'strict_negotiator') return 'Tell me what you need and I will keep it direct.'
-  if (persona === 'playful_friend') return 'Want the short version, or should we make this a plot twist?'
-  return 'Want the short version, or should we talk about what matters to you?'
+function personaClose(persona: Persona | null | undefined, state: UniversalConversationState): string {
+  const last = (state.memory.lastAiReply ?? '').toLowerCase()
+  const options = persona === 'strict_negotiator'
+    ? ['Tell me what you need and I will keep it direct.', 'Share what matters most and I will answer plainly.', 'I will keep this direct and verified.']
+    : persona === 'playful_friend'
+      ? ['Want the short version, or the useful version?', 'Should I keep it short and practical?', 'Want the straight version?']
+      : ['Want the short version, or should we talk about what matters to you?', 'Want me to keep it short and practical?', "Tell me what matters most and I'll keep it brief."]
+  for (let i = 0; i < options.length; i += 1) {
+    const candidate = options[(state.memory.customerTurns + i) % options.length]
+    if (!last || !last.includes(candidate.toLowerCase().slice(0, 32))) return candidate
+  }
+  return options[0]
 }
 
 function referenceLine(state: UniversalConversationState, persona: Persona | null | undefined): string | null {
   const reference = state.references[0]
   if (!reference) return null
-  const repeated = state.memory.priorReferences.some((label) => label.toLowerCase() === reference.label.toLowerCase())
-  if (reference.label === 'sensitive topic') {
+  const canonical = reference.label
+  const last = (state.memory.lastAiReply ?? '').toLowerCase()
+  const customerRepeated = state.memory.priorReferences.some((label) => label.toLowerCase() === canonical.toLowerCase())
+  const assistantRepeated = state.memory.assistantReferences.some((label) => label.toLowerCase() === canonical.toLowerCase())
+    || last.includes('one callback') || last.includes('is back again') || last.includes('entry noted')
+  const repeated = customerRepeated || assistantRepeated
+  if (canonical === 'sensitive topic') {
     return persona === 'friendly_shopkeeper' || persona === 'playful_friend'
       ? 'Samajh gaya, main neutral rehta hoon — let’s keep this about the item and your offer.'
       : 'Noted. I stay neutral on political and devotional topics — let’s keep this about the item.'
   }
-  if (persona === 'strict_negotiator') {
-    return repeated ? `${reference.label} again, noted. Let's stay on this item.` : `${reference.label}, noted. Let's stay on this item.`
-  }
   const emoji = state.humorAllowed ? ' 😄' : ''
-  if (repeated) return `${reference.label} is back again${emoji} — I'll keep it to one callback.`
-  if (reference.label === 'Batman') return `Batman entry noted${emoji} — I'll keep this a deal, not an origin story.`
-  if (reference.label === 'Superman') return `Superman reference noted${emoji} — no cape required for a clear answer.`
-  if (reference.label === 'GTA') return `GTA reference noted${emoji} — the only number I'll invent is zero fake promises.`
-  if (reference.kind === 'meme') return `Meme mode noted${emoji} — I'll skip the dated joke and keep this useful.`
-  return `${reference.label} noted${emoji} — I'll use it as a bridge, not as a claim.`
+  const label = canonical === 'Batman' && /\bdark\s+knight\b/i.test(state.message) ? 'Dark Knight' : canonical
+  const variants = persona === 'strict_negotiator'
+    ? [
+        `${label}, noted. Let's stay on this item.`,
+        `${label} again, noted. I will keep the answer verified and direct.`,
+        `${label} framing acknowledged. Tell me what matters and I will keep it plain.`,
+      ]
+    : canonical === 'Batman'
+      ? [
+          `${label} entry noted${emoji} — I'll keep this a deal, not an origin story.`,
+          `${label} framing noted${emoji} — verified details only, no detective work needed.`,
+          `Gotham mood noted${emoji} — let's keep the facts straight and the answer useful.`,
+        ]
+      : canonical === 'Superman'
+        ? [
+            'Superman reference noted — no cape required for a clear answer.',
+            'Superhero framing noted — the verified details do the heavy lifting here.',
+            'Kryptonite-free answer coming up — I will stick to what the store confirms.',
+          ]
+        : canonical === 'GTA'
+          ? [
+              'GTA reference noted — the only number I will invent is zero fake promises.',
+              'Game-night framing noted — I can keep the facts honest and the answer quick.',
+              'Side quest accepted — back to the verified details for this item.',
+            ]
+          : repeated
+            ? [
+                `${label} angle noted${emoji} — happy to play along while keeping the details verified.`,
+                `Got the ${label} reference${emoji} — let's keep the answer clear and honest.`,
+                `${label} came up again${emoji} — I'll bridge it back to the item without inventing a claim.`,
+              ]
+            : [
+                `${label} noted${emoji} — I'll use it as a bridge, not as a claim.`,
+                `${label} acknowledged${emoji} — I'll keep this useful and grounded.`,
+                `Got it${emoji} — ${label} is a fun frame; the item details stay verified.`,
+              ]
+  for (let i = 0; i < variants.length; i += 1) {
+    const candidate = variants[(state.memory.customerTurns + i) % variants.length]
+    if (!last || !last.includes(candidate.toLowerCase().slice(0, 40))) return candidate
+  }
+  return variants[0]
 }
 
 function verifiedLine(state: UniversalConversationState): string {
   if (state.productFact) return `For ${state.productCategory === 'general' ? 'this item' : `this ${state.productCategory} item`}, the verified detail I have is: ${state.productFact}.`
   return "I won't invent details about this item, but I can keep the answer honest and short."
+}
+
+function clarityProductLabel(state: UniversalConversationState, ctx: UniversalReplyContext): string {
+  const title = `${ctx.productTitle ?? ctx.product?.title ?? ''}`.toLowerCase()
+  if (/\bserum\b/.test(title) || /\bserum\b/.test(state.message)) return 'the serum'
+  return state.productCategory === 'general' ? 'this item' : `this ${state.productCategory} item`
+}
+
+function clarityPrice(ctx: UniversalReplyContext): string | null {
+  const raw = ctx.originalPrice ?? ctx.product?.selectedVariant?.price ?? ctx.product?.price
+  if (raw == null) return null
+  const amount = typeof raw === 'number' ? raw : Number(raw)
+  if (!Number.isFinite(amount) || amount <= 0) return null
+  const currency = (ctx.currency ?? ctx.product?.currency ?? 'INR').toUpperCase()
+  const formatted = amount.toLocaleString(currency === 'INR' ? 'en-IN' : 'en-US', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  })
+  return `${currencySymbolFor(currency)}${formatted}`
 }
 
 export function composeUniversalDeterministicReply(
@@ -406,6 +503,41 @@ export function composeUniversalDeterministicReply(
   const names = new Set(state.intents.map((intent) => intent.name))
   const pieces: string[] = []
   const reference = referenceLine(state, persona)
+  const clarification = state.valueClarification ?? null
+
+  if (names.has('value_budget_clarification')) {
+    const language = ctx.language ?? 'en'
+    const product = clarityProductLabel(state, ctx)
+    const choice = clarification?.choice ?? 'unclear'
+    if (choice === 'budget') return null
+    let reply: string
+    if (choice === 'value') {
+      reply = state.productFact
+        ? uiText(language, 'value_clarification_value_reply', { product, fact: state.productFact })
+        : uiText(language, 'value_clarification_no_fact', { product })
+    } else {
+      const price = clarityPrice(ctx)
+      if (!price) return null
+      reply = uiText(language, 'value_budget_clarification', { product, price })
+    }
+    return {
+      reply,
+      decision: 'chat',
+      tactic: 'value_budget_clarification',
+      sentiment: persona === 'strict_negotiator' ? 'firm' : 'neutral',
+      metadata: {
+        aiSource: 'reflex',
+        universalIntelligence: true,
+        universalVersion: UNIVERSAL_INTELLIGENCE_VERSION,
+        strategy: state.strategy,
+        valueClarification: {
+          needed: choice === 'unclear',
+          choice,
+          resolved: choice !== 'unclear',
+        },
+      },
+    }
+  }
 
   if (names.has('human_support') || names.has('opt_out')) return null
   if (names.has('price_signal') || names.has('best_price_ask') || names.has('sales_pitch') || names.has('budget')) return null
@@ -437,7 +569,7 @@ export function composeUniversalDeterministicReply(
     pieces.push(verifiedLine(state))
   }
 
-  const reply = `${pieces.join(' ')} ${personaClose(persona)}`.replace(/\s+/g, ' ').trim()
+  const reply = `${pieces.join(' ')} ${personaClose(persona, state)}`.replace(/\s+/g, ' ').trim()
   return {
     reply,
     decision: 'chat',
@@ -466,6 +598,7 @@ export function universalPromptBlock(state: UniversalConversationState): string 
     `priorOffers=${state.memory.priorOffers}`,
     state.memory.lastOffer != null ? `lastOffer=${state.memory.lastOffer}` : null,
     `priorReferences=${state.memory.priorReferences.join(',') || 'none'}`,
+    state.memory.lastAiReply ? `lastAiReply=${state.memory.lastAiReply}` : null,
     `priorQuestions=${state.memory.priorQuestions}`,
     state.memory.lastQuestion ? `lastQuestion=${state.memory.lastQuestion}` : null,
   ]
@@ -475,11 +608,14 @@ export function universalPromptBlock(state: UniversalConversationState): string 
     'UNIVERSAL CONVERSATION INTELLIGENCE (server-derived; internal only):',
     `mode=${state.mode}; strategy=${state.strategy}; emotion=${state.emotion}; emotions=${state.emotions.join(',')}; humour=${state.humorAllowed ? 'allowed' : 'off'}; language=${state.languageMix}; category=${state.productCategory}.`,
     `intents=${intents || 'unknown'}.`,
+    state.valueClarification
+      ? `valueClarification=needed:${state.valueClarification.needed ? 'yes' : 'no'};choice=${state.valueClarification.choice};resolved=${state.valueClarification.resolved ? 'yes' : 'no'}. Ask at most one short clarification; do not issue a counter, discount or invented benefit while the choice is unclear.`
+      : '',
     `references=${references}. Treat references as the shopper's words, never as evidence of a current trend, popularity, review or shared belief.`,
     `memory=${memory}. Use it to avoid repeating lines and to acknowledge what the shopper actually said earlier.`,
     state.productFact ? `verifiedProductFact=${state.productFact}. Use only verified facts; do not add claims.` : 'No verified product fact is available; say so instead of inventing one.',
     state.unresolvedQuestion ? `unresolvedQuestion=${state.unresolvedQuestion}.` : '',
-    'Handle any topic naturally: a joke, film, sport, game, meme, study, work, family or strange idea can be acknowledged once in the shopper register, then used as a bridge. Do not assume every message asks for a discount.',
+    'Handle any topic naturally: a joke, film, sport, game, meme, study, work, family or strange idea can be acknowledged once in the shopper register, then used as a bridge. Do not assume every message asks for a discount. Never reuse the exact wording or opener of a previous assistant reply; if the shopper changes framing or intent, change the acknowledgement and answer the new request.',
     'If meaning is unclear, ask one short clarifying question. If the shopper is frustrated, serious, distrustful or asking for support, drop jokes and answer plainly.',
   ]
     .filter(Boolean)

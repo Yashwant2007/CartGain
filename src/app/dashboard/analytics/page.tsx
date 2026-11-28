@@ -1,8 +1,9 @@
-'use client'
+﻿'use client'
 
 import { useEffect, useMemo, useState } from 'react'
 import { TrendingUp, DollarSign, ShoppingCart, MessageSquare, Calendar, BarChart3 } from 'lucide-react'
 import { MetricCard } from '@/components/dashboard/MetricCard'
+import { ConversionIntelligencePanel } from '@/components/dashboard/ConversionIntelligencePanel'
 import { RevenueChart, ChannelPerformanceChart } from '@/components/dashboard/RevenueChart'
 import { useResolvedStoreId } from '@/hooks/useResolvedStoreId'
 import { shopifySessionFetch } from '@/lib/shopify-session-fetch'
@@ -193,7 +194,7 @@ export default function AnalyticsPage() {
         />
         <MetricCard
           title="Revenue Recovered"
-          value={`₹${(current?.overview.revenueRecovered ?? 0).toLocaleString('en-IN')}`}
+          value={`â‚¹${(current?.overview.revenueRecovered ?? 0).toLocaleString('en-IN')}`}
           change={change.revenue}
           trend={change.revenue.startsWith('+') ? 'up' : 'down'}
           icon={<DollarSign className="w-6 h-6" />}
@@ -280,7 +281,7 @@ export default function AnalyticsPage() {
         <div className="flex items-center justify-between mb-6">
           <div>
             <h3 className="text-lg font-semibold text-white">Revenue Trend</h3>
-            <p className="text-sm text-blue-300/60">{dateRangeLabel} • Daily revenue recovered</p>
+            <p className="text-sm text-blue-300/60">{dateRangeLabel} â€¢ Daily revenue recovered</p>
           </div>
         </div>
         {current ? (
@@ -325,7 +326,7 @@ export default function AnalyticsPage() {
                         <td className="text-right py-3 px-4 text-blue-200">{row.delivered.toLocaleString('en-IN')}</td>
                         <td className="text-right py-3 px-4 text-blue-200">{row.clicked.toLocaleString('en-IN')}</td>
                         <td className="text-right py-3 px-4 text-blue-200">{row.converted.toLocaleString('en-IN')}</td>
-                        <td className="text-right py-3 px-4 font-medium text-emerald-300">₹{row.revenue.toLocaleString('en-IN')}</td>
+                        <td className="text-right py-3 px-4 font-medium text-emerald-300">â‚¹{row.revenue.toLocaleString('en-IN')}</td>
                         <td className="text-right py-3 px-4">
                           <RateBadge value={row.deliveryRate} />
                         </td>
@@ -398,6 +399,8 @@ export default function AnalyticsPage() {
         )}
       </div>
 
+      <ConversionIntelligencePanel days={days} />
+
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="bg-slate-800/50 border border-blue-700/30 rounded-xl p-6 backdrop-blur-sm">
           <h3 className="text-lg font-semibold text-cyan-300 mb-4">ROI Analysis</h3>
@@ -405,16 +408,16 @@ export default function AnalyticsPage() {
             <div className="space-y-4">
               <div className="flex justify-between items-center py-3 border-b border-blue-700/30">
                 <span className="text-blue-300/80">Revenue Recovered</span>
-                <span className="font-semibold text-emerald-400">+₹{current.overview.revenueRecovered.toLocaleString('en-IN')}</span>
+                <span className="font-semibold text-emerald-400">+â‚¹{current.overview.revenueRecovered.toLocaleString('en-IN')}</span>
               </div>
               <div className="flex justify-between items-center py-3 border-b border-blue-700/30">
                 <span className="text-blue-300/80">Total Costs</span>
-                <span className="font-semibold text-red-400">-₹{current.overview.totalCosts.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                <span className="font-semibold text-red-400">-â‚¹{current.overview.totalCosts.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
               </div>
               <div className="flex justify-between items-center py-3 border-b border-blue-700/30">
                 <span className="text-blue-300/80">Net Revenue</span>
                 <span className={`font-semibold ${current.overview.netRevenue >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-                  {current.overview.netRevenue >= 0 ? '+' : '-'}₹{Math.abs(current.overview.netRevenue).toLocaleString('en-IN')}
+                  {current.overview.netRevenue >= 0 ? '+' : '-'}â‚¹{Math.abs(current.overview.netRevenue).toLocaleString('en-IN')}
                 </span>
               </div>
               <div className="flex justify-between items-center py-3 border-b border-blue-700/30">
@@ -499,20 +502,20 @@ export default function AnalyticsPage() {
 
       {current?.insights && current.insights.tips.length > 0 && (
         <div className="bg-slate-800/50 border border-blue-700/30 rounded-xl p-6 backdrop-blur-sm">
-          <h3 className="text-lg font-semibold text-cyan-300 mb-4">💡 Insights & Recommendations</h3>
+          <h3 className="text-lg font-semibold text-cyan-300 mb-4">ðŸ’¡ Insights & Recommendations</h3>
           <div className="space-y-3">
             {current.insights.bestChannel && (
               <div className="flex items-start space-x-3 p-3 bg-slate-700/40 rounded-lg border border-blue-700/20">
-                <span className="text-lg">🏆</span>
+                <span className="text-lg">ðŸ†</span>
                 <div>
                   <p className="text-sm text-white font-medium">Best Channel: {current.insights.bestChannel.channel}</p>
-                  <p className="text-xs text-blue-300/60">₹{current.insights.bestChannel.revenue.toLocaleString('en-IN')} recovered · {current.insights.bestChannel.conversionRate}% conversion rate</p>
+                  <p className="text-xs text-blue-300/60">â‚¹{current.insights.bestChannel.revenue.toLocaleString('en-IN')} recovered Â· {current.insights.bestChannel.conversionRate}% conversion rate</p>
                 </div>
               </div>
             )}
             {current.insights.avgConversionTime !== null && (
               <div className="flex items-start space-x-3 p-3 bg-slate-700/40 rounded-lg border border-blue-700/20">
-                <span className="text-lg">⏱️</span>
+                <span className="text-lg">â±ï¸</span>
                 <div>
                   <p className="text-sm text-white font-medium">Avg. Conversion Time: {current.insights.avgConversionTime} hours</p>
                   <p className="text-xs text-blue-300/60">Time from first message to completed order</p>
@@ -521,7 +524,7 @@ export default function AnalyticsPage() {
             )}
             {current.insights.tips.map((tip, i) => (
               <div key={i} className="flex items-start space-x-3 p-3 bg-slate-700/40 rounded-lg border border-blue-700/20">
-                <span className="text-lg">💡</span>
+                <span className="text-lg">ðŸ’¡</span>
                 <p className="text-sm text-blue-200">{tip}</p>
               </div>
             ))}

@@ -163,3 +163,34 @@ describe('storefront expansion keys', () => {
     expect(uiText('hinglish', 'recoMatches', { n: 2 })).toBe('2 behtar options mile')
   })
 })
+
+describe('value clarification keys', () => {
+  const keys = [
+    'value_budget_clarification',
+    'value_clarification_value_reply',
+    'value_clarification_no_fact',
+  ] as const
+
+  it('defines every value clarification key for every supported language', () => {
+    for (const lang of I18N_LANGS) {
+      for (const key of keys) {
+        const value = uiText(lang, key, { product: 'Serum', price: '₹700', fact: 'lightweight daily formula' })
+        expect(value.length).toBeGreaterThan(0)
+        expect(value).not.toBe(key)
+        expect(value).not.toContain('{')
+      }
+    }
+  })
+
+  it('keeps the English clarification bounded to value, budget, and the exact price', () => {
+    expect(uiText('en', 'value_budget_clarification', { product: 'Serum', price: '₹700' })).toBe(
+      "Totally understand! Before we talk about the price, is your concern more about whether Serum delivers the results you're looking for, or is ₹700 a little outside your budget?",
+    )
+    expect(uiText('en', 'value_clarification_value_reply', { product: 'Serum', fact: 'lightweight daily formula' })).toBe(
+      "Got it - let's focus on value. For Serum, the verified detail I have is: lightweight daily formula.",
+    )
+    expect(uiText('en', 'value_clarification_no_fact', { product: 'Serum' })).toBe(
+      "Got it - I don't have verified extra details for Serum beyond the listing, so I won't invent any.",
+    )
+  })
+})

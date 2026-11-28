@@ -14,12 +14,17 @@ import prisma from '@/lib/db'
 import { getBargainGate, decideDealMode, recordBargainDealOps } from '@/lib/bargain/gate'
 import { generateBargainDiscountCode } from '@/lib/bargain/discount'
 import {
+  claimQuoteForIssuance,
+  completeQuoteIssuance,
+  failQuoteIssuance,
   loadQuoteByToken,
   markQuoteCheckoutPending,
   quoteBindingMatches,
   quoteMatchesDeal,
   revalidateQuote,
 } from '@/lib/bargain/quote'
+import { resolveVerifiedCartContext } from '@/lib/bargain/cart-context-server'
+import { computeCartOffer } from '@/lib/bargain/cart-offer'
 import { checkSimpleRateLimit } from '@/lib/rate-limit'
 
 jest.mock('@/lib/db', () => ({
@@ -59,8 +64,19 @@ jest.mock('@/lib/bargain/quote', () => ({
   loadQuoteByToken: jest.fn(async () => null),
   revalidateQuote: jest.fn(() => ({ ok: true })),
   markQuoteCheckoutPending: jest.fn(async () => ({})),
+  claimQuoteForIssuance: jest.fn(async () => ({})),
+  completeQuoteIssuance: jest.fn(async () => ({})),
+  failQuoteIssuance: jest.fn(async () => ({})),
   quoteMatchesDeal: jest.fn(() => true),
   quoteBindingMatches: jest.fn(() => true),
+}))
+
+jest.mock('@/lib/bargain/cart-context-server', () => ({
+  resolveVerifiedCartContext: jest.fn(async () => null),
+}))
+
+jest.mock('@/lib/bargain/cart-offer', () => ({
+  computeCartOffer: jest.fn(() => ({ ok: false })),
 }))
 
 jest.mock('@/lib/analytics/track', () => ({ track: jest.fn(async () => {}) }))
@@ -82,6 +98,11 @@ const revalidateQuoteMock = revalidateQuote as jest.Mock
 const markQuotePendingMock = markQuoteCheckoutPending as jest.Mock
 const quoteMatchesMock = quoteMatchesDeal as jest.Mock
 const quoteBindingMock = quoteBindingMatches as jest.Mock
+const claimQuoteMock = claimQuoteForIssuance as jest.Mock
+const completeQuoteMock = completeQuoteIssuance as jest.Mock
+const failQuoteMock = failQuoteIssuance as jest.Mock
+const resolveCartMock = resolveVerifiedCartContext as jest.Mock
+const computeCartOfferMock = computeCartOffer as jest.Mock
 
 const store = {
   id: 'store-1',
@@ -119,7 +140,8 @@ function validCartQuote(overrides: Record<string, unknown> = {}) {
     ...validQuote({ sessionId: 'sess-cart', originalPrice: 1800, finalPrice: 1530 }),
     conditions: {
       kind: 'cart_offer',
-      mode: 'bundle',
+      versionHash: 'v1',
+      cartContext: { mode: 'bundle', subtotal: 1800, cartToken: 'checkout-token' },
       subtotal: 1800,
       finalTotal: 1530,
       percentOff: 15,
@@ -155,6 +177,20 @@ beforeEach(() => {
   markQuotePendingMock.mockResolvedValue({})
   quoteMatchesMock.mockReturnValue(true)
   quoteBindingMock.mockReturnValue(true)
+  claimQuoteMock.mockResolvedValue({})
+  completeQuoteMock.mockResolvedValue({})
+  failQuoteMock.mockResolvedValue({})
+  resolveCartMock.mockResolvedValue({
+    versionHash: 'v1',
+    mode: 'cart_percentage',
+    lines: [{ productId: 'gid://shopify/Product/1', variantId: null, quantity: 1, unitPrice: 1800 }],
+    subtotal: 1800,
+    cartToken: 'checkout-token',
+  } as any)
+  computeCartOfferMock.mockReturnValue({
+    ok: true,
+    offer: { subtotal: 1800, finalTotal: 1530, percentOff: 15 },
+  } as any)
   prismaMock.store.findFirst.mockResolvedValue({ ...store })
   prismaMock.bargainConfig.findUnique.mockResolvedValue(null)
   prismaMock.bargainSession.findFirst.mockResolvedValue(null)
@@ -232,6 +268,8 @@ describe('POST /api/bargain/checkout-accept — signed quote authority', () => {
     expect(body).toMatchObject({ success: true, code: 'BARGAIN_ABC', platform: 'shopify' })
     expect(revalidateQuoteMock).toHaveBeenCalledWith(quote, { price: 1000, floor: 700 })
     expect(markQuotePendingMock).toHaveBeenCalledWith(quote)
+    expect(claimQuoteMock).toHaveBeenCalledWith(quote, 'BARGAIN_ABC')
+    expect(completeQuoteMock).toHaveBeenCalledWith(quote, 'CHECKOUT_PENDING')
     expect(mintMock).toHaveBeenCalledTimes(1)
     expect(prismaMock.bargainSession.create).toHaveBeenCalledTimes(1)
     expect(recordDealOpsMock).toHaveBeenCalledTimes(1)
@@ -287,11 +325,37 @@ describe('POST /api/bargain/checkout-accept — signed quote authority', () => {
   })
 
   it('fails closed when the quote cannot be atomically claimed', async () => {
-    markQuotePendingMock.mockResolvedValueOnce(null)
+    claimQuoteMock.mockResolvedValueOnce(null)
 
     const res = await POST(makeRequest())
     expect(res.status).toBe(409)
     expect(mintMock).not.toHaveBeenCalled()
+    expect(prismaMock.bargainSession.create).not.toHaveBeenCalled()
+  })
+
+  it('refuses a cart quote whose live cart changed', async () => {
+    loadQuoteMock.mockResolvedValueOnce(validCartQuote())
+    resolveCartMock.mockResolvedValueOnce({
+      versionHash: 'v2',
+      mode: 'cart_percentage',
+      lines: [{ productId: 'gid://shopify/Product/1', variantId: null, quantity: 1, unitPrice: 1800 }],
+      subtotal: 1800,
+      cartToken: 'checkout-token',
+    } as any)
+
+    const res = await POST(makeRequest({ originalPrice: 1800, finalPrice: 1530 }))
+    expect(res.status).toBe(409)
+    expect(bodyMessage(await res.json())).toContain('Cart offer has changed')
+    expect(mintMock).not.toHaveBeenCalled()
+    expect(prismaMock.bargainSession.create).not.toHaveBeenCalled()
+  })
+
+  it('invalidates a claimed quote when code creation fails', async () => {
+    mintMock.mockResolvedValueOnce({ code: 'BARGAIN_ABC', status: 'failed', error: 'provider down' })
+
+    const res = await POST(makeRequest())
+    expect(res.status).toBe(500)
+    expect(failQuoteMock).toHaveBeenCalledWith(expect.objectContaining({ id: 'q1' }), 'checkout_code_failed')
     expect(prismaMock.bargainSession.create).not.toHaveBeenCalled()
   })
 })

@@ -5,6 +5,7 @@ export type ComparisonPitchContext = {
   productTitle?: string
   product?: ProductContext
   listedPrice?: string | null
+  roleplay?: string | null
 }
 
 const VALUE_PATTERN =
@@ -15,6 +16,22 @@ const CLOSE_PATTERN =
 
 const DISMISSIVE_PATTERN =
   /^(?:nice try|ha+|hah|nice one|come on|you'll have to do better|that'?s not serious|not a serious offer)\b[^.!?]*[.!?]\s*/i
+
+const ROLEPLAY_PATTERNS: { label: string; re: RegExp }[] = [
+  { label: 'Dark Knight', re: /\bbatman|dark\s+knight|gotham\b/i },
+  { label: 'superhero', re: /\bsuperman|man\s+of\s+steel|kryptonite\b/i },
+  { label: 'space-opera', re: /\bstar\s+wars|jedi|sith|force\s+be\s+with\b/i },
+  { label: 'detective', re: /\bdetective|sherlock|holmes\b/i },
+  { label: 'gaming', re: /\bgta|gaming|gameplay|pubg|valorant|minecraft|fortnite\b/i },
+]
+
+export function roleplayFramingFor(message: string): string | null {
+  if (typeof message !== 'string') return null
+  for (const pattern of ROLEPLAY_PATTERNS) {
+    if (pattern.re.test(message)) return pattern.label
+  }
+  return null
+}
 
 function cleanFact(value: unknown, max = 130): string | null {
   if (typeof value !== 'string') return null
@@ -71,9 +88,11 @@ export function buildSalesPitch(ctx: ComparisonPitchContext): string {
   const candidate = verifiedProductFact(ctx)
   const fact = candidate && candidate.toLowerCase() !== title.toLowerCase() ? candidate : null
   const listed = cleanFact(ctx.listedPrice, 40)
+  const framing = cleanFact(ctx.roleplay, 40)
+  const opener = framing ? `${framing} framing noted — ` : 'Fair question. '
   const lead = fact
-    ? `Fair question. For ${title}, what I can honestly stand behind is this: ${fact}.`
-    : `Fair question. I won't invent reasons to buy ${title}, but I can help you judge it against what matters to you.`
+    ? `${opener}For ${title}, what I can honestly stand behind is this: ${fact}.`
+    : `${opener}I won't invent reasons to buy ${title}, but I can help you judge it against what matters to you.`
   const priceLine = listed ? ` It's listed at ${listed}, so you know exactly what we're working from.` : ''
   return `${lead}${priceLine} ${salesPitchClose(ctx)}`
 }

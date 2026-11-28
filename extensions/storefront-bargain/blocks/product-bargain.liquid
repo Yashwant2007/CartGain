@@ -72,8 +72,14 @@
     <div class="cg-bargain-inline" data-cg-inline-mount></div>
   {% endif %}
 </div>
-<script src="{{ 'dwell.js' | asset_url }}" defer></script>
-{% render 'cg-recovery-capture',
+  <script src="{{ 'dwell.js' | asset_url }}" defer></script>
+  <script
+    src="{{ 'behavioral-tracker.js' | asset_url }}"
+    defer
+    data-cg-store-id="{{ shop.permanent_domain }}"
+    data-cg-shop-domain="{{ shop.permanent_domain }}"
+  ></script>
+  {% render 'cg-recovery-capture',
   surface: 'product',
   enabled: block.settings.recovery_capture,
   delay: block.settings.recovery_delay,

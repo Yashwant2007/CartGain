@@ -10,12 +10,20 @@ import { getBargainGate, decideDealMode, recordBargainDealOps, BARGAIN_DEALS_EXH
 import { computeMinPrice } from '@/lib/services/bargain'
 import { generateBargainCode, buildBargainCartCheckoutUrl, buildBargainCheckoutUrl } from '@/lib/bargain/purchase'
 import { fetchShopifyProductPrice, fetchShopifyProductDetail } from '@/lib/shopify'
-import { buildExecutablePrice } from '@/lib/financial-safety'
+import { buildExecutablePrice, clampOrderPercentForProduct } from '@/lib/financial-safety'
 import { publicOfferRejection, validateOffer } from '@/lib/bargain/offer-validation'
 import { bargainCampaignStatus, couponMentionedInMessages } from '@/lib/bargain/policy'
 import { track } from '@/lib/analytics/track'
 import { recordLearningAcceptance } from '@/lib/bargain/learning/outcomes'
-import { createQuote, acceptQuote, findQuoteBySessionId, loadQuoteByToken, quoteBindingMatches } from '@/lib/bargain/quote'
+import {
+  createQuote,
+  claimQuoteForIssuance,
+  completeQuoteIssuance,
+  failQuoteIssuance,
+  findQuoteBySessionId,
+  loadQuoteByToken,
+  quoteBindingMatches,
+} from '@/lib/bargain/quote'
 import {
   detectPaymentIntent,
   normalizePaymentConfig,
@@ -103,6 +111,11 @@ function cartQuoteRejection(message: string, status = 409) {
   }, { status })
 }
 
+function cartPercentAllowed(subtotal: number, floorTotal: number, requestedPercent: number): boolean {
+  const clamped = clampOrderPercentForProduct({ originalPrice: subtotal, floorPrice: floorTotal, requestedPercent })
+  return clamped.ok && Math.abs(clamped.percent - Math.round(requestedPercent * 100) / 100) < 0.001
+}
+
 async function rollbackSessionClaim(sessionId: string) {
   await prisma.bargainSession.updateMany({
     where: { id: sessionId, status: 'accepting', discountCode: null },
@@ -182,6 +195,9 @@ async function acceptCartQuoteDeal(opts: {
   const requestedAmount = verified.mode === 'cart_fixed' && Number.isFinite(Number(conditions.discountAmount))
     ? Number(conditions.discountAmount)
     : null
+  if (verified.mode === 'cart_percentage' && !cartPercentAllowed(verified.subtotal, floorTotal, requestedPercent)) {
+    return unavailable()
+  }
   const recomputed = computeCartOffer({
     mode: verified.mode,
     context: verified,
@@ -217,6 +233,23 @@ async function acceptCartQuoteDeal(opts: {
   const cartToken = opts.data.cartToken ?? opts.bargainSession.cartToken ?? null
   const shopifyCustomerId = verified.customerId ?? null
   const expiresAt = new Date(Math.min(quote.expiresAt.getTime(), opts.bargainSession.expiredAt.getTime()))
+
+  const claim = await prisma.bargainSession.updateMany({
+    where: {
+      id: opts.bargainSession.id,
+      status: { in: ['active', 'accepted'] },
+      discountCode: null,
+    },
+    data: { status: 'accepting' },
+  })
+  if (claim.count === 0) return unavailable()
+
+  const issueClaim = await claimQuoteForIssuance(quote, code)
+  if (!issueClaim) {
+    await rollbackSessionClaim(opts.bargainSession.id)
+    return unavailable()
+  }
+
   let codeResult: { code: string; status: 'created' | 'pending' | 'failed'; error?: string }
 
   if (opts.platform === 'woocommerce') {
@@ -258,34 +291,17 @@ async function acceptCartQuoteDeal(opts: {
     }
   }
 
-  if (codeResult.status === 'failed') {
+  if (codeResult.status !== 'created') {
+    await failQuoteIssuance(quote, 'discount_code_failed')
+    await rollbackSessionClaim(opts.bargainSession.id)
     return NextResponse.json({
       message: `Discount code creation failed — please try again. ${codeResult.error || ''}`,
     }, { status: 500 })
   }
 
-  const claim = await prisma.bargainSession.updateMany({
-    where: {
-      id: opts.bargainSession.id,
-      status: { in: ['active', 'accepted'] },
-      discountCode: null,
-    },
-    data: { status: 'accepting' },
-  })
-  if (claim.count === 0) return unavailable()
-
-  if (!quote.discountCode) {
-    const claimedQuote = await prisma.bargainQuote.updateMany({
-      where: { id: quote.id, status: { in: ['CREATED', 'ACCEPTED'] }, discountCode: null },
-      data: { discountCode: codeResult.code },
-    })
-    if (claimedQuote.count === 0) {
-      await rollbackSessionClaim(opts.bargainSession.id)
-      return unavailable()
-    }
-  }
-  const acceptedQuote = await acceptQuote({ id: quote.id, status: quote.status })
+  const acceptedQuote = await completeQuoteIssuance(quote, 'ACCEPTED')
   if (!acceptedQuote) {
+    await failQuoteIssuance(quote, 'quote_claim_lost')
     await rollbackSessionClaim(opts.bargainSession.id)
     return unavailable()
   }
@@ -706,6 +722,54 @@ export async function POST(request: NextRequest) {
       }, { status: 402 })
     }
 
+    const discountPercent = executable.discountPercent
+    const code = generateBargainCode()
+    const customerEmail = bargainSession.customerEmail
+    const cartToken = bargainSession.cartToken
+    let shopifyCustomerId: string | null = null
+    if (cartToken) {
+      const cart = await prisma.cart.findUnique({
+        where: { storeId_cartId: { storeId: bargainSession.storeId, cartId: cartToken } },
+        select: { customerId: true },
+      })
+      shopifyCustomerId = cart?.customerId ?? null
+    }
+
+    let quoteRecord: any = null
+    let quoteToken: string | null = null
+    try {
+      quoteRecord = await createQuote({
+        force: true,
+        storeId: bargainSession.storeId,
+        sessionId: bargainSession.id,
+        cartToken,
+        shopifyProductId: String(bargainSession.shopifyProductId ?? productId ?? ''),
+        variantId: bargainSession.variantId,
+        quantity: executable.bulkQuantity,
+        originalPrice: currentPrice,
+        finalPrice: executable.finalPrice,
+        discountPercent,
+        floorPrice: minPrice,
+        currency: bargainSession.store.currency,
+        customerEmail,
+        shopifyCustomerId,
+        customerFingerprint: bargainSession.customerFingerprint,
+        discountCode: code,
+        conditions: paymentIntent !== 'unknown' ? { paymentIntent } : {},
+      })
+      if (quoteRecord) {
+        const issueClaim = await claimQuoteForIssuance(quoteRecord, code)
+        if (!issueClaim) {
+          return NextResponse.json({ message: 'Acceptance is being processed — please retry in a moment.' }, { status: 409 })
+        }
+        quoteToken = quoteRecord.token
+      }
+    } catch (quoteErr) {
+      console.error('[BARGAIN_ACCEPT_QUOTE]', (quoteErr as Error)?.message ?? quoteErr)
+      quoteRecord = null
+      quoteToken = null
+    }
+
     // ── ATOMIC CLAIM: only one acceptance wins the CAS. Prevents concurrent
     // double-accepts from double-metering the deal or issuing two codes.
     // An 'accepted' row that still has NO code can only be a legacy session
@@ -720,6 +784,7 @@ export async function POST(request: NextRequest) {
       data: { status: 'accepting' },
     })
     if (claim.count === 0) {
+      if (quoteRecord) await failQuoteIssuance(quoteRecord, 'session_claim_lost')
       const refreshed = await prisma.bargainSession.findUnique({
         where: { id: bargainSession.id },
         select: { status: true, discountCode: true, finalPrice: true, originalPrice: true, purchaseUrl: true, variantId: true, bulkQuantity: true },
@@ -755,22 +820,6 @@ export async function POST(request: NextRequest) {
           ? 'Acceptance is being processed — please retry in a moment.'
           : `Cannot accept — session is ${refreshed?.status ?? 'gone'}.`,
       }, { status: 409 })
-    }
-
-    const discountPercent = executable.discountPercent
-    const code = generateBargainCode()
-    const customerEmail = bargainSession.customerEmail
-    const cartToken = bargainSession.cartToken
-
-    // If we know the Shopify customer for this cart, bind the code to them so a
-    // shared screenshot can't be redeemed by someone else.
-    let shopifyCustomerId: string | null = null
-    if (cartToken) {
-      const cart = await prisma.cart.findUnique({
-        where: { storeId_cartId: { storeId: bargainSession.storeId, cartId: cartToken } },
-        select: { customerId: true },
-      })
-      shopifyCustomerId = cart?.customerId ?? null
     }
 
     // Create the Shopify discount code BEFORE committing the acceptance. On
@@ -819,6 +868,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (shopifyCode.status !== 'created') {
+      if (quoteRecord) await failQuoteIssuance(quoteRecord, 'discount_code_failed')
       await prisma.bargainSession.updateMany({
         where: { id: bargainSession.id, status: 'accepting' },
         data: { status: 'active' },
@@ -880,37 +930,8 @@ export async function POST(request: NextRequest) {
 
     await recordLearningAcceptance(bargainSession.id)
 
-    // ── MODULE 3 — secure quote ──
-    // Best-effort, additive, flag-gated. The discount code above is already the
-    // authoritative artifact; the quote adds a signed, revocable, audited record
-    // of the same deal. A failure here must NEVER fail the accept response.
-    let quoteToken: string | null = null
-    try {
-      const quote = await createQuote({
-        force: true,
-        storeId: bargainSession.storeId,
-        sessionId: bargainSession.id,
-        cartToken,
-        shopifyProductId: String(bargainSession.shopifyProductId ?? productId ?? ''),
-        variantId: bargainSession.variantId,
-        quantity: executable.bulkQuantity,
-        originalPrice: currentPrice,
-        finalPrice: executable.finalPrice,
-        discountPercent,
-        floorPrice: minPrice,
-        currency: bargainSession.store.currency,
-        customerEmail,
-        shopifyCustomerId,
-        customerFingerprint: bargainSession.customerFingerprint,
-        discountCode: shopifyCode.code,
-        conditions: paymentIntent !== 'unknown' ? { paymentIntent } : {},
-      })
-      if (quote) {
-        await acceptQuote(quote)
-        quoteToken = quote.token
-      }
-    } catch (quoteErr) {
-      console.error('[BARGAIN_ACCEPT_QUOTE]', (quoteErr as Error)?.message ?? quoteErr)
+    if (quoteRecord && !(await completeQuoteIssuance(quoteRecord, 'ACCEPTED'))) {
+      console.error('[BARGAIN_ACCEPT_QUOTE]', 'quote completion lost')
     }
 
     let postAcceptAddOns: RecommendationCard[] = []

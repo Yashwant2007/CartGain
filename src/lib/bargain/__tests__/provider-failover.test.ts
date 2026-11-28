@@ -111,6 +111,42 @@ describe('primary outage is absorbed inside the same request', () => {
     expect(sentModels).toEqual([])
   })
 
+  it('does not repeat the Batman reply when the next turn asks for a Dark Knight pitch', async () => {
+    ;(globalThis as any).__nextCreate = jest.fn(async () => {
+      throw new Error('provider should not be called for a deterministic value pitch')
+    })
+
+    const first = await negotiateStep(ctx(), [], 'i am batman', undefined, 'sess-batman-first')
+    const second = await negotiateStep(ctx(), [
+      { role: 'customer', content: 'i am batman' },
+      { role: 'ai', content: first.reply },
+    ], 'pitch me for this product as i am the dark knight', undefined, 'sess-batman-second')
+
+    expect(second.reply).not.toBe(first.reply)
+    expect(second.reply).toMatch(/Dark Knight framing noted/i)
+    expect(second.reply).toMatch(/I won't invent reasons|verified|stand behind/i)
+    expect(second.reply).not.toMatch(/one callback|plot twist|Batman is back again/i)
+    expect(sentModels).toEqual([])
+  })
+
+  it('rewrites an identical model reply instead of serving it twice', async () => {
+    ;(globalThis as any).__nextCreate = jest.fn(async () => ({
+      choices: [{ message: { content: JSON.stringify({ reply: 'The exact same sentence.', decision: 'chat' }) } }],
+      usage: { prompt_tokens: 10, completion_tokens: 5 },
+    }))
+
+    const res = await negotiateStep(
+      ctx(),
+      [{ role: 'ai', content: 'The exact same sentence.' }],
+      'I was thinking about how this fits a busy week',
+      undefined,
+      'sess-ai-repeat',
+    )
+
+    expect(res.reply).not.toBe('The exact same sentence.')
+    expect(sentModels.length).toBeGreaterThan(0)
+  })
+
   it('serves a real Groq reply when OpenAI returns insufficient quota', async () => {
     // First call (primary) dies with the exact error that degraded the
     // storefront; the retry must land on the Groq tier.

@@ -153,6 +153,45 @@ describe('analyzeIntent', () => {
     expect(analyzeIntent('I have 700 in my other cart').offersPriceSignal).toBe(false)
     expect(analyzeIntent('I offer 700').offersPriceSignal).toBe(true)
   })
+
+  it('flags value-versus-budget ambiguity without reading the referenced price as a bid', () => {
+    const a = analyzeIntent("I really like this serum, but I'm not sure if it's worth ₹700")
+    expect(a.objectionDetail.primary).toBe('value_vs_budget_ambiguity')
+    expect(a.objectionDetail.needsValueVsBudgetClarification).toBe(true)
+    expect(a.objectionDetail.valueVsBudgetChoice).toBe('unclear')
+    expect(a.objectionDetail.evidence).toEqual(expect.arrayContaining([
+      'value_uncertainty',
+      'price_anchor',
+      'no_explicit_budget',
+      'no_real_bid',
+    ]))
+    expect(a.offersPriceSignal).toBe(false)
+    expect(a.nonOfferNumberContext).toBe('reference')
+  })
+
+  it('flags value uncertainty with price language even without a number', () => {
+    expect(analyzeIntent('is it worth the price').objectionDetail.needsValueVsBudgetClarification).toBe(true)
+    expect(analyzeIntent('too expensive but does it work').objectionDetail.needsValueVsBudgetClarification).toBe(true)
+  })
+
+  it('resolves a pending clarification into value or budget without asking again', () => {
+    const value = analyzeIntent('value', { pendingValueClarification: true })
+    expect(value.objectionDetail.primary).toBe('value_uncertainty')
+    expect(value.objectionDetail.valueVsBudgetChoice).toBe('value')
+    expect(value.objectionDetail.needsValueVsBudgetClarification).toBe(false)
+
+    const budget = analyzeIntent("it's outside my budget", { pendingValueClarification: true })
+    expect(budget.objectionDetail.primary).toBe('budget_constraint')
+    expect(budget.objectionDetail.valueVsBudgetChoice).toBe('budget')
+    expect(budget.objectionDetail.needsValueVsBudgetClarification).toBe(false)
+  })
+
+  it('keeps a real bid nested in a complaint as an explicit bid', () => {
+    const a = analyzeIntent("500 is too much, I'll give 450")
+    expect(a.offersPriceSignal).toBe(true)
+    expect(a.objectionDetail.primary).toBe('explicit_bid')
+    expect(a.objectionDetail.secondary).toContain('price_complaint')
+  })
 })
 
 describe('shopperIntentToPromptBlock', () => {

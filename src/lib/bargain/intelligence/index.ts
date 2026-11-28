@@ -23,6 +23,8 @@ export type {
   IntelligenceInput,
   IntelligenceMetadata,
   PublicBargainIntelligenceView,
+  PublicCustomerUnderstandingView,
+  PublicObjectionView,
   StateTransitionView,
   StrategyDecision,
 } from './types'

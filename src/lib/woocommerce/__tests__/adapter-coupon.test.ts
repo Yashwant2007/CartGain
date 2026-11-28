@@ -76,6 +76,7 @@ describe('WooCommerce coupon safety', () => {
           date_expires: null,
           minimum_amount: '25.00',
           product_ids: [42, 77],
+          individual_use: true,
         }])
       }
       return response({}, 404)
@@ -116,6 +117,7 @@ describe('WooCommerce coupon safety', () => {
           date_expires: null,
           minimum_amount: '0',
           product_ids: [42],
+          individual_use: true,
         }])
       }
       return response({}, 404)
@@ -129,7 +131,7 @@ describe('WooCommerce coupon safety', () => {
       productIds: ['woo-42'],
     })
 
-    expect(createPayload).toMatchObject({ product_ids: [42] })
+    expect(createPayload).toMatchObject({ product_ids: [42], individual_use: true })
     expect(result).toEqual({ code: 'GAIN3', status: 'created', verified: true })
   })
 
@@ -152,6 +154,7 @@ describe('WooCommerce coupon safety', () => {
           date_expires: null,
           minimum_amount: '0',
           product_ids: [],
+          individual_use: true,
         }])
       }
       return response({}, 404)
@@ -171,5 +174,36 @@ describe('WooCommerce coupon safety', () => {
       verified: false,
       errorCode: 'coupon_verification_failed',
     })
+  })
+
+  it('refuses to reuse a coupon that can be stacked with other discounts', async () => {
+    mockFetch((url) => {
+      if (url.endsWith('/wp-json')) return namespaceResponse()
+      if (url.includes('/coupons')) {
+        return response([{
+          id: 5,
+          code: 'GAIN5',
+          status: 'publish',
+          discount_type: 'percent',
+          amount: '10',
+          usage_limit: 1,
+          usage_count: 0,
+          date_expires: null,
+          minimum_amount: '0',
+          product_ids: [],
+          individual_use: false,
+        }])
+      }
+      return response({}, 404)
+    })
+
+    const result = await wooCommerceAdapter.createCoupon(config, {
+      code: 'GAIN5',
+      type: 'percentage',
+      value: 10,
+      usageLimit: 1,
+    })
+
+    expect(result).toEqual({ code: 'GAIN5', status: 'failed', verified: false, errorCode: 'coupon_unusable' })
   })
 })

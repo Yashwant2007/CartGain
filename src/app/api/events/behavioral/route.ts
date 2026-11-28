@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { Prisma } from '@prisma/client'
 import prisma from '@/lib/db'
 import { checkSimpleRateLimit, clientIp } from '@/lib/rate-limit'
-import { getAuthContext } from '@/lib/embedded-auth'
+import { resolveActiveStoreIdByShopDomain } from '@/lib/stores/resolve-by-domain'
 
 export const dynamic = 'force-dynamic'
 
@@ -30,6 +31,36 @@ function normalizePhone(v: unknown): string | null {
   return `+${digits}`
 }
 
+function asOptionalString(value: unknown, max = 255): string | null {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+  if (!trimmed) return null
+  return trimmed.slice(0, max)
+}
+
+function sanitizeProperties(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+  const out: Record<string, unknown> = {}
+  for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
+    if (out[key] !== undefined) continue
+    if (Object.keys(out).length >= 20) break
+    if (!/^[a-zA-Z0-9_.:-]{1,64}$/.test(key)) continue
+    if (/email|phone|name|address|floor|minprice|margin/i.test(key)) continue
+    if (typeof raw === 'string') out[key] = raw.slice(0, 200)
+    else if (typeof raw === 'number' && Number.isFinite(raw)) out[key] = raw
+    else if (typeof raw === 'boolean') out[key] = raw
+  }
+  return out
+}
+
+async function resolveStoreId(raw: unknown): Promise<string | null> {
+  const value = asOptionalString(raw, 255)
+  if (!value) return null
+  const byId = await prisma.store.findUnique({ where: { id: value }, select: { id: true, isActive: true } })
+  if (byId?.isActive) return byId.id
+  return resolveActiveStoreIdByShopDomain(prisma, value)
+}
+
 export async function POST(req: NextRequest) {
   const ip = clientIp(req.headers)
   const rate = await checkSimpleRateLimit(`behavioral_event_${ip}`)
@@ -46,16 +77,12 @@ export async function POST(req: NextRequest) {
 
   const { storeId, sessionId, eventType, productId, variantId, cartId, checkoutId, orderId, properties, email, phone, customerId } = body || {}
 
-  if (typeof storeId !== 'string' || !storeId) {
-    return NextResponse.json({ message: 'storeId required' }, { status: 400 })
-  }
   if (typeof eventType !== 'string' || !ALLOWED_EVENT_TYPES.has(eventType)) {
     return NextResponse.json({ message: 'Invalid eventType' }, { status: 400 })
   }
 
-  // Validate store exists and is active
-  const store = await prisma.store.findUnique({ where: { id: storeId }, select: { id: true, isActive: true } })
-  if (!store || !store.isActive) {
+  const resolvedStoreId = await resolveStoreId(storeId)
+  if (!resolvedStoreId) {
     return NextResponse.json({ message: 'Store not found or inactive' }, { status: 404 })
   }
 
@@ -63,22 +90,21 @@ export async function POST(req: NextRequest) {
   const normalizedEmail = isValidEmail(email) ? email.toLowerCase().trim() : null
   const normalizedPhone = normalizePhone(phone)
 
-  // Do not trust arbitrary browser IDs as proof of identity - keep separate
   try {
     const event = await prisma.behavioralEvent.create({
       data: {
-        storeId,
-        sessionId: typeof sessionId === 'string' ? sessionId : null,
-        customerId: typeof customerId === 'string' ? customerId : null,
+        storeId: resolvedStoreId,
+        sessionId: asOptionalString(sessionId, 128),
+        customerId: asOptionalString(customerId, 128),
         email: normalizedEmail,
         phone: normalizedPhone,
         eventType,
-        productId: typeof productId === 'string' ? productId : null,
-        variantId: typeof variantId === 'string' ? variantId : null,
-        cartId: typeof cartId === 'string' ? cartId : null,
-        checkoutId: typeof checkoutId === 'string' ? checkoutId : null,
-        orderId: typeof orderId === 'string' ? orderId : null,
-        properties: properties && typeof properties === 'object' ? properties : {},
+        productId: asOptionalString(productId, 128),
+        variantId: asOptionalString(variantId, 128),
+        cartId: asOptionalString(cartId, 128),
+        checkoutId: asOptionalString(checkoutId, 128),
+        orderId: asOptionalString(orderId, 128),
+        properties: sanitizeProperties(properties) as Prisma.InputJsonValue,
         ip,
         userAgent,
       },
@@ -86,7 +112,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ ok: true, id: event.id })
   } catch (err) {
-    console.error('behavioral event error:', err)
+    console.error('behavioral event error')
     return NextResponse.json({ message: 'Failed to record event' }, { status: 500 })
   }
 }

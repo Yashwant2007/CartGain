@@ -53,21 +53,47 @@ export async function processRecoveryJourneys(limit = 50) {
 
   for (const journey of journeys) {
     try {
+      const freshJourney = await prisma.recoveryJourney.findUnique({
+        where: { id: journey.id },
+        select: { id: true, status: true },
+      })
+      if (
+        !freshJourney ||
+        !['IDENTIFIED', 'ELIGIBILITY_CHECKED', 'SCHEDULED'].includes(freshJourney.status)
+      ) {
+        suppressed++
+        continue
+      }
+
+      const store = await prisma.store.findUnique({
+        where: { id: journey.storeId },
+        select: { id: true, name: true, domain: true, isActive: true },
+      })
+      if (!store?.isActive) {
+        await prisma.recoveryJourney.update({
+          where: { id: journey.id },
+          data: { status: 'SUPPRESSED', reasonCode: 'store_inactive' },
+        })
+        suppressed++
+        continue
+      }
+
       if (journey.cartId) {
-        const cart = await prisma.cart.findUnique({ where: { id: journey.cartId }, include: { recoveredCart: true } })
-        if (cart?.recoveredCart) {
+        const cart = await prisma.cart.findUnique({
+          where: { id: journey.cartId },
+          select: { id: true, isRecovered: true, convertedAt: true, platformStatus: true, recoveredCart: { select: { id: true } } },
+        })
+        const purchased = Boolean(
+          cart?.recoveredCart ||
+            cart?.isRecovered ||
+            cart?.convertedAt ||
+            cart?.platformStatus === 'purchased' ||
+            cart?.platformStatus === 'converted',
+        )
+        if (purchased) {
           await prisma.recoveryJourney.update({
             where: { id: journey.id },
             data: { status: 'CONVERTED', convertedAt: new Date(), reasonCode: 'already_converted' },
-          })
-          suppressed++
-          continue
-        }
-        // @ts-ignore
-        if ((cart as any)?.status === 'purchased') {
-          await prisma.recoveryJourney.update({
-            where: { id: journey.id },
-            data: { status: 'CONVERTED', convertedAt: new Date(), reasonCode: 'already_purchased' },
           })
           suppressed++
           continue
@@ -84,16 +110,6 @@ export async function processRecoveryJourneys(limit = 50) {
         await prisma.recoveryJourney.update({
           where: { id: journey.id },
           data: { status: 'SUPPRESSED', reasonCode: gate.reason },
-        })
-        suppressed++
-        continue
-      }
-
-      const store: any = journey.store
-      if (!store?.isActive) {
-        await prisma.recoveryJourney.update({
-          where: { id: journey.id },
-          data: { status: 'SUPPRESSED', reasonCode: 'store_inactive' },
         })
         suppressed++
         continue
@@ -152,7 +168,7 @@ export async function processRecoveryJourneys(limit = 50) {
             phone,
             identity,
             cartConverted: false,
-            storeActive: store.isActive !== false,
+            storeActive: Boolean(store.isActive),
             whatsappConfigured: isWhatsAppConfigured(),
             onOptOutList: false,
             step: 0,

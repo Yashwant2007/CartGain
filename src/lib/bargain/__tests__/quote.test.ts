@@ -17,6 +17,9 @@ import {
   createQuote,
   transitionQuote,
   acceptQuote,
+  claimQuoteForIssuance,
+  completeQuoteIssuance,
+  failQuoteIssuance,
   markQuoteCheckoutPending,
   redeemQuote,
   QUOTE_STATUSES,
@@ -37,6 +40,9 @@ describe('quote state machine', () => {
   it('permits only declared forward edges', () => {
     expect(canTransition('CREATED', 'ACCEPTED')).toBe(true)
     expect(canTransition('ACCEPTED', 'CHECKOUT_PENDING')).toBe(true)
+    expect(canTransition('ACCEPTED', 'ISSUING')).toBe(true)
+    expect(canTransition('ISSUING', 'ACCEPTED')).toBe(true)
+    expect(canTransition('ISSUING', 'INVALIDATED')).toBe(true)
     expect(canTransition('CHECKOUT_PENDING', 'REDEEMED')).toBe(true)
     // no going backwards
     expect(canTransition('ACCEPTED', 'CREATED')).toBe(false)
@@ -51,12 +57,13 @@ describe('quote state machine', () => {
     expect(isTerminal('REVOKED')).toBe(true)
     expect(isTerminal('EXPIRED')).toBe(true)
     expect(isTerminal('CREATED')).toBe(false)
+    expect(isTerminal('ISSUING')).toBe(false)
     expect(isTerminal('CHECKOUT_PENDING')).toBe(false)
   })
 
   it('exposes the full spec lifecycle', () => {
     expect(QUOTE_STATUSES).toEqual(
-      expect.arrayContaining(['CREATED', 'ACCEPTED', 'CHECKOUT_PENDING', 'REDEEMED', 'EXPIRED', 'REVOKED', 'INVALIDATED', 'CANCELLED']),
+      expect.arrayContaining(['CREATED', 'ACCEPTED', 'ISSUING', 'CHECKOUT_PENDING', 'REDEEMED', 'EXPIRED', 'REVOKED', 'INVALIDATED', 'CANCELLED']),
     )
   })
 })
@@ -180,6 +187,34 @@ describe('acceptQuote / markQuoteCheckoutPending idempotency', () => {
     const r = await acceptQuote({ id: 'q1', status: 'ACCEPTED' })
     expect(r).toEqual({ id: 'q1', status: 'ACCEPTED' })
     expect(mockPrisma.bargainQuote.updateMany).not.toHaveBeenCalled()
+  })
+})
+
+describe('quote issuance claim', () => {
+  it('claims CREATED to ISSUING with the discount code bound', async () => {
+    mockPrisma.bargainQuote.findUnique.mockResolvedValue({ storeId: 's1' })
+    mockPrisma.bargainQuote.updateMany.mockResolvedValue({ count: 1 })
+    mockPrisma.bargainQuoteEvent.create.mockResolvedValue({})
+    const r = await claimQuoteForIssuance({ id: 'q1', status: 'CREATED', storeId: 's1' }, 'GAIN123')
+    expect(r).toEqual({ id: 'q1', status: 'ISSUING', storeId: 's1' })
+    expect(mockPrisma.bargainQuote.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ status: { in: ['CREATED', 'ACCEPTED', 'CHECKOUT_PENDING'] } }),
+      data: expect.objectContaining({ status: 'ISSUING', discountCode: 'GAIN123' }),
+    }))
+  })
+
+  it('rejects a quote already being issued', async () => {
+    const r = await claimQuoteForIssuance({ id: 'q1', status: 'ISSUING', storeId: 's1' }, 'GAIN123')
+    expect(r).toBeNull()
+    expect(mockPrisma.bargainQuote.updateMany).not.toHaveBeenCalled()
+  })
+
+  it('completes and invalidates the in-flight state', async () => {
+    mockPrisma.bargainQuote.findUnique.mockResolvedValue({ storeId: 's1' })
+    mockPrisma.bargainQuote.updateMany.mockResolvedValue({ count: 1 })
+    mockPrisma.bargainQuoteEvent.create.mockResolvedValue({})
+    expect(await completeQuoteIssuance({ id: 'q1', status: 'ISSUING', storeId: 's1' }, 'ACCEPTED')).toEqual({ id: 'q1', status: 'ACCEPTED', storeId: 's1' })
+    expect(await failQuoteIssuance({ id: 'q1', status: 'ISSUING', storeId: 's1' }, 'failed')).toEqual({ id: 'q1', status: 'INVALIDATED', storeId: 's1' })
   })
 })
 

@@ -37,7 +37,7 @@ import { detectLanguage, detectLanguageRequest } from '@/lib/bargain/language'
 import { deriveConversationState, conversationStateGuidance } from '@/lib/bargain/conversation-state'
 import { validateReplyClaimAdherence } from '@/lib/bargain/claims'
 import { rapidReplyForTurn } from '@/lib/bargain/rapid-reply'
-import { buildSalesPitch, strengthenComparisonPitch } from '@/lib/bargain/sales-pitch'
+import { buildSalesPitch, roleplayFramingFor, strengthenComparisonPitch, verifiedProductFact } from '@/lib/bargain/sales-pitch'
 import {
   buildUniversalConversationState,
   composeUniversalDeterministicReply,
@@ -120,6 +120,7 @@ function avoidReplyRepetition(
   ctx: NegotiationContext,
   decision?: 'accept' | 'counter' | 'reject' | 'welcome' | 'chat',
   counterOffer?: number,
+  customerMessage?: string,
 ): string {
   const lastAi = [...history].reverse().find(m => m.role === 'ai')?.content?.trim().toLowerCase() || ''
   const normalized = reply.trim().toLowerCase()
@@ -129,22 +130,43 @@ function avoidReplyRepetition(
   if (!same && !near) return reply
   const item = ctx.productTitle ? `this ${ctx.productTitle}` : 'this item'
   const price = counterOffer != null ? `${ctx.currencySymbol}${counterOffer.toFixed(2)}` : null
+  const message = customerMessage ?? ''
+  if (ctx.intent?.salesPitchRequest === true || analyzeIntent(message).salesPitchRequest) {
+    const pitch = buildSalesPitch({
+      persona: ctx.persona,
+      product: ctx.product,
+      productTitle: ctx.productTitle,
+      listedPrice: `${ctx.currencySymbol}${ctx.originalPrice.toFixed(2)}`,
+      roleplay: roleplayFramingFor(message),
+    })
+    const pitchNormalized = pitch.trim().toLowerCase()
+    if (!lastAi.includes(pitchNormalized.slice(0, 40))) return pitch
+  }
+  const fact = verifiedProductFact({ product: ctx.product, productTitle: ctx.productTitle })
+  const valueLine = fact ? `The verified detail I have is: ${fact}.` : 'I can only stand behind verified store details.'
   const alt: Record<Persona, string[]> = {
     strict_negotiator: [
-      price ? `I can confirm ${price} for ${item}. If that works, I can lock it in.` : `I can help with ${item}. Share the price you have in mind.`,
-      price ? `My clear offer is ${price}. Tell me if you want me to proceed.` : `Tell me your target price for ${item}, and I will respond clearly.`,
+      price ? `I can confirm ${price} for ${item}. ${valueLine}` : `${valueLine} Tell me what you need and I will keep it direct.`,
+      price ? `My clear offer is ${price}. ${valueLine}` : `${valueLine} Share what matters most and I will answer plainly.`,
+      `${valueLine} I will keep this direct and verified.`,
     ],
     playful_friend: [
-      price ? `Fresh take 😄 I can do ${price} for ${item}. Want me to lock it in?` : `New angle 😄 What price are you thinking for ${item}?`,
-      price ? `I can still make ${price} happen 🙂 Ready to grab it?` : `Tell me your number for ${item} and I'll give you a straight answer.`,
+      price ? `Fresh take 😄 I can do ${price} for ${item}. ${valueLine}` : `New angle 😄 ${valueLine}`,
+      price ? `I can still make ${price} happen 🙂 ${valueLine}` : `${valueLine} Tell me what matters most and I'll keep it useful.`,
+      `${valueLine} Want the straight version?`,
     ],
     friendly_shopkeeper: [
-      price ? `I can do ${price} for ${item} 🙂 If that works, I'll lock it in for you.` : `I'm here to help 🙂 What price felt right for ${item}?`,
-      price ? `For you, I can confirm ${price} 🙂 Want me to go ahead?` : `Share the price you had in mind for ${item}, and I'll see the best I can do.`,
+      price ? `I can do ${price} for ${item} 🙂 ${valueLine}` : `I'm here to help 🙂 ${valueLine}`,
+      price ? `For you, I can confirm ${price} 🙂 ${valueLine}` : `${valueLine} Tell me what matters most and I'll keep it brief.`,
+      `${valueLine} Want me to keep it short and practical?`,
     ],
   }
   const pool = alt[ctx.persona] ?? alt.friendly_shopkeeper
-  return pool[(history.length + normalized.length) % pool.length]
+  for (let i = 0; i < pool.length; i += 1) {
+    const candidate = pool[(history.length + i) % pool.length]
+    if (!lastAi.includes(candidate.toLowerCase().slice(0, 40))) return candidate
+  }
+  return pool[0]
 }
 
 export function extractJsonObject(raw: string): Record<string, unknown> | null {
@@ -1514,6 +1536,7 @@ export function chatFallback(customerMessage: string, ctx: NegotiationContext, h
       product: ctx.product,
       productTitle: ctx.productTitle,
       listedPrice: price,
+      roleplay: roleplayFramingFor(customerMessage),
     })
   }
 
@@ -3325,6 +3348,7 @@ export async function negotiateStep(
         product: ctx.product,
         productTitle: ctx.productTitle,
         listedPrice: `${ctx.currencySymbol}${ctx.originalPrice.toFixed(2)}`,
+        roleplay: roleplayFramingFor(customerMessage),
       }),
       decision: 'chat',
       tactic: 'value_pitch',
@@ -3605,7 +3629,7 @@ export async function negotiateStep(
     }
     const emojiCap = ctx.persona === 'strict_negotiator' ? 0 : 1
     reply = applyReplyEmojiBudget(reply, emojiCap)
-    reply = avoidReplyRepetition(reply, history, ctx, safeDecision, counterOffer)
+    reply = avoidReplyRepetition(reply, history, ctx, safeDecision, counterOffer, customerMessage)
     const floorLeaked = detectFloorLeak(reply, ctx.minPrice)
     const percentLeaked = detectPercentFloorLeak(reply, ctx.minPrice, ctx.originalPrice)
     const promptLeaked = detectSystemPromptLeak(reply)
