@@ -1,4 +1,10 @@
-import { decorateForFallback, classifyAiFailure } from '../ai-client'
+import {
+  bargainTotalTimeoutMs,
+  classifyAiFailure,
+  decorateForFallback,
+  fallbackTimeoutMs,
+  primaryTimeoutMs,
+} from '../ai-client'
 
 function fakeChatCompletions(createImpl: jest.Mock) {
   return {
@@ -9,6 +15,23 @@ function fakeChatCompletions(createImpl: jest.Mock) {
     },
   }
 }
+
+describe('bounded AI timeouts', () => {
+  it('keeps the default reply inside the client request budget', () => {
+    const original = { ...process.env }
+    delete process.env.AI_PRIMARY_TIMEOUT_MS
+    delete process.env.AI_FALLBACK_TIMEOUT_MS
+    delete process.env.BARGAIN_AI_TOTAL_TIMEOUT_MS
+    try {
+      expect(primaryTimeoutMs()).toBe(6_000)
+      expect(fallbackTimeoutMs()).toBe(12_000)
+      expect(bargainTotalTimeoutMs()).toBe(12_000)
+      expect(bargainTotalTimeoutMs()).toBeLessThan(16_000)
+    } finally {
+      process.env = original
+    }
+  })
+})
 
 describe('decorateForFallback', () => {
   it('overrides the requested model with the fallback model for every call', async () => {

@@ -85,6 +85,31 @@ describe('resolveVerifiedCartContext', () => {
     expect(result?.versionHash).toMatch(/^[a-f0-9]{64}$/)
   })
 
+  it('verifies cart lines in parallel', async () => {
+    const pending: Array<{ id: string; resolve: (price: number | null) => void }> = []
+    shopifyPriceMock.mockImplementation((_store: unknown, productId: string) =>
+      new Promise<number | null>((resolve) => pending.push({ id: productId, resolve })),
+    )
+
+    const resultPromise = resolveVerifiedCartContext(rawCart(), {
+      store,
+      platform: 'shopify',
+      config,
+      expectedCartToken: 'cart-token',
+    })
+    expect(shopifyPriceMock).toHaveBeenCalledTimes(2)
+    expect(pending).toHaveLength(2)
+    pending[0].resolve(100)
+    pending[1].resolve(50)
+
+    const result = await resultPromise
+    expect(result?.lines).toMatchObject([
+      { lineId: 'line-1', unitPrice: 100, lineTotal: 100 },
+      { lineId: 'line-2', unitPrice: 50, lineTotal: 100 },
+    ])
+    expect(result?.subtotal).toBe(200)
+  })
+
   it('returns null when merchant configuration disables cart-wide modes', async () => {
     const result = await resolveVerifiedCartContext(rawCart(), {
       store,

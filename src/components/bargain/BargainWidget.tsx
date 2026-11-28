@@ -389,7 +389,7 @@ export default function BargainWidget({
     variantId: variantId ?? null,
     title: productTitle ?? null,
   })
-  // In drawer mode the session start is deferred ~500ms (or until the first
+  // In drawer mode the session start is deferred briefly (or until the first
   // cg_product_update arrives) so a variant picked before opening is bound into
   // the START call instead of the default variant.
   const [productPending, setProductPending] = useState(isDrawer)
@@ -446,7 +446,7 @@ export default function BargainWidget({
 
   useEffect(() => {
     if (!isDrawer || !productPending) return
-    const t = window.setTimeout(() => setProductPending(false), 500)
+    const t = window.setTimeout(() => setProductPending(false), 250)
     return () => window.clearTimeout(t)
   }, [isDrawer, productPending])
 
@@ -454,7 +454,7 @@ export default function BargainWidget({
     if (!isEmbed) return
     const compute = (width?: number) => {
       const measured = width ?? rootRef.current?.getBoundingClientRect().width ?? window.innerWidth
-      setPanelHeight(measured <= 360 ? 600 : measured <= 480 ? 640 : 680)
+      setPanelHeight(measured <= 360 ? 700 : measured <= 480 ? 740 : 780)
     }
     compute()
     const onResize = () => compute()
@@ -773,10 +773,15 @@ export default function BargainWidget({
     setLoading(true)
     setError(null)
     setNotice(null)
+    requestAbortRef.current?.abort()
+    const controller = new AbortController()
+    requestAbortRef.current = controller
+    const requestTimer = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
     try {
       const res = await fetch(`${apiBase}/api/bargain/start`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
           storeId,
           platform,
@@ -921,6 +926,7 @@ export default function BargainWidget({
       lastFailedRef.current = { kind: 'start' }
       setError(errorCopy(err))
     } finally {
+      window.clearTimeout(requestTimer)
       setLoading(false)
       busyRef.current = false
     }
@@ -1434,6 +1440,7 @@ export default function BargainWidget({
   useEffect(() => {
     if (!isEmbed || !open || minimised || checkoutLocked || sessionId || loading || busyRef.current) return
     if (isDrawer && productPending) return
+    if (lastFailedRef.current?.kind === 'start') return
     void startSession()
     // startSession is a stable function declaration; the run is already gated
     // by sessionId/loading/busyRef so re-renders never double-start.
@@ -1676,7 +1683,7 @@ export default function BargainWidget({
               {renderHeaderAvatar(40)}
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                  <span style={{ fontWeight: 800, fontSize: 14.5, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  <span style={{ fontWeight: 800, fontSize: 15.5, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {t('bargainTitle')}
                   </span>
                   {personaChip && (
@@ -1689,7 +1696,7 @@ export default function BargainWidget({
                     </span>
                   )}
                 </div>
-                <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 1.5, display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 2, display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
                   <span style={{ width: 7, height: 7, borderRadius: 4, background: '#34d399', flexShrink: 0, boxShadow: '0 0 0 3px rgba(52,211,153,0.18)' }} />
                   <span style={{ fontWeight: 700, color: '#059669', flexShrink: 0 }}>{t('shopkeeperOnline')}</span>
                   <span style={{ color: '#cbd5e1', flexShrink: 0 }}>·</span>
@@ -1701,7 +1708,7 @@ export default function BargainWidget({
               <span style={{
                 display: 'inline-flex', alignItems: 'center', gap: 4, flexShrink: 0,
                 background: '#eef2ff', color: '#4f46e5', border: '1px solid #e0e7ff',
-                borderRadius: 999, padding: '4px 10px', fontSize: 12, fontWeight: 800, fontVariantNumeric: 'tabular-nums',
+                borderRadius: 999, padding: '5px 11px', fontSize: 13, fontWeight: 800, fontVariantNumeric: 'tabular-nums',
               }}>
                 <Zap size={11} />
                 {currencySymbol}{livePrice.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
@@ -1746,7 +1753,7 @@ export default function BargainWidget({
                       border: '1px solid transparent',
                       borderColor: activeTab === tab.key ? '#e0e7ff' : 'transparent',
                       borderRadius: 10,
-                      fontSize: 12.5,
+                      fontSize: 13.5,
                       fontWeight: activeTab === tab.key ? 700 : 600,
                       cursor: 'pointer',
                       transition: 'all 0.15s ease',
@@ -1784,6 +1791,19 @@ export default function BargainWidget({
               </div>
             </div>
           </div>
+
+          {isEmbed && (
+            <div className="cg-product-strip" data-cg-product-strip="" style={{ background: '#ffffff' }}>
+              <ProductContextCard
+                image={productCtx.image}
+                title={productCtx.title}
+                currencySymbol={currencySymbol}
+                price={livePrice}
+                mode={mode}
+                compact
+              />
+            </div>
+          )}
 
           {/* ── Today's goal: real server progress (public projection) ── */}
           <GoalStrip goal={goal} currencySymbol={currencySymbol} t={t} />
@@ -1867,9 +1887,7 @@ export default function BargainWidget({
             )}
 
             {/* Product context — what we're negotiating, shown once at top.
-            Hidden in embedded mode: the chat header already shows the
-            product, price and persona, and the slim window needs every
-            pixel for the actual conversation. */}
+            Embedded mode renders a compact product strip above the chat. */}
             {!isEmbed && messages.length > 0 && (
               <ProductContextCard
                 image={productCtx.image}
@@ -2445,7 +2463,12 @@ export default function BargainWidget({
         .cartgain-bargain * { box-sizing: border-box }
         .cartgain-bargain { --cg-surface: #f8fafc; --cg-ink: #0f172a; --cg-muted: #64748b; --cg-line: #e2e8f0 }
         .cartgain-bargain .cg-chat-log { background: linear-gradient(180deg, #f8fafc 0%, #ffffff 18%, #ffffff 100%); }
+        .cartgain-bargain .cg-product-strip { padding: 9px 14px 0; flex-shrink: 0 }
         .cartgain-bargain .cg-composer-helper { color: var(--cg-muted); letter-spacing: 0.01em }
+        @container cgwidget (max-width: 520px) {
+          .cartgain-bargain .cg-product-strip { padding: 8px 12px 0 }
+          .cartgain-bargain .cg-conversation-shell > .cg-stage.cg-stage--side { display: none }
+        }
         .cartgain-bargain ::-webkit-scrollbar { width: 6px }
         .cartgain-bargain ::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 3px }
         .cartgain-bargain button:focus-visible,
@@ -2579,6 +2602,7 @@ export default function BargainWidget({
 
         /* Keyboard-up resilience on coarse pointers: keep composer reachable */
         @media (max-width: 680px), (pointer: coarse) {
+          .cartgain-bargain .cg-conversation-shell > .cg-stage.cg-stage--side { display: none }
           .cartgain-bargain .cg-fab { left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); width: auto; justify-content: center }
           .cartgain-bargain .cg-panel-fixed {
             left: 0; right: 0; bottom: 0; top: auto;

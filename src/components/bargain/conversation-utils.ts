@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject, type UIEvent 
 
 export const TICK_MS = 100
 export const THINKING_DELAY_MS = 20
-export const REQUEST_TIMEOUT_MS = 25_000
+export const REQUEST_TIMEOUT_MS = 16_000
 export function minThinkingMs(reply: string): number {
   return Math.min(90, Math.max(35, reply.length * 0.7))
 }

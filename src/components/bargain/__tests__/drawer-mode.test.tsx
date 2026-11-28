@@ -96,6 +96,17 @@ describe('BargainWidget drawer mode (view=drawer)', () => {
     expect(postMessage).toHaveBeenCalledWith({ type: 'cg_hello' }, '*')
   })
 
+  it('does not auto-retry a failed start session', async () => {
+    render(<BargainWidget {...baseProps} view="drawer" />)
+
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 400))
+    })
+
+    const calls = (global.fetch as jest.Mock).mock.calls as Array<[string]>
+    expect(calls.filter(([url]) => String(url).includes('/api/bargain/start'))).toHaveLength(1)
+  })
+
   it('hands an inline invitation off to the side drawer instead of growing the card', () => {
     const postMessage = jest.fn()
     Object.defineProperty(window, 'parent', {

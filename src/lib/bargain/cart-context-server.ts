@@ -35,8 +35,7 @@ export async function resolveVerifiedCartContext(
   }
   if (context.lines.length === 0 || context.lines.length > 8) return null
 
-  const verifiedLines: CartContext['lines'] = []
-  for (const line of context.lines) {
+  const checkedLines = await Promise.all(context.lines.map(async (line) => {
     const productId = line.productId || line.variantId
     if (!productId) return null
     const currentPrice = options.platform === 'woocommerce'
@@ -50,12 +49,14 @@ export async function resolveVerifiedCartContext(
     if (currentPrice == null || !Number.isFinite(currentPrice) || currentPrice <= 0) return null
     const tolerance = Math.max(1, currentPrice * 0.01)
     if (Math.abs(line.unitPrice - currentPrice) > tolerance) return null
-    verifiedLines.push({
+    return {
       ...line,
       unitPrice: round2(currentPrice),
       lineTotal: round2(currentPrice * line.quantity),
-    })
-  }
+    }
+  }))
+  if (checkedLines.some((line) => line == null)) return null
+  const verifiedLines = checkedLines as CartContext['lines']
 
   const subtotal = round2(verifiedLines.reduce((sum, line) => sum + line.lineTotal, 0))
   if (subtotal <= 0) return null

@@ -19,6 +19,7 @@ const baseProps = {
   variantId: 'gid://shopify/ProductVariant/2',
   originalPrice: 999,
   cartToken: 'test-cart-token',
+  productTitle: 'Trail Runner',
   embedded: true,
   view: 'inline',
 } as const
@@ -44,7 +45,7 @@ describe('shared conversation rhythm', () => {
   it('pins the timing values used by every widget', () => {
     expect(TICK_MS).toBe(100)
     expect(THINKING_DELAY_MS).toBe(20)
-    expect(REQUEST_TIMEOUT_MS).toBe(25_000)
+    expect(REQUEST_TIMEOUT_MS).toBe(16_000)
     expect(minThinkingMs('hi')).toBe(35)
     expect(minThinkingMs('a'.repeat(200))).toBe(90)
     expect(minThinkingMs('hello')).toBe(35)
@@ -84,6 +85,18 @@ describe('BargainWidget compact chrome', () => {
       .join('\n')
     expect(container.querySelector('.cg-private-note')).toBeTruthy()
     expect(css).toContain('.cartgain-bargain .cg-private-note { display: none }')
+  })
+
+  it('keeps a readable product strip in embedded mode and frees chat width on small screens', () => {
+    const { container } = render(<BargainWidget {...baseProps} />)
+    const strip = container.querySelector('[data-cg-product-strip]')
+    expect(strip?.textContent).toContain('Trail Runner')
+    expect(strip?.textContent).toContain('999')
+    const css = Array.from(container.querySelectorAll('style'))
+      .map((node) => node.textContent ?? '')
+      .join('\n')
+    expect(css).toContain('@container cgwidget (max-width: 520px)')
+    expect(css).toContain('.cartgain-bargain .cg-conversation-shell > .cg-stage.cg-stage--side { display: none }')
   })
 
   it('keeps the conversation and composer visible without a suggestion panel', () => {

@@ -659,6 +659,10 @@ export default function StorefrontBargainWidget({
           40% { opacity: 1; transform: translateY(-2px) scale(1) }
         }
 
+        @media (max-width: 640px), (pointer: coarse) {
+          .cgf-conversation-shell > .cg-stage.cg-stage--side { display: none }
+          .cgf-chat-log { padding: 10px }
+        }
         @media (prefers-reduced-motion: reduce) {
           .cgf-msg, .cgf-tick, .cgf-tick-in, .cgf-dot, .cgf-composer { animation: none !important; transition: none !important }
           .cgf-tick { opacity: 1 }
@@ -754,7 +758,7 @@ export default function StorefrontBargainWidget({
             aria-live="polite"
             aria-label={t('conversationLabel')}
             onScroll={handleConversationScroll}
-            style={{ height: 'min(52dvh, 480px)', minHeight: 'min(280px, 42dvh)' }}
+              style={{ height: 'min(58dvh, 520px)', minHeight: 'min(320px, 46dvh)' }}
           >
             {messages.map((msg) => {
               const isCustomer = msg.role === 'customer'

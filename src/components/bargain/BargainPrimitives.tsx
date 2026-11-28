@@ -49,31 +49,32 @@ export function ProductThumb({ image, title, size }: { image?: string | null; ti
 // ── Product context card ──────────────────────────────────────────────────
 // Only facts the storefront already shows (image, name, listed price).
 // Never internal merchant data.
-export function ProductContextCard({ image, title, currencySymbol, price, mode }: {
+export function ProductContextCard({ image, title, currencySymbol, price, mode, compact = false }: {
   image?: string | null
   title?: string | null
   currencySymbol: string
   price: number
   mode?: 'item' | 'cart'
+  compact?: boolean
 }) {
   return (
     <div style={{
       display: 'flex',
       alignItems: 'center',
-      gap: 10,
+      gap: compact ? 11 : 10,
       background: '#ffffff',
       border: '1px solid #eef2f7',
-      borderRadius: 14,
-      padding: '10px 12px',
-      boxShadow: '0 1px 3px rgba(15,23,42,0.04)',
+      borderRadius: compact ? 16 : 14,
+      padding: compact ? '9px 12px' : '10px 12px',
+      boxShadow: compact ? '0 2px 8px rgba(15,23,42,0.06)' : '0 1px 3px rgba(15,23,42,0.04)',
       animation: 'cgMsgIn 0.2s ease-out',
     }}>
-      <ProductThumb image={image} title={title} size={42} />
+      <ProductThumb image={image} title={title} size={compact ? 54 : 42} />
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontWeight: 700, fontSize: 13, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+        <div style={{ fontWeight: 800, fontSize: compact ? 15 : 13, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
           {title ? title : 'This item'}
         </div>
-        <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 1 }}>
+        <div style={{ fontSize: compact ? 13 : 11.5, color: '#64748b', marginTop: compact ? 3 : 1 }}>
           <span style={{ fontWeight: 700, color: '#475569' }}>Listed price ·</span>{' '}
           <span style={{ fontWeight: 800, color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>{currencySymbol}{price.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span>
         </div>
@@ -82,9 +83,9 @@ export function ProductContextCard({ image, title, currencySymbol, price, mode }
         <span style={{
           display: 'inline-flex', alignItems: 'center', gap: 3, flexShrink: 0,
           background: '#eef2ff', color: '#4f46e5', border: '1px solid #e0e7ff',
-          borderRadius: 999, padding: '3px 10px', fontSize: 10.5, fontWeight: 700, whiteSpace: 'nowrap',
+          borderRadius: 999, padding: compact ? '4px 10px' : '3px 10px', fontSize: compact ? 11.5 : 10.5, fontWeight: 700, whiteSpace: 'nowrap',
         }}>
-          <Zap size={11} />
+          <Zap size={compact ? 12 : 11} />
           Whole cart
         </span>
       )}
