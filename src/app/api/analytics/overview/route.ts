@@ -295,7 +295,7 @@ async function computePeriodData(storeId: string, userId: string, startDate: Dat
       cartsAbandoned,
       cartsRecovered,
       recoveryRate: Number(recoveryRate.toFixed(2)),
-      revenueRecovered: revenue._sum.recoveredValue ?? 0,
+      revenueRecovered: netRevenue,
       netRevenue,
       messagesSent,
       messagesDelivered: totalDelivered,

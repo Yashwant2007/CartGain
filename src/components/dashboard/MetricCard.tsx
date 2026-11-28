@@ -1,10 +1,11 @@
 import React from 'react'
+import type { Trend } from '@/lib/dashboard-format'
 
 type MetricCardProps = {
   title: string
   value: string | number
-  change: string
-  trend: 'up' | 'down'
+  change: string | null
+  trend: Trend
   icon: React.ReactNode
   color: 'primary' | 'green' | 'accent' | 'blue'
   changeSuffix?: string
@@ -40,9 +41,13 @@ export function MetricCard({
           )}
           {loading ? (
             <div className="h-4 bg-slate-700/50 rounded animate-pulse w-32" />
+          ) : change === null ? (
+            <p className="text-xs sm:text-sm mt-2 font-medium text-blue-300/50">No comparable data</p>
           ) : (
-            <p className={`text-xs sm:text-sm mt-2 font-medium ${trend === 'up' ? 'text-emerald-400' : 'text-red-400'}`}>
-              <span className="inline-block mr-1">{trend === 'up' ? '↑' : '↓'}</span>
+            <p className={`text-xs sm:text-sm mt-2 font-medium ${
+              trend === 'up' ? 'text-emerald-400' : trend === 'down' ? 'text-red-400' : 'text-blue-300/60'
+            }`}>
+              {trend !== 'flat' && <span className="inline-block mr-1">{trend === 'up' ? '↑' : '↓'}</span>}
               {change} {changeSuffix}
             </p>
           )}

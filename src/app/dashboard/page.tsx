@@ -18,6 +18,7 @@ import {
   Trophy,
 } from 'lucide-react'
 import { MetricCard } from '@/components/dashboard/MetricCard'
+import { formatINRAmount, formatPeriodChange } from '@/lib/dashboard-format'
 import { useResolvedStoreId } from '@/hooks/useResolvedStoreId'
 import ROICalculator from '@/components/ROICalculator'
 
@@ -180,19 +181,11 @@ export default function DashboardPage() {
     messagesSent: overview?.messagesSent ?? 0,
   }
 
-  const calcChange = (current: number | undefined, previous: number | undefined): string => {
-    const c = current ?? 0
-    const p = previous ?? 0
-    if (p === 0) return c > 0 ? '+100%' : '0%'
-    const pct = ((c - p) / p) * 100
-    return `${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%`
-  }
-
   const changes = {
-    cartsAbandoned: calcChange(overview?.cartsAbandoned, prevOverview?.cartsAbandoned),
-    cartsRecovered: calcChange(overview?.cartsRecovered, prevOverview?.cartsRecovered),
-    revenueRecovered: calcChange(overview?.revenueRecovered, prevOverview?.revenueRecovered),
-    recoveryRate: calcChange(overview?.recoveryRate, prevOverview?.recoveryRate),
+    cartsAbandoned: formatPeriodChange(overview?.cartsAbandoned, prevOverview?.cartsAbandoned),
+    cartsRecovered: formatPeriodChange(overview?.cartsRecovered, prevOverview?.cartsRecovered),
+    revenueRecovered: formatPeriodChange(overview?.revenueRecovered, prevOverview?.revenueRecovered),
+    recoveryRate: formatPeriodChange(overview?.recoveryRate, prevOverview?.recoveryRate),
   }
 
   const totalRevenue = chartData.reduce((sum, d) => sum + d.revenue, 0)
@@ -215,10 +208,10 @@ export default function DashboardPage() {
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3 md:gap-4 lg:gap-6">
-        <MetricCard title="Carts Abandoned" value={stats.cartsAbandoned.toLocaleString()} change={changes.cartsAbandoned} trend={changes.cartsAbandoned.startsWith('+') ? 'up' : 'down'} icon={<ShoppingCart className="w-6 h-6" />} color="primary" changeSuffix="from last month" loading={isLoading} />
-        <MetricCard title="Carts Recovered" value={stats.cartsRecovered.toLocaleString()} change={changes.cartsRecovered} trend={changes.cartsRecovered.startsWith('+') ? 'up' : 'down'} icon={<DollarSign className="w-6 h-6" />} color="green" changeSuffix="from last month" loading={isLoading} />
-        <MetricCard title="Revenue Recovered" value={`₹${stats.revenueRecovered.toLocaleString()}`} change={changes.revenueRecovered} trend={changes.revenueRecovered.startsWith('+') ? 'up' : 'down'} icon={<TrendingUp className="w-6 h-6" />} color="accent" changeSuffix="from last month" loading={isLoading} />
-        <MetricCard title="Recovery Rate" value={`${stats.recoveryRate}%`} change={changes.recoveryRate} trend={changes.recoveryRate.startsWith('+') ? 'up' : 'down'} icon={<MessageSquare className="w-6 h-6" />} color="blue" changeSuffix="from last month" loading={isLoading} />
+        <MetricCard title="Carts Abandoned" value={stats.cartsAbandoned.toLocaleString()} change={changes.cartsAbandoned.label} trend={changes.cartsAbandoned.trend} icon={<ShoppingCart className="w-6 h-6" />} color="primary" changeSuffix="from last month" loading={isLoading} />
+        <MetricCard title="Carts Recovered" value={stats.cartsRecovered.toLocaleString()} change={changes.cartsRecovered.label} trend={changes.cartsRecovered.trend} icon={<DollarSign className="w-6 h-6" />} color="green" changeSuffix="from last month" loading={isLoading} />
+        <MetricCard title="Revenue Recovered" value={formatINRAmount(stats.revenueRecovered)} change={changes.revenueRecovered.label} trend={changes.revenueRecovered.trend} icon={<TrendingUp className="w-6 h-6" />} color="accent" changeSuffix="from last month" loading={isLoading} />
+        <MetricCard title="Recovery Rate" value={`${stats.recoveryRate}%`} change={changes.recoveryRate.label} trend={changes.recoveryRate.trend} icon={<MessageSquare className="w-6 h-6" />} color="blue" changeSuffix="from last month" loading={isLoading} />
       </div>
 
       {storeError && (

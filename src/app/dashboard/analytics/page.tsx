@@ -1,10 +1,11 @@
 ﻿'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { TrendingUp, DollarSign, ShoppingCart, MessageSquare, Calendar, BarChart3 } from 'lucide-react'
+import { TrendingUp, DollarSign, ShoppingCart, MessageSquare, BarChart3, Lightbulb, Trophy, Clock } from 'lucide-react'
 import { MetricCard } from '@/components/dashboard/MetricCard'
 import { ConversionIntelligencePanel } from '@/components/dashboard/ConversionIntelligencePanel'
 import { RevenueChart, ChannelPerformanceChart } from '@/components/dashboard/RevenueChart'
+import { formatINRAmount, formatPeriodChange } from '@/lib/dashboard-format'
 import { useResolvedStoreId } from '@/hooks/useResolvedStoreId'
 import { shopifySessionFetch } from '@/lib/shopify-session-fetch'
 
@@ -129,22 +130,24 @@ export default function AnalyticsPage() {
   }, [storeId, days])
 
   const change = useMemo(() => {
-    const flat = { revenue: '+0%', rate: '+0%', carts: '+0%', clickRate: '+0%', abandoned: '+0%', sent: '+0%' }
-    if (!current || !previous) return flat
-
-    const calc = (curr: number, prev: number) => {
-      if (prev === 0) return curr > 0 ? '+100%' : '+0%'
-      const pct = ((curr - prev) / prev) * 100
-      return `${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%`
-    }
+    const rateOf = (data: PeriodData | null) =>
+      data?.overview.messagesSent
+        ? (data.overview.messagesDelivered / data.overview.messagesSent) * 100
+        : undefined
+    const clickRateOf = (data: PeriodData | null) =>
+      data?.overview.messagesSent
+        ? (data.overview.messagesClicked / data.overview.messagesSent) * 100
+        : undefined
 
     return {
-      revenue: calc(current.overview.revenueRecovered, previous.overview.revenueRecovered),
-      rate: calc(current.overview.recoveryRate, previous.overview.recoveryRate),
-      carts: calc(current.overview.cartsRecovered, previous.overview.cartsRecovered),
-      clickRate: calc(current.overview.messagesClicked, previous.overview.messagesClicked),
-      abandoned: calc(current.overview.cartsAbandoned, previous.overview.cartsAbandoned),
-      sent: calc(current.overview.messagesSent, previous.overview.messagesSent),
+      revenue: formatPeriodChange(current?.overview.revenueRecovered, previous?.overview.revenueRecovered),
+      rate: formatPeriodChange(current?.overview.recoveryRate, previous?.overview.recoveryRate),
+      carts: formatPeriodChange(current?.overview.cartsRecovered, previous?.overview.cartsRecovered),
+      delivered: formatPeriodChange(current?.overview.messagesDelivered, previous?.overview.messagesDelivered),
+      deliveryRate: formatPeriodChange(rateOf(current), rateOf(previous)),
+      clickRate: formatPeriodChange(clickRateOf(current), clickRateOf(previous)),
+      abandoned: formatPeriodChange(current?.overview.cartsAbandoned, previous?.overview.cartsAbandoned),
+      sent: formatPeriodChange(current?.overview.messagesSent, previous?.overview.messagesSent),
     }
   }, [current, previous])
 
@@ -186,17 +189,17 @@ export default function AnalyticsPage() {
         <MetricCard
           title="Carts Abandoned"
           value={(current?.overview.cartsAbandoned ?? 0).toLocaleString('en-IN')}
-          change={change.abandoned}
-          trend={change.abandoned.startsWith('+') ? 'up' : 'down'}
+          change={change.abandoned.label}
+          trend={change.abandoned.trend}
           icon={<ShoppingCart className="w-6 h-6" />}
           color="blue"
           loading={isLoading}
         />
         <MetricCard
           title="Revenue Recovered"
-          value={`â‚¹${(current?.overview.revenueRecovered ?? 0).toLocaleString('en-IN')}`}
-          change={change.revenue}
-          trend={change.revenue.startsWith('+') ? 'up' : 'down'}
+          value={formatINRAmount(current?.overview.revenueRecovered ?? 0)}
+          change={change.revenue.label}
+          trend={change.revenue.trend}
           icon={<DollarSign className="w-6 h-6" />}
           color="green"
           loading={isLoading}
@@ -204,8 +207,8 @@ export default function AnalyticsPage() {
         <MetricCard
           title="Recovery Rate"
           value={`${current?.overview.recoveryRate ?? 0}%`}
-          change={change.rate}
-          trend={change.rate.startsWith('+') ? 'up' : 'down'}
+          change={change.rate.label}
+          trend={change.rate.trend}
           icon={<TrendingUp className="w-6 h-6" />}
           color="primary"
           loading={isLoading}
@@ -213,8 +216,8 @@ export default function AnalyticsPage() {
         <MetricCard
           title="Carts Recovered"
           value={(current?.overview.cartsRecovered ?? 0).toLocaleString('en-IN')}
-          change={change.carts}
-          trend={change.carts.startsWith('+') ? 'up' : 'down'}
+          change={change.carts.label}
+          trend={change.carts.trend}
           icon={<ShoppingCart className="w-6 h-6" />}
           color="blue"
           loading={isLoading}
@@ -222,8 +225,8 @@ export default function AnalyticsPage() {
         <MetricCard
           title="Message Clicks"
           value={(current?.overview.messagesClicked ?? 0).toLocaleString('en-IN')}
-          change={change.clickRate}
-          trend={change.clickRate.startsWith('+') ? 'up' : 'down'}
+          change={change.clickRate.label}
+          trend={change.clickRate.trend}
           icon={<MessageSquare className="w-6 h-6" />}
           color="accent"
           loading={isLoading}
@@ -234,8 +237,8 @@ export default function AnalyticsPage() {
         <MetricCard
           title="Messages Sent"
           value={(current?.overview.messagesSent ?? 0).toLocaleString('en-IN')}
-          change={change.sent}
-          trend={change.sent.startsWith('+') ? 'up' : 'down'}
+          change={change.sent.label}
+          trend={change.sent.trend}
           icon={<MessageSquare className="w-6 h-6" />}
           color="primary"
           loading={isLoading}
@@ -243,8 +246,8 @@ export default function AnalyticsPage() {
         <MetricCard
           title="Messages Delivered"
           value={(current?.overview.messagesDelivered ?? 0).toLocaleString('en-IN')}
-          change="+0%"
-          trend="up"
+          change={change.delivered.label}
+          trend={change.delivered.trend}
           icon={<MessageSquare className="w-6 h-6" />}
           color="blue"
           loading={isLoading}
@@ -252,8 +255,8 @@ export default function AnalyticsPage() {
         <MetricCard
           title="Delivery Rate"
           value={`${current?.overview.messagesSent ? ((current.overview.messagesDelivered / current.overview.messagesSent) * 100).toFixed(1) : '0'}%`}
-          change="+0%"
-          trend="up"
+          change={change.deliveryRate.label}
+          trend={change.deliveryRate.trend}
           icon={<TrendingUp className="w-6 h-6" />}
           color="green"
           loading={isLoading}
@@ -261,8 +264,8 @@ export default function AnalyticsPage() {
         <MetricCard
           title="Click Rate"
           value={`${current?.overview.messagesSent ? ((current.overview.messagesClicked / current.overview.messagesSent) * 100).toFixed(1) : '0'}%`}
-          change="+0%"
-          trend="up"
+          change={change.clickRate.label}
+          trend={change.clickRate.trend}
           icon={<TrendingUp className="w-6 h-6" />}
           color="accent"
           loading={isLoading}
@@ -281,7 +284,7 @@ export default function AnalyticsPage() {
         <div className="flex items-center justify-between mb-6">
           <div>
             <h3 className="text-lg font-semibold text-white">Revenue Trend</h3>
-            <p className="text-sm text-blue-300/60">{dateRangeLabel} â€¢ Daily revenue recovered</p>
+            <p className="text-sm text-blue-300/60">{dateRangeLabel} &bull; Daily revenue recovered</p>
           </div>
         </div>
         {current ? (
@@ -326,7 +329,7 @@ export default function AnalyticsPage() {
                         <td className="text-right py-3 px-4 text-blue-200">{row.delivered.toLocaleString('en-IN')}</td>
                         <td className="text-right py-3 px-4 text-blue-200">{row.clicked.toLocaleString('en-IN')}</td>
                         <td className="text-right py-3 px-4 text-blue-200">{row.converted.toLocaleString('en-IN')}</td>
-                        <td className="text-right py-3 px-4 font-medium text-emerald-300">â‚¹{row.revenue.toLocaleString('en-IN')}</td>
+                        <td className="text-right py-3 px-4 font-medium text-emerald-300">{formatINRAmount(row.revenue)}</td>
                         <td className="text-right py-3 px-4">
                           <RateBadge value={row.deliveryRate} />
                         </td>
@@ -387,7 +390,7 @@ export default function AnalyticsPage() {
                 Ended in a paid order: <span className="font-semibold text-emerald-300">{bargain.rates.endToEndRate}%</span>
               </span>
               <span className="text-sm text-blue-300/70">
-                Bargain revenue: <span className="font-semibold text-emerald-300">&#8377;{bargain.funnel.revenue.toLocaleString('en-IN')}</span>
+                Bargain revenue: <span className="font-semibold text-emerald-300">{formatINRAmount(bargain.funnel.revenue)}</span>
               </span>
             </div>
           </div>
@@ -408,16 +411,16 @@ export default function AnalyticsPage() {
             <div className="space-y-4">
               <div className="flex justify-between items-center py-3 border-b border-blue-700/30">
                 <span className="text-blue-300/80">Revenue Recovered</span>
-                <span className="font-semibold text-emerald-400">+â‚¹{current.overview.revenueRecovered.toLocaleString('en-IN')}</span>
+                <span className="font-semibold text-emerald-400">{formatINRAmount(current.overview.revenueRecovered, { sign: 'always' })}</span>
               </div>
               <div className="flex justify-between items-center py-3 border-b border-blue-700/30">
                 <span className="text-blue-300/80">Total Costs</span>
-                <span className="font-semibold text-red-400">-â‚¹{current.overview.totalCosts.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                <span className="font-semibold text-red-400">{formatINRAmount(-Math.abs(current.overview.totalCosts), { decimals: 2, sign: 'always' })}</span>
               </div>
               <div className="flex justify-between items-center py-3 border-b border-blue-700/30">
                 <span className="text-blue-300/80">Net Revenue</span>
                 <span className={`font-semibold ${current.overview.netRevenue >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-                  {current.overview.netRevenue >= 0 ? '+' : '-'}â‚¹{Math.abs(current.overview.netRevenue).toLocaleString('en-IN')}
+                  {formatINRAmount(current.overview.netRevenue, { sign: 'always' })}
                 </span>
               </div>
               <div className="flex justify-between items-center py-3 border-b border-blue-700/30">
@@ -502,20 +505,24 @@ export default function AnalyticsPage() {
 
       {current?.insights && current.insights.tips.length > 0 && (
         <div className="bg-slate-800/50 border border-blue-700/30 rounded-xl p-6 backdrop-blur-sm">
-          <h3 className="text-lg font-semibold text-cyan-300 mb-4">ðŸ’¡ Insights & Recommendations</h3>
+          <h3 className="flex items-center gap-2 text-lg font-semibold text-cyan-300 mb-4">
+            <Lightbulb className="w-5 h-5" /> Insights &amp; Recommendations
+          </h3>
           <div className="space-y-3">
             {current.insights.bestChannel && (
               <div className="flex items-start space-x-3 p-3 bg-slate-700/40 rounded-lg border border-blue-700/20">
-                <span className="text-lg">ðŸ†</span>
+                <Trophy className="w-5 h-5 mt-0.5 text-cyan-300" />
                 <div>
                   <p className="text-sm text-white font-medium">Best Channel: {current.insights.bestChannel.channel}</p>
-                  <p className="text-xs text-blue-300/60">â‚¹{current.insights.bestChannel.revenue.toLocaleString('en-IN')} recovered Â· {current.insights.bestChannel.conversionRate}% conversion rate</p>
+                  <p className="text-xs text-blue-300/60">
+                    {formatINRAmount(current.insights.bestChannel.revenue)} recovered &bull; {current.insights.bestChannel.conversionRate}% conversion rate
+                  </p>
                 </div>
               </div>
             )}
             {current.insights.avgConversionTime !== null && (
               <div className="flex items-start space-x-3 p-3 bg-slate-700/40 rounded-lg border border-blue-700/20">
-                <span className="text-lg">â±ï¸</span>
+                <Clock className="w-5 h-5 mt-0.5 text-cyan-300" />
                 <div>
                   <p className="text-sm text-white font-medium">Avg. Conversion Time: {current.insights.avgConversionTime} hours</p>
                   <p className="text-xs text-blue-300/60">Time from first message to completed order</p>
@@ -524,7 +531,7 @@ export default function AnalyticsPage() {
             )}
             {current.insights.tips.map((tip, i) => (
               <div key={i} className="flex items-start space-x-3 p-3 bg-slate-700/40 rounded-lg border border-blue-700/20">
-                <span className="text-lg">ðŸ’¡</span>
+                <Lightbulb className="w-5 h-5 mt-0.5 text-cyan-300" />
                 <p className="text-sm text-blue-200">{tip}</p>
               </div>
             ))}
