@@ -164,7 +164,7 @@ describe('generateRecoveryMessage', () => {
     expect(fallback.subject).toContain('Acme')
     expect(fallback.subject).not.toContain('Asha')
     expect(fallback.headline).toContain('Acme')
-    expect(fallback.cta).toMatch(/^Complete Your Order$|^Name Your Price$/)
+    expect(fallback.cta).toBe('Complete Your Order')
     expect(fallback.body).not.toMatch(/last chance|selling out|expires today/i)
   })
 

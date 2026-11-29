@@ -599,15 +599,20 @@ export default function BargainWidget({
     fireAvatar('checkout_started', { checkoutStarted: true })
     let lockConfirmed = false
     if (sessionId) {
+      const controller = new AbortController()
+      const lockTimer = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
       try {
         const res = await fetch(`${apiBase}/api/bargain/checkout-open`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ sessionId, ...buyerIdentity(), sessionToken }),
           keepalive: true,
+          signal: controller.signal,
         })
         lockConfirmed = res.ok
-      } catch {}
+      } catch {} finally {
+        window.clearTimeout(lockTimer)
+      }
     }
     setCheckoutLocked(lockConfirmed)
     // The character walks the shopper to the checkout action, then the panel
@@ -1259,11 +1264,14 @@ export default function BargainWidget({
     setError(null)
     setNotice(null)
     setRejection(null)
+    const controller = new AbortController()
+    const requestTimer = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
     try {
       const res = await fetch(`${apiBase}/api/bargain/accept`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sessionId, platform, ...buyerIdentity(), quoteToken }),
+        signal: controller.signal,
       })
       const data = (await res.json()) as BargainAcceptSuccess & {
         message?: string
@@ -1330,6 +1338,7 @@ export default function BargainWidget({
       lastFailedRef.current = { kind: 'accept' }
       setError(errorCopy(err))
     } finally {
+      window.clearTimeout(requestTimer)
       setLoading(false)
       busyRef.current = false
     }

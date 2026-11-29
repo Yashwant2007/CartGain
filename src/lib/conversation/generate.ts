@@ -175,11 +175,17 @@ export async function generateRecoveryMessage(args: {
     const ctaCheck: { ok: boolean; text?: string } = result.cta
       ? validateDisplayText(result.cta, facts, voice, 32)
       : { ok: false }
+    const ctaText = ctaCheck.ok ? ctaCheck.text : undefined
+    const safeCta = !ctaText
+      ? undefined
+      : /name your price|negotiat|offer your price/i.test(ctaText)
+        ? 'Complete Your Order'
+        : ctaText
     return {
       body: validation.text,
       subject: subjectCheck.subject,
       headline: headlineCheck.ok ? headlineCheck.text : undefined,
-      cta: ctaCheck.ok ? ctaCheck.text : undefined,
+      cta: safeCta,
       source,
       promptVersion: CONVERSATION_PROMPT_VERSION,
       variant: args.variantSeed,
@@ -402,9 +408,9 @@ No pressure — finish checkout when you are ready.`,
     reminder_3: `One last note from ${storeLabel || 'your store'}`,
   }
   const ctaVariants: Record<ConversationStage, string[]> = {
-    reminder_1: ['Complete Your Order', 'Name Your Price'],
-    reminder_2: ['Complete Your Order', 'Name Your Price'],
-    reminder_3: ['Complete Your Order', 'Name Your Price'],
+    reminder_1: ['Complete Your Order'],
+    reminder_2: ['Complete Your Order'],
+    reminder_3: ['Complete Your Order'],
   }
   const cta = ctaVariants[stage][pickIndex(`${seed}:cta`, ctaVariants[stage].length)]
 

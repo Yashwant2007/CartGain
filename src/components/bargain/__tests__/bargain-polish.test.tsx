@@ -43,12 +43,12 @@ beforeAll(() => {
 
 describe('shared conversation rhythm', () => {
   it('pins the timing values used by every widget', () => {
-    expect(TICK_MS).toBe(100)
-    expect(THINKING_DELAY_MS).toBe(20)
+    expect(TICK_MS).toBe(50)
+    expect(THINKING_DELAY_MS).toBe(0)
     expect(REQUEST_TIMEOUT_MS).toBe(16_000)
-    expect(minThinkingMs('hi')).toBe(35)
-    expect(minThinkingMs('a'.repeat(200))).toBe(90)
-    expect(minThinkingMs('hello')).toBe(35)
+    expect(minThinkingMs('hi')).toBe(0)
+    expect(minThinkingMs('a'.repeat(200))).toBe(30)
+    expect(minThinkingMs('hello')).toBe(1)
     expect(typeof wait).toBe('function')
   })
 })

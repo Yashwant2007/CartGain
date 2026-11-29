@@ -162,9 +162,10 @@ export function buildPlatformCheckoutLink(opts: {
 }
 
 /**
- * A tracked bargain link lands directly on the merchant's own storefront with
- * the negotiation panel already open. The theme controller opens the drawer on
- * `cg_bargain`; the iframe receives `open=1` and auto-starts the real chat.
+ * A tracked bargain link lands on the merchant's storefront cart, not straight
+ * into Shopify checkout. `storefront=true` keeps Shopify on the cart page where
+ * the theme controller opens the negotiation drawer on `cg_bargain`; the iframe
+ * receives `open=1` and auto-starts the real chat.
  */
 export function buildPlatformBargainLink(opts: {
   platform?: string | null
@@ -180,7 +181,8 @@ export function buildPlatformBargainLink(opts: {
     return url.toString()
   }
   const cartPath = buildShopifyCartPermalink(opts.items)
+  const query = 'storefront=true&cg_bargain=open'
   return cartPath
-    ? `https://${domain}${cartPath}?cg_bargain=open`
-    : `https://${domain}?cg_bargain=open`
+    ? `https://${domain}${cartPath}?${query}`
+    : `https://${domain}/cart/?${query}`
 }

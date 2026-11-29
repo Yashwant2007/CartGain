@@ -204,7 +204,10 @@ export const EmailTemplates = {
     const firstName = (customerName || '').trim().split(/\s+/)[0] || ''
     const greetingName = firstName || 'there'
     const hero = opts?.headline?.trim() || 'Your picks are ready when you are'
-    const ctaLabel = opts?.cta?.trim() || 'Complete Your Order'
+    const requestedCta = opts?.cta?.trim() || ''
+    const ctaLabel = /name your price|negotiat|offer your price/i.test(requestedCta)
+      ? 'Complete Your Order'
+      : requestedCta || 'Complete Your Order'
     const showEmoji = opts?.emoji !== false
     const itemCount = items?.length || 0
     const hasCartTotal = Number.isFinite(Number(cartTotal)) && Number(cartTotal) > 0

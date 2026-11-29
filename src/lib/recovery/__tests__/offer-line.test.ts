@@ -88,6 +88,19 @@ describe('buildRecoveryOfferLine', () => {
     expect(bargain).toContain('Name your price: https://cart-gain.com/r/def')
   })
 
+  it('keeps checkout primary and negotiation secondary when both links exist', () => {
+    const line = buildRecoveryOfferLine({
+      productSummary: 'Snowboard',
+      linkType: 'checkout',
+      linkUrl: 'https://cart-gain.com/r/abc?c=whatsapp&to=checkout',
+      bargainUrl: 'https://cart-gain.com/r/def?c=whatsapp&to=bargain',
+    })
+
+    expect(line.indexOf('Complete your order:')).toBeLessThan(line.indexOf('Name your price:'))
+    expect(line).toContain('https://cart-gain.com/r/abc?c=whatsapp&to=checkout')
+    expect(line).toContain('https://cart-gain.com/r/def?c=whatsapp&to=bargain')
+  })
+
   it('omits inline links when explicitly asked', () => {
     const line = buildRecoveryOfferLine({
       productSummary: 'Snowboard',

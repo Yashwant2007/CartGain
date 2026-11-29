@@ -248,18 +248,18 @@ export async function processRecoveryJourneys(limit = 50) {
         'https://cart-gain.com/logo.png'
       const discountCode = isSafeDiscountCode(meta.discountCode) ? meta.discountCode : null
 
-      const cartLink = cart
+      const emailCartLink = cart
         ? await trackedLink({ cartId: cart.id, channel: 'email', kind: 'cart', appUrl, discountCode })
         : null
-      const checkoutLink = cart
+      const emailCheckoutLink = cart
         ? await trackedLink({ cartId: cart.id, channel: 'email', kind: 'checkout', appUrl, discountCode })
         : null
-      const bargainLink = cart
+      const emailBargainLink = cart
         ? await trackedLink({ cartId: cart.id, channel: 'email', kind: 'bargain', appUrl })
         : null
-      const cartUrl = cartLink?.url || safeHttpUrl(meta.cartUrl) || productUrl || fallbackCartUrl
-      const checkoutUrl = cart ? checkoutLink?.url || cartUrl : undefined
-      const bargainUrl = cart ? bargainLink?.url || null : null
+      const cartUrl = emailCartLink?.url || safeHttpUrl(meta.cartUrl) || productUrl || fallbackCartUrl
+      const checkoutUrl = cart ? emailCheckoutLink?.url || cartUrl : undefined
+      const bargainUrl = cart ? emailBargainLink?.url || null : null
 
       const sharedFacts = {
         storeId: store.id,
@@ -294,6 +294,14 @@ export async function processRecoveryJourneys(limit = 50) {
           if (decision.action.kind === 'skip') {
             console.warn(`journey whatsapp skipped: ${decision.reason}`)
           } else {
+            const whatsappCheckoutLink = cart
+              ? await trackedLink({ cartId: cart.id, channel: 'whatsapp', kind: 'checkout', appUrl, discountCode })
+              : null
+            const whatsappBargainLink = cart
+              ? await trackedLink({ cartId: cart.id, channel: 'whatsapp', kind: 'bargain', appUrl })
+              : null
+            const whatsappCheckoutUrl = cart ? whatsappCheckoutLink?.url || checkoutUrl : undefined
+            const whatsappBargainUrl = cart ? whatsappBargainLink?.url || null : null
             const composed = await composeRecoveryMessage({
               ...sharedFacts,
               channel: 'whatsapp',
@@ -309,7 +317,8 @@ export async function processRecoveryJourneys(limit = 50) {
               currencySymbol,
               code: discountCode,
               linkType: 'checkout',
-              linkUrl: checkoutUrl,
+              linkUrl: whatsappCheckoutUrl,
+              bargainUrl: whatsappBargainUrl,
               includeLink: true,
             })
             const result = decision.action.kind === 'send_free_form'
@@ -334,7 +343,7 @@ export async function processRecoveryJourneys(limit = 50) {
                     offerLine,
                     headerImage,
                     {
-                      buttonUrlSuffix: checkoutLink?.code || undefined,
+                      buttonUrlSuffix: whatsappCheckoutLink?.code || undefined,
                       buttonText: 'Complete Your Order',
                     },
                   ),
@@ -387,7 +396,7 @@ export async function processRecoveryJourneys(limit = 50) {
               checkoutUrl,
               bargainUrl: bargainUrl || undefined,
               headline: composed?.headline,
-              cta: cart ? composed?.cta : 'View Your Pick',
+              cta: cart ? 'Complete Your Order' : 'View Your Pick',
             },
           )
           const result = await sendEmail({

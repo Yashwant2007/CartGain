@@ -1,6 +1,7 @@
 // The WhatsApp `{{3}}` offer line. The merchant's store comes first, the
-// shopper's item is concrete, and exactly one tap-able link is included because
-// Meta's approved button can point at a static URL we cannot change from code.
+// shopper's item is concrete, and the checkout link is primary because Meta's
+// approved button can point at a static URL we cannot change from code. A
+// secondary negotiation link may follow it when one exists.
 // Keep it short so WhatsApp doesn't collapse it behind "Read more".
 
 const MAX_PRODUCT_CHARS = 32
@@ -32,6 +33,8 @@ export type RecoveryOfferLineInput = {
   linkType?: 'checkout' | 'bargain' | null
   /** Short redirect URL to append as text when linkType is set. */
   linkUrl?: string | null
+  /** Optional negotiation link, kept secondary to the checkout link. */
+  bargainUrl?: string | null
   includeLink?: boolean
 }
 
@@ -70,6 +73,9 @@ export function buildRecoveryOfferLine(input: RecoveryOfferLineInput): string {
   if (input.includeLink !== false && input.linkType && input.linkUrl) {
     const label = input.linkType === 'bargain' ? 'Name your price:' : 'Complete your order:'
     linkLine = `\n${label} ${input.linkUrl}`
+    if (input.bargainUrl && input.linkType !== 'bargain') {
+      linkLine += `\nName your price: ${input.bargainUrl}`
+    }
   }
 
   return `${base}${linkLine}`

@@ -556,7 +556,7 @@ export default function StorefrontBargainWidget({
   }
 
   const saveDeal = async () => {
-    if (!finalPrice || (!demo && !shop)) return
+    if (!finalPrice || step !== 'deal' || (!demo && !shop)) return
     if (demo) {
       setDiscountCode(sampleCode(productId != null ? Number(productId) : null, isCart))
       setCodeSaved(true)
@@ -564,10 +564,13 @@ export default function StorefrontBargainWidget({
     }
     setLoading(true)
     setError(null)
+    const controller = new AbortController()
+    const requestTimer = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
     try {
       const res = await fetch(`/api/bargain/checkout-accept`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
           shopDomain: shop,
           shopifyProductId: isCart ? null : productId,
@@ -593,6 +596,7 @@ export default function StorefrontBargainWidget({
     } catch (err: any) {
       setError(err.message || 'Failed to create discount code')
     } finally {
+      window.clearTimeout(requestTimer)
       setLoading(false)
     }
   }
@@ -943,7 +947,13 @@ export default function StorefrontBargainWidget({
 
           <div className="flex flex-col gap-2 pt-1">
             {codeSaved && discountCode ? (
-              <a href={purchaseUrl || checkoutUrl} onClick={() => reactAvatar('checkout_started', { checkoutStarted: true })} className={buttonCls + ' w-full no-underline'}>
+              <a href={purchaseUrl || undefined} aria-disabled={!purchaseUrl} onClick={(event) => {
+                if (!purchaseUrl) {
+                  event.preventDefault()
+                  return
+                }
+                reactAvatar('checkout_started', { checkoutStarted: true })
+              }} className={buttonCls + ' w-full no-underline'}>
                 {t('goToCheckout')}
               </a>
             ) : (

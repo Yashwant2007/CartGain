@@ -94,6 +94,18 @@ describe('EmailTemplates.abandoned — recovery email', () => {
     expect(html).toContain('https://cart-gain.com/r/cart_1?c=email&amp;to=checkout&amp;code=GAINABC123')
   })
 
+  it('never uses a negotiation label on the checkout button', () => {
+    const html = render({
+      cta: 'Name Your Price',
+      checkoutUrl: 'https://cart-gain.com/r/cart_1?c=email&to=checkout',
+      bargainUrl: 'https://cart-gain.com/r/cart_1?c=email&to=bargain',
+    })
+
+    expect(html).toContain('>Complete Your Order →</a>')
+    expect(html).not.toContain('>Name Your Price →</a>')
+    expect(html).toContain('Name Your Price →')
+  })
+
   it('adds the "Name Your Price" CTA when a bargain link is supplied', () => {
     const html = render({
       bargainUrl: 'https://cart-gain.com/r/cart_1?c=email&to=bargain',

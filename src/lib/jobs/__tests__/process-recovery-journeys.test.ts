@@ -199,6 +199,7 @@ describe('processRecoveryJourneys', () => {
     expect(html).toContain('https://cart-gain.com/r/cart-1?c=email&amp;to=checkout')
     expect(html).toContain('https://cart-gain.com/r/cart-1?c=email&amp;to=bargain')
     expect(html).toContain('Name Your Price')
+    expect(html).toContain('>Complete Your Order →</a>')
     expect(html).toContain('src="https://cdn.shopify.com/sneaker.jpg"')
   })
 
@@ -222,8 +223,22 @@ describe('processRecoveryJourneys', () => {
       suppressed: false,
       optedOutAt: null,
     })
+    prismaMock.cart.findUnique.mockResolvedValue({
+      id: 'cart-1',
+      cartId: 'shopify-cart-token',
+      items: [{ title: 'Sneaker', price: 100, quantity: 1, image: 'https://cdn.shopify.com/sneaker.jpg' }],
+      totalValue: 100,
+      currency: 'USD',
+      platform: 'shopify',
+      recoveryUrlStatus: 'AVAILABLE',
+      isRecovered: false,
+      convertedAt: null,
+      platformStatus: 'abandoned',
+      recoveredCart: null,
+    })
     prismaMock.recoveryJourney.findMany.mockResolvedValue([
       journey({
+        cartId: 'cart-1',
         metadata: {
           productTitle: 'Sneaker',
           productUrl: 'https://test-store.myshopify.com/products/sneaker',
@@ -244,6 +259,9 @@ describe('processRecoveryJourneys', () => {
         }),
       }),
     )
+    const whatsappBody = whatsappMock.mock.calls[0][0].templateParams.body[2] as string
+    expect(whatsappBody).toContain('?c=whatsapp&to=checkout')
+    expect(whatsappBody).toContain('?c=whatsapp&to=bargain')
     expect(emailMock).not.toHaveBeenCalled()
   })
 

@@ -1111,14 +1111,14 @@ async function getCustomerMessageCounts(storeId: string, carts: any[]): Promise<
             checkoutUrl: emailCheckoutUrl,
             bargainUrl: emailBargainUrl,
             headline: composed.headline,
-            cta: composed.cta,
+            cta: 'Complete Your Order',
           },
         )
         const textLinks = [
           authorisedDiscount?.code && !composed.body.includes(authorisedDiscount.code)
             ? `Use code ${authorisedDiscount.code} at checkout.`
             : '',
-          `${composed.cta || 'Complete your order'}: ${emailCheckoutUrl}`,
+          `Complete your order: ${emailCheckoutUrl}`,
           `Prefer to name your price: ${emailBargainUrl}`,
           `Unsubscribe: ${emailOptOutUrl}`,
         ].filter(Boolean)

@@ -1,3 +1,4 @@
+import { waitUntil } from '@vercel/functions'
 import { NextRequest, NextResponse } from 'next/server'
 import prisma from '@/lib/db'
 import { bargainOfferSchema, validateOrThrow, handleValidationError } from '@/lib/validation/bargain'
@@ -1917,8 +1918,8 @@ export async function POST(request: NextRequest) {
     // Funnel analytics (prod-only; fire-and-forget inserts, never customer
     // message content). Record the deterministic intent/objection signals and
     // any below-floor offers so the merchant sees negotiation behavior.
-    // Fired concurrently — `track` inserts are independent, so awaiting them in
-    // parallel keeps the customer reply off the critical path's sum of round-trips.
+    // Fired concurrently and handed to Vercel's waitUntil — `track` inserts are
+    // independent and never delay the shopper's reply.
     const analyticsEvents: Promise<void>[] = []
     if (intentAnalysis.intent !== 'UNKNOWN' && intentAnalysis.intent !== 'GENERIC_CHAT') {
       analyticsEvents.push(track({
@@ -1983,21 +1984,23 @@ export async function POST(request: NextRequest) {
         },
       }))
     }
-    await Promise.all(analyticsEvents)
-    // §36 — terminal negotiation outcomes from THIS turn.
+    // Analytics never sits on the shopper's critical path. Calls are started
+    // immediately so merchant metrics stay complete, but Vercel keeps them
+    // running after the reply is returned.
     if (result.decision === 'accept') {
-      await track({
+      analyticsEvents.push(track({
         name: 'cartgain_offer_approved',
         storeId: bargainSession.storeId,
         properties: {},
-      })
+      }))
     } else if (result.decision === 'reject') {
-      await track({
+      analyticsEvents.push(track({
         name: 'cartgain_offer_rejected',
         storeId: bargainSession.storeId,
         properties: { reason: (result.metadata as any)?.reason ?? 'ai_rejected' },
-      })
+      }))
     }
+    waitUntil(Promise.all(analyticsEvents).catch(() => {}))
 
     // ── PRODUCT RECOMMENDATION LAYER ──
     // When the store enables it AND this turn reads as a recovery signal (an

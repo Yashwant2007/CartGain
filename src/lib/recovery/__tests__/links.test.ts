@@ -198,7 +198,17 @@ describe('recovery links', () => {
         domain: 'shop.myshopify.com',
         items: [{ variantId: 68562917032215, quantity: 1 }],
       })
-    ).toBe('https://shop.myshopify.com/cart/68562917032215:1?cg_bargain=open')
+    ).toBe('https://shop.myshopify.com/cart/68562917032215:1?storefront=true&cg_bargain=open')
+  })
+
+  it('uses the storefront cart when Shopify saved no variants', () => {
+    expect(
+      buildPlatformBargainLink({
+        platform: 'shopify',
+        domain: 'shop.myshopify.com',
+        items: [],
+      })
+    ).toBe('https://shop.myshopify.com/cart/?storefront=true&cg_bargain=open')
   })
 
   it('builds a WooCommerce bargain deep link from the saved product', () => {

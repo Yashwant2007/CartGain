@@ -53,7 +53,7 @@ describe('GET /r/[id] — recovery redirect', () => {
   it('opens the bargain panel on the merchant store', async () => {
     const res = await GET(request('?c=whatsapp&to=bargain'), { params: { id: 'cart_1' } })
     expect(location(res)).toBe(
-      'https://shop.myshopify.com/cart/68562917032215:1?cg_bargain=open'
+      'https://shop.myshopify.com/cart/68562917032215:1?storefront=true&cg_bargain=open'
     )
   })
 
