@@ -1166,7 +1166,7 @@ async function getCustomerMessageCounts(storeId: string, carts: any[]): Promise<
         const linkRes = linkType === 'checkout' ? checkoutLink : bargainLink
         const linkUrl = linkRes.url
         const buttonSuffix = linkRes.code || undefined
-        const buttonText = linkType === 'bargain' ? 'Name Your Price' : 'Claim Your Item'
+        const buttonText = linkType === 'bargain' ? 'Name Your Price' : 'Complete Your Order'
         const offerLine = buildRecoveryOfferLine({
           firstName,
           storeName: store.name,
@@ -1178,7 +1178,7 @@ async function getCustomerMessageCounts(storeId: string, carts: any[]): Promise<
           code: authorisedDiscount?.code,
           linkType,
           linkUrl,
-          includeLink: false,
+          includeLink: true,
         })
 
         const previousFailure = existingMessage?.status === 'failed'
@@ -1250,14 +1250,9 @@ async function getCustomerMessageCounts(storeId: string, carts: any[]): Promise<
           // The customer messaged us in the last 24h. Meta allows free-form
           // text in that window and the per-user marketing-template limit
           // (131049) does not apply, so use the same copy + offer + links.
-          const freeFormLinkLine =
-            linkType === 'bargain'
-              ? `Name your price: ${linkUrl}`
-              : `Complete your order: ${linkUrl}`
           whatsappFreeFormBody = dedupeCopy([
             stripLeadingGreeting(composed.body, personalName).trim(),
             offerLine,
-            freeFormLinkLine,
           ]
             .filter(Boolean)
             .join('\n\n'))

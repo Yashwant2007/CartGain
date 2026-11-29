@@ -13,7 +13,7 @@
 import { ConversationFacts, trustedFirstName } from './facts'
 import { BrandVoice, maxEmojis, maxWords, voicePromptBlock } from './voice'
 
-export const CONVERSATION_PROMPT_VERSION = 'recovery-v7'
+export const CONVERSATION_PROMPT_VERSION = 'recovery-v8'
 
 export type ConversationStage = 'reminder_1' | 'reminder_2' | 'reminder_3'
 
@@ -86,10 +86,12 @@ STYLE (how it should read)
 - Make finishing feel easy and already familiar: "your [item] is right where you left it", "it's saved and ready", "one step from yours", "finish when you're ready". Never invent scarcity.
 - Add ONE line of light, situational humour when the merchant voice allows it. Keep the joke about the cart or the act of choosing ("your cart has been waiting patiently"), never about pressure, scarcity or a person.
 - Sound like the shopkeeper at ${facts.storeName}, not a marketing robot: contractions, short sentences, one idea per line.
-- Name the store naturally when it helps ("the shirt you picked at ${facts.storeName}") so the message clearly comes from them.
-- If an authorised offer exists in the FACTS, weave it in as something reserved for THIS customer: "There's [X]% off waiting for you, [Name] — use code [CODE]." Never imply you personally set it aside.
+- Make the store feel like the sender: mention ${facts.storeName} once near the start. Never mention CartGain or present it as the shop the customer is buying from.
+- Keep the customer's first name out of the body when a greeting already includes it; the offer line and CTA must not repeat it.
+- If an authorised offer exists in the FACTS, state it plainly once (for example "[X]% off with code [CODE]"). Never imply you personally set it aside.
+- If you mention any price or total, add that shipping and taxes are calculated at checkout and may add to the total.
 - Use emoji sparingly (max ${maxEmojis(voice, facts.channel)}), at most one in a short WhatsApp message, and only where it adds meaning.
-- End with ONE polished, stage-specific CTA: "Claim Your Item", "Complete Your Order", "Finish Checkout", or "Make an Offer" when a bargain link is supplied. Avoid generic "Buy Now".
+- End with ONE polished, stage-specific CTA: "Complete Your Order" or "Name Your Price". Do not write a URL or a second CTA in the body.
 - Make the headline and CTA specific to THIS stage and THESE items. Never use a generic "Your cart is waiting" on every message.
 - Vary your opening and sentence rhythm. Do not reuse the previous message's opener, structure or joke.
 - Never repeat a line or sentence inside the message. Say each idea once; a second version of the same thought is worse than leaving it out.

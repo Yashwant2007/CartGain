@@ -35,9 +35,9 @@ export type StoreUrlAccessState = (typeof STORE_URL_ACCESS_STATES)[number]
 const TOKEN_RE = /^[A-Za-z0-9_-]{4,200}$/
 const MAX_URL_LENGTH = 2048
 
-/** Treat legacy rows (no status recorded) as usable when they have a token. */
+/** Legacy rows without a recorded status cannot prove the URL is resumable. */
 export function normalizeRecoveryUrlStatus(value: unknown): RecoveryUrlStatus {
-  if (typeof value !== 'string' || !value) return 'AVAILABLE'
+  if (typeof value !== 'string' || !value) return 'MISSING'
   return (RECOVERY_URL_STATUSES as readonly string[]).includes(value)
     ? (value as RecoveryUrlStatus)
     : 'RETRIEVAL_FAILED'

@@ -92,6 +92,10 @@ jest.mock('@/lib/recovery/short-links', () => ({
   }),
 }))
 jest.mock('@/lib/services/ai', () => ({ generatePersonalizedDiscount: jest.fn() }))
+jest.mock('@/lib/shopify/discount', () => ({
+  createShopifyDiscountCode: jest.fn(async ({ code }: any) => ({ code, status: 'created', verified: true })),
+  verifyShopifyDiscountCode: jest.fn(async () => ({ verified: true })),
+}))
 jest.mock('@/lib/data-protection', () => ({ logDataAccess: jest.fn(async () => {}) }))
 jest.mock('@/lib/analytics/track', () => ({ track: jest.fn(async () => {}) }))
 jest.mock('@/lib/opt-out', () => ({ buildOptOutUrl: jest.fn(() => 'https://example.test/optout') }))
@@ -166,7 +170,7 @@ describe('recovery message wiring', () => {
     }
   })
 
-  it('uses the first name in the greeting slot and the offer line', async () => {
+  it('uses the first name only in the greeting slot', async () => {
     prismaMock.cart.findMany.mockReset()
     prismaMock.cart.findMany
       .mockResolvedValueOnce([cart({ customerName: 'Priya Sharma' })])
@@ -176,9 +180,10 @@ describe('recovery message wiring', () => {
 
     const body: string[] = lastWhatsAppParams().body
     expect(body[0]).toBe('Priya')
-    expect(body[2]).toMatch(/^Priya, your /)
-    expect(body[2]).toContain('is waiting 🛒')
-    expect(body[2]).toContain('Still yours — claim it now!')
+    expect(body[2]).toMatch(/^At Acme, your /)
+    expect(body[2]).toContain('Sneaker')
+    expect(body[2]).toContain('is waiting.')
+    expect(body[2]).not.toContain('Priya')
   })
 
   it('falls back to the consented identity name and backfills the cart', async () => {
@@ -221,12 +226,10 @@ describe('recovery message wiring', () => {
     const body: string[] = lastWhatsAppParams().body
     expect(body[2]).toContain('SAVE15')
     expect(body[2]).toContain('15% off')
-    expect(body[2]).toContain('Still yours — claim it now!')
-    expect(body[2]).not.toContain('https://')
+    expect(body[2]).toContain('https://cart-gain.com/r/lCheck123')
     expect(body[2]).not.toContain('to=bargain')
-    // Button should use the classy CTA for the checkout link
     expect(lastWhatsAppParams().buttons).toEqual([
-      { type: 'url', text: 'Claim Your Item', url: 'lCheck123' },
+      { type: 'url', text: 'Complete Your Order', url: 'lCheck123' },
     ])
   })
 
@@ -235,11 +238,10 @@ describe('recovery message wiring', () => {
 
     const body: string[] = lastWhatsAppParams().body
     expect(body[2]).not.toContain('code')
-    expect(body[2]).toContain('Still yours — claim it now!')
-    expect(body[2]).not.toContain('https://')
+    expect(body[2]).toContain('https://cart-gain.com/r/lCheck123')
     expect(body[2]).not.toContain('to=bargain')
     expect(lastWhatsAppParams().buttons).toEqual([
-      { type: 'url', text: 'Claim Your Item', url: 'lCheck123' },
+      { type: 'url', text: 'Complete Your Order', url: 'lCheck123' },
     ])
   })
 
@@ -313,7 +315,7 @@ describe('recovery message wiring', () => {
     await processAbandonedCarts(25)
 
     expect(lastWhatsAppParams().buttons).toEqual([
-      { type: 'url', text: 'Claim Your Item', url: 'lCheck123' },
+      { type: 'url', text: 'Complete Your Order', url: 'lCheck123' },
     ])
   })
 

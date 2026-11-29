@@ -240,11 +240,23 @@
         window.jQuery(document).on('found_variation show_variation', '.product', handleVariation);
     }
 
+    function openFromUrl() {
+        var params = new URLSearchParams(window.location.search);
+        if (!params.has('cg_bargain')) return;
+        var host = document.querySelector('[data-cartgain-bargain]');
+        var frame = host && host.querySelector('.cartgain-bargain__frame');
+        if (frame) openDrawer(frame);
+    }
+
     window.addEventListener('message', handleMessages);
 
     if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', initVariationEvents);
+        document.addEventListener('DOMContentLoaded', function () {
+            initVariationEvents();
+            openFromUrl();
+        });
     } else {
         initVariationEvents();
+        openFromUrl();
     }
 }());

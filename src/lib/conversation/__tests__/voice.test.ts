@@ -71,7 +71,7 @@ describe('channel limits', () => {
   it('keeps WhatsApp words short', () => {
     const long = resolveVoice({ messageLength: 'long' })
     expect(maxWords(long, 'email')).toBe(90)
-    expect(maxWords(long, 'whatsapp')).toBe(40)
+    expect(maxWords(long, 'whatsapp')).toBe(24)
   })
 })
 

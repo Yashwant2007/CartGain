@@ -246,7 +246,7 @@ export const EmailTemplates = {
 
     const textBody = aiBody
       ? escapeHtmlMultiline(aiBody)
-      : `Hey ${escapeHtml(greetingName)} ${showEmoji ? '✨' : ''}<br><br>Your ${itemCount > 1 ? 'items are' : 'item is'} right where you left them at <strong>${escapeHtml(storeName)}</strong>, saved and ready for checkout.<br><br>No rush — finish whenever you're ready. ${showEmoji ? '🛒' : ''}`
+      : `Hello ${escapeHtml(greetingName)},<br><br>At <strong>${escapeHtml(storeName)}</strong>, your ${itemCount > 1 ? 'items are' : 'item is'} right where you left ${itemCount > 1 ? 'them' : 'it'}, saved and ready for checkout.<br><br>No rush — finish whenever you're ready.`
 
     return `<!DOCTYPE html>
 <html>
@@ -262,10 +262,10 @@ export const EmailTemplates = {
       <td align="center" style="padding: 24px 16px;">
         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width: 600px; background-color: #ffffff; border-radius: 20px; overflow: hidden; box-shadow: 0 20px 60px -30px rgba(79, 70, 229, 0.5);">
           <tr>
-            <td style="background: radial-gradient(120% 120% at 50% 0%, #a5b4fc 0%, #6366f1 40%, #4f46e5 100%); padding: 40px 32px; text-align: center;">
-              <div style="font-size: 42px; line-height: 1; margin-bottom: 16px;">${showEmoji ? '🛒' : ''}</div>
-              <h1 style="margin: 0; color: #ffffff; font-size: 28px; font-weight: 800; letter-spacing: -0.02em;">${escapeHtml(hero)} ${showEmoji ? '✨' : ''}</h1>
-              <p style="margin: 12px 0 0; color: rgba(255,255,255,0.92); font-size: 16px;">Your ${itemCount > 1 ? 'picks are' : 'pick is'} saved & ready when you are.</p>
+            <td style="padding: 32px 32px 8px; text-align: left;">
+              <div style="font-size: 11px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: #64748b;">A note from ${escapeHtml(storeName)}</div>
+              <h1 style="margin: 12px 0 0; color: #0f172a; font-size: 26px; font-weight: 700; letter-spacing: -0.01em;">${escapeHtml(hero)}</h1>
+              <p style="margin: 10px 0 0; color: #64748b; font-size: 14px;">Your ${itemCount > 1 ? 'picks are' : 'pick is'} saved & ready when you are.</p>
             </td>
           </tr>
 
@@ -276,7 +276,7 @@ export const EmailTemplates = {
               </div>
 
               <div style="margin-bottom: 20px;">
-                <h2 style="margin: 0; font-size: 18px; font-weight: 700; color: #0f172a;">Your selected ${itemCount > 1 ? 'items' : 'item'} ${showEmoji ? '💎' : ''}</h2>
+                <h2 style="margin: 0; font-size: 18px; font-weight: 700; color: #0f172a;">Your selected ${itemCount > 1 ? 'items' : 'item'}</h2>
                 <p style="margin: 6px 0 0; font-size: 14px; color: #64748b;">Taken straight from your visit to <strong>${escapeHtml(storeName)}</strong></p>
               </div>
 
@@ -306,22 +306,24 @@ export const EmailTemplates = {
                   : ''
               }
 
+              <p style="margin: 16px 0 0; font-size: 12px; line-height: 1.5; color: #64748b;">Shipping and taxes are calculated at checkout and may add to the total.</p>
+
               ${
                 opts?.offer
                   ? `
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-top: 28px;">
                 <tr>
                   <td style="background: linear-gradient(135deg, #f8f7ff 0%, #eef2ff 100%); border: 1px solid #c7d2fe; border-radius: 16px; padding: 26px; text-align: center;">
-                    <div style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.18em; color: #4338ca; font-weight: 700;">Just for ${escapeHtml(firstName || 'you')}</div>
-                    <div style="margin-top: 10px; font-size: 14px; color: #475569;">Use this personal code at checkout</div>
+                    <div style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.18em; color: #4338ca; font-weight: 700;">Your offer from ${escapeHtml(storeName)}</div>
+                    <div style="margin-top: 10px; font-size: 14px; color: #475569;">Use this code at checkout</div>
                     <div style="margin: 16px auto 0; display: inline-block; padding: 14px 36px; border-radius: 999px; background: #ffffff; border: 2px dashed #6366f1; font-size: 22px; font-weight: 800; letter-spacing: 0.4em; color: #312e81;">${escapeHtml(opts.offer.code)}</div>
                     <div style="margin-top: 14px; font-size: 15px; color: #475569;">
                       ${
                         opts.offer.type === 'percentage'
-                          ? `${escapeHtml(String(opts.offer.value))}% off this cart — Save <strong>${escapeHtml(String(opts.offer.value))}%</strong> on this order`
+                          ? `<strong>${escapeHtml(String(opts.offer.value))}% off</strong> this order`
                           : opts.offer.type === 'free_shipping'
-                            ? 'Enjoy <strong>Free Shipping</strong> on this order'
-                            : `${escapeHtml(currencySymbol)}${Number(opts.offer.value).toFixed(2)} off this cart — Save <strong>${escapeHtml(currencySymbol)}${Number(opts.offer.value).toFixed(2)}</strong> on this order`
+                            ? '<strong>Free shipping</strong> on this order'
+                            : `<strong>${escapeHtml(currencySymbol)}${Number(opts.offer.value).toFixed(2)} off</strong> this order`
                       }
                     </div>
                   </td>
@@ -335,7 +337,7 @@ export const EmailTemplates = {
                 <tr>
                   <td align="center">
                     <a href="${safeHref(opts?.checkoutUrl || cartUrl)}" style="display: inline-block; background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%); color: #ffffff; text-decoration: none; padding: 16px 56px; border-radius: 999px; font-weight: 700; font-size: 16px; box-shadow: 0 18px 40px -20px rgba(79, 70, 229, 0.9);">${escapeHtml(ctaLabel)} ${showEmoji ? '→' : ''}</a>
-                    <div style="margin-top: 10px; font-size: 13px; color: #94a3b8;">Your saved cart opens in the store&rsquo;s checkout.</div>
+                    <div style="margin-top: 10px; font-size: 13px; color: #94a3b8;">Opens checkout at ${escapeHtml(storeName)}.</div>
                   </td>
                 </tr>
                 ${
@@ -344,7 +346,7 @@ export const EmailTemplates = {
                 <tr>
                   <td align="center" style="padding-top: 16px;">
                     <a href="${safeHref(opts.bargainUrl)}" style="display: inline-block; background: #ffffff; color: #4338ca; text-decoration: none; padding: 14px 40px; border-radius: 999px; font-weight: 700; font-size: 15px; border: 1px solid #c7d2fe;">${showEmoji ? '💬' : ''} Prefer to name your price? Make an offer →</a>
-                    <div style="margin-top: 10px; font-size: 13px; color: #94a3b8;">Open the bargaining widget to make an offer.</div>
+                    <div style="margin-top: 10px; font-size: 13px; color: #94a3b8;">Opens the negotiation panel at ${escapeHtml(storeName)}.</div>
                   </td>
                 </tr>
                 `

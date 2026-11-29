@@ -159,6 +159,14 @@ describe('validateMessage — voice rules', () => {
     expect(result.issues.map((i) => i.code)).toContain('formatting')
   })
 
+  it('blocks overlong WhatsApp copy', () => {
+    const wa: ConversationFacts = { ...facts, channel: 'whatsapp' }
+    const text = 'At Acme, your Vitamin C Serum and Retinol Moisturizer are still saved for you. Total ₹2,800. Complete your order when you are ready. Shipping and taxes are calculated at checkout and may add to the total.'
+    const result = validateMessage(text, wa, DEFAULT_VOICE)
+    expect(result.ok).toBe(false)
+    expect(result.issues.map((i) => i.code)).toContain('too_long')
+  })
+
   it('blocks an empty message', () => {
     const result = validateMessage('   ', facts, DEFAULT_VOICE)
     expect(result.ok).toBe(false)

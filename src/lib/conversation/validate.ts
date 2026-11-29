@@ -234,7 +234,7 @@ export function validateMessage(
   if (wordCount > wordLimit) {
     issues.push({
       code: 'too_long',
-      severity: wordCount > wordLimit * 1.5 ? 'block' : 'warn',
+      severity: facts.channel === 'whatsapp' || wordCount > wordLimit * 1.5 ? 'block' : 'warn',
       detail: `${wordCount} words, limit ${wordLimit}`,
     })
   }

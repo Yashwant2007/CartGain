@@ -139,7 +139,7 @@ export function maxEmojis(voice: BrandVoice, channel: 'email' | 'whatsapp' = 'em
 /** Word budget per message, per voice and channel. */
 export function maxWords(voice: BrandVoice, channel: 'email' | 'whatsapp' = 'email'): number {
   const base = voice.messageLength === 'short' ? 35 : voice.messageLength === 'long' ? 90 : 55
-  return channel === 'whatsapp' ? Math.min(base, 40) : base
+  return channel === 'whatsapp' ? Math.min(base, 24) : base
 }
 
 /**

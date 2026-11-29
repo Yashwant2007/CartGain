@@ -72,9 +72,9 @@ describe('Shopify checkout recovery URLs', () => {
   })
 
   describe('resume eligibility', () => {
-    it('treats legacy rows (null status) with a token as resumable', () => {
-      expect(cartHasResumeToken({ cartId: 'cart_token_abc123' })).toBe(true)
-      expect(cartHasResumeToken({ cartId: 'cart_token_abc123', recoveryUrlStatus: null })).toBe(true)
+    it('does not treat legacy rows (null status) with a token as resumable', () => {
+      expect(cartHasResumeToken({ cartId: 'cart_token_abc123' })).toBe(false)
+      expect(cartHasResumeToken({ cartId: 'cart_token_abc123', recoveryUrlStatus: null })).toBe(false)
     })
 
     it('refuses denied, failed, invalid, and missing tokens', () => {
@@ -94,7 +94,7 @@ describe('Shopify checkout recovery URLs', () => {
 
   describe('status normalization and access classification', () => {
     it('treats unknown persisted statuses safely', () => {
-      expect(normalizeRecoveryUrlStatus(null)).toBe('AVAILABLE')
+      expect(normalizeRecoveryUrlStatus(null)).toBe('MISSING')
       expect(normalizeRecoveryUrlStatus('AVAILABLE')).toBe('AVAILABLE')
       expect(normalizeRecoveryUrlStatus('SOMETHING_ELSE')).toBe('RETRIEVAL_FAILED')
       expect(normalizeStoreUrlAccessState(undefined)).toBe('UNKNOWN')
@@ -111,7 +111,7 @@ describe('Shopify checkout recovery URLs', () => {
     it('counts statuses for monitoring without URLs', () => {
       expect(
         countRecoveryUrlStatuses(['AVAILABLE', 'AVAILABLE', 'MISSING', null, 'ACCESS_DENIED']),
-      ).toEqual({ AVAILABLE: 3, MISSING: 1, ACCESS_DENIED: 1 })
+      ).toEqual({ AVAILABLE: 2, MISSING: 2, ACCESS_DENIED: 1 })
     })
   })
 

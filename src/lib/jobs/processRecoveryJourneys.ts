@@ -299,7 +299,7 @@ export async function processRecoveryJourneys(limit = 50) {
               channel: 'whatsapp',
             }).catch(() => null)
             const body = composed?.body ||
-              `Your ${productSummary} at ${store.name} is waiting 🛒 finish it whenever you like!`
+              `Your ${productSummary} from ${store.name} is still available.`
             const offerLine = buildRecoveryOfferLine({
               firstName,
               storeName: store.name,
@@ -310,7 +310,7 @@ export async function processRecoveryJourneys(limit = 50) {
               code: discountCode,
               linkType: 'checkout',
               linkUrl: checkoutUrl,
-              includeLink: !checkoutLink?.code,
+              includeLink: true,
             })
             const result = decision.action.kind === 'send_free_form'
               ? await sendWhatsAppMessage({
@@ -318,7 +318,6 @@ export async function processRecoveryJourneys(limit = 50) {
                   content: [
                     singleLineMessage(stripLeadingGreeting(body, firstName)),
                     offerLine,
-                    bargainUrl ? `Prefer to name your price? ${bargainUrl}` : '',
                   ]
                     .filter(Boolean)
                     .join('\n\n'),

@@ -18,6 +18,9 @@ final class CartGain_WC_Bargain
             add_action('woocommerce_single_product_summary', array($this, 'auto_render'), 40);
             add_action('wp_footer', array($this, 'footer_render'), 30);
         }
+        if (!empty($_GET['cg_bargain'])) {
+            add_action('wp_footer', array($this, 'deep_link_render'), 25);
+        }
     }
 
     public function auto_render()
@@ -34,6 +37,37 @@ final class CartGain_WC_Bargain
             return;
         }
         echo $this->render(array());
+    }
+
+    public function deep_link_render()
+    {
+        if ($this->rendered || empty($_GET['cg_bargain'])) {
+            return;
+        }
+        $product_id = isset($_GET['product_id']) ? absint(wp_unslash($_GET['product_id'])) : 0;
+        $variation_id = isset($_GET['variation_id']) ? absint(wp_unslash($_GET['variation_id'])) : 0;
+        if (!$product_id && $variation_id && function_exists('wc_get_product')) {
+            $variation = wc_get_product($variation_id);
+            if ($variation && is_object($variation) && method_exists($variation, 'get_parent_id')) {
+                $product_id = (int) $variation->get_parent_id();
+            }
+        }
+        if (!$product_id && function_exists('WC') && WC()->cart) {
+            foreach (WC()->cart->get_cart() as $item) {
+                if (!empty($item['product_id'])) {
+                    $product_id = (int) $item['product_id'];
+                    $variation_id = !empty($item['variation_id']) ? (int) $item['variation_id'] : 0;
+                    break;
+                }
+            }
+        }
+        if (!$product_id) {
+            return;
+        }
+        echo $this->render(array(
+            'product_id' => $product_id,
+            'variation_id' => $variation_id,
+        ));
     }
 
     public function render($atts)

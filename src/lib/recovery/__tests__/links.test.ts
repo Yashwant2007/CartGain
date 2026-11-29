@@ -1,4 +1,5 @@
 import {
+  buildPlatformBargainLink,
   buildPlatformCheckoutLink,
   buildRecoveryLink,
   buildStoreCheckoutLink,
@@ -83,6 +84,7 @@ describe('recovery links', () => {
       buildStoreCheckoutLink({
         domain: 'shop.myshopify.com',
         shopifyCartId: 'abc123',
+        recoveryUrlStatus: 'AVAILABLE',
         discountCode: 'GAINABC123',
       })
     ).toBe(
@@ -92,17 +94,25 @@ describe('recovery links', () => {
 
   it('builds a plain cart permalink without a code', () => {
     expect(
-      buildStoreCheckoutLink({ domain: 'https://shop.myshopify.com/', shopifyCartId: 'abc123' })
+      buildStoreCheckoutLink({
+        domain: 'https://shop.myshopify.com/',
+        shopifyCartId: 'abc123',
+        recoveryUrlStatus: 'AVAILABLE',
+      })
     ).toBe('https://shop.myshopify.com/cart/abc123')
   })
 
-  it('falls back to the store root when the cart token is missing', () => {
-    expect(buildStoreCheckoutLink({ domain: 'shop.myshopify.com' })).toBe(
-      'https://shop.myshopify.com'
-    )
+  it('does not trust a legacy cart token whose status was never recorded', () => {
+    expect(
+      buildStoreCheckoutLink({
+        domain: 'shop.myshopify.com',
+        shopifyCartId: 'cart_token_abc123',
+        items: [{ variantId: 'gid://shopify/ProductVariant/12345', quantity: 2 }],
+      })
+    ).toBe('https://shop.myshopify.com/cart/12345:2')
   })
 
-  it('never fabricates a cart path when the recovery URL was denied or invalid', () => {
+  it('falls back to the store root when no resumable token or items are known', () => {
     expect(
       buildStoreCheckoutLink({
         domain: 'shop.myshopify.com',
@@ -110,6 +120,18 @@ describe('recovery links', () => {
         recoveryUrlStatus: 'ACCESS_DENIED',
       })
     ).toBe('https://shop.myshopify.com')
+  })
+
+  it('rebuilds a product permalink when the recovery URL was denied or invalid', () => {
+    const items = [{ variantId: 'gid://shopify/ProductVariant/12345', quantity: 2 }]
+    expect(
+      buildStoreCheckoutLink({
+        domain: 'shop.myshopify.com',
+        shopifyCartId: 'cart_token_abc123',
+        recoveryUrlStatus: 'ACCESS_DENIED',
+        items,
+      })
+    ).toBe('https://shop.myshopify.com/cart/12345:2')
 
     expect(
       buildStoreCheckoutLink({
@@ -117,8 +139,9 @@ describe('recovery links', () => {
         shopifyCartId: 'cart_token_abc123',
         recoveryUrlStatus: 'EXPIRED_OR_INVALID',
         discountCode: 'GAINABC123',
+        items,
       })
-    ).toBe('https://shop.myshopify.com/discount/GAINABC123')
+    ).toBe('https://shop.myshopify.com/discount/GAINABC123?redirect=%2Fcart%2F12345%3A2')
   })
 
   it('builds a WooCommerce cart link with a coupon and product id', () => {
@@ -150,8 +173,29 @@ describe('recovery links', () => {
         platform: 'shopify',
         domain: 'shop.myshopify.com',
         cartId: 'abc123',
+        recoveryUrlStatus: 'AVAILABLE',
         discountCode: 'GAINABC123',
       })
     ).toBe('https://shop.myshopify.com/discount/GAINABC123?redirect=%2Fcart%2Fabc123')
+  })
+
+  it('builds a Shopify bargain deep link from saved variants', () => {
+    expect(
+      buildPlatformBargainLink({
+        platform: 'shopify',
+        domain: 'shop.myshopify.com',
+        items: [{ variantId: 68562917032215, quantity: 1 }],
+      })
+    ).toBe('https://shop.myshopify.com/cart/68562917032215:1?cg_bargain=open')
+  })
+
+  it('builds a WooCommerce bargain deep link from the saved product', () => {
+    expect(
+      buildPlatformBargainLink({
+        platform: 'woocommerce',
+        domain: 'shop.example.com',
+        items: [{ productId: '42', variationId: '43' }],
+      })
+    ).toBe('https://shop.example.com/cart/?product_id=43&cg_bargain=open')
   })
 })

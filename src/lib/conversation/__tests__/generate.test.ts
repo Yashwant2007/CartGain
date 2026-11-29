@@ -157,12 +157,14 @@ describe('generateRecoveryMessage', () => {
     expect(result.subject).not.toContain('✨')
   })
 
-  it('personalizes the fallback with the first name and a clear conversion CTA', () => {
+  it('keeps the fallback merchant-first with a clear conversion CTA', () => {
     const fallback = buildFallbackMessage(facts, { stage: 'reminder_1', seed: 'seed-a' })
     expect(fallback.body).toContain('Hi Asha!')
-    expect(fallback.subject).toContain('Asha')
-    expect(fallback.headline).toContain('Asha,')
-    expect(fallback.cta).toMatch(/Claim Your Item|Complete Your Order|Finish Checkout/)
+    expect(fallback.body).toContain('At Acme,')
+    expect(fallback.subject).toContain('Acme')
+    expect(fallback.subject).not.toContain('Asha')
+    expect(fallback.headline).toContain('Acme')
+    expect(fallback.cta).toMatch(/^Complete Your Order$|^Name Your Price$/)
     expect(fallback.body).not.toMatch(/last chance|selling out|expires today/i)
   })
 

@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import prisma from '@/lib/db'
-import { buildPlatformCheckoutLink, isSafeDiscountCode } from '@/lib/recovery/links'
-import { cartHasResumeToken } from '@/lib/recovery/checkout-url'
+import { buildPlatformBargainLink, buildPlatformCheckoutLink, isSafeDiscountCode } from '@/lib/recovery/links'
 import { RECOVERY_DELIVERED_STATUSES } from '@/lib/recovery/message-status'
 
 export const dynamic = 'force-dynamic'
@@ -16,7 +15,7 @@ export const dynamic = 'force-dynamic'
  * the right place:
  *
  *   (default)  → our branded cart page: items, checkout button, bargain widget
- *   to=bargain → the same page with the negotiation panel open
+ *   to=bargain → the merchant store with the negotiation drawer already open
  *   to=checkout→ the store's own cart/checkout with the discount pre-applied
  *
  * This is what powers provable per-channel attribution ("WhatsApp drove X
@@ -77,30 +76,20 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   const cartId = cart?.id || params.id
   let destination: string
   if (to === 'checkout' && cart) {
-    if (cart.store.platform === 'woocommerce') {
-      destination = buildPlatformCheckoutLink({
-        platform: 'woocommerce',
-        domain: cart.store.domain,
-        cartId: cart.cartId,
-        discountCode: isSafeDiscountCode(requestedCode) ? requestedCode : null,
-        items: cart.items,
-      })
-    } else if (cartHasResumeToken(cart)) {
-      destination = buildPlatformCheckoutLink({
-        domain: cart.store.domain,
-        cartId: cart.cartId,
-        recoveryUrlStatus: cart.recoveryUrlStatus,
-        discountCode: isSafeDiscountCode(requestedCode) ? requestedCode : null,
-        items: cart.items,
-      })
-    } else {
-      // The original checkout cannot be resumed (URL missing/denied/invalid).
-      // Keep the click inside the recovery flow and show the saved items with
-      // an honest storefront CTA instead of a fabricated Shopify URL.
-      destination = `${appUrl}/cart/${cartId}?from=checkout`
-    }
-  } else if (to === 'bargain') {
-    destination = `${appUrl}/cart/${cartId}?focus=bargain#bargain`
+    destination = buildPlatformCheckoutLink({
+      platform: cart.store.platform,
+      domain: cart.store.domain,
+      cartId: cart.cartId,
+      recoveryUrlStatus: cart.recoveryUrlStatus,
+      discountCode: isSafeDiscountCode(requestedCode) ? requestedCode : null,
+      items: cart.items,
+    })
+  } else if (to === 'bargain' && cart) {
+    destination = buildPlatformBargainLink({
+      platform: cart.store.platform,
+      domain: cart.store.domain,
+      items: cart.items,
+    })
   } else {
     destination = `${appUrl}/cart/${cartId}`
   }

@@ -1,9 +1,10 @@
-// The WhatsApp `{{3}}` offer line. Punchy, salesy, no repetition — one clear
-// CTA per message. Links go as separate template buttons, not inline text.
+// The WhatsApp `{{3}}` offer line. The merchant's store comes first, the
+// shopper's item is concrete, and exactly one tap-able link is included because
+// Meta's approved button can point at a static URL we cannot change from code.
 // Keep it short so WhatsApp doesn't collapse it behind "Read more".
 
-const MAX_PRODUCT_CHARS = 45
-const MAX_NAME_CHARS = 28
+const MAX_PRODUCT_CHARS = 32
+const MAX_STORE_CHARS = 18
 
 function oneLine(value: string | null | undefined): string {
   return (value || '').replace(/\s+/g, ' ').trim()
@@ -34,19 +35,21 @@ export type RecoveryOfferLineInput = {
   includeLink?: boolean
 }
 
+function currencyAmount(symbol: string, value: number): string {
+  return `${symbol}${Number.isInteger(value) ? value.toFixed(0) : value.toFixed(2)}`
+}
+
 export function buildRecoveryOfferLine(input: RecoveryOfferLineInput): string {
   const products = shorten(oneLine(input.productSummary), MAX_PRODUCT_CHARS) || 'cart'
-  const firstName = shorten(oneLine(input.firstName), MAX_NAME_CHARS)
-  const storeName = shorten(oneLine(input.storeName), 24)
-  const storeBit = storeName ? ` at ${storeName}` : ''
+  const storeName = shorten(oneLine(input.storeName), MAX_STORE_CHARS)
+  const storeBit = storeName ? `At ${storeName}, ` : ''
   const discount = oneLine(input.discountLabel)
   const code = oneLine(input.code)
 
-  // Price + qty in parens, e.g. "(₹299.00 × 2)". Empty when no price is known.
   let priceBit = ''
   if (typeof input.productPrice === 'number' && input.productPrice > 0) {
     const symbol = oneLine(input.currencySymbol)
-    priceBit = ` (${symbol}${input.productPrice.toFixed(2)}`
+    priceBit = ` (${currencyAmount(symbol, input.productPrice)}`
     if (input.productQty && input.productQty > 1) priceBit += ` × ${input.productQty}`
     priceBit += ')'
   }
@@ -54,21 +57,18 @@ export function buildRecoveryOfferLine(input: RecoveryOfferLineInput): string {
   // A code is only advertised when the merchant/Shopify actually produced one.
   let offer = ''
   if (discount && code) {
-    offer = ` — ${discount}, code ${code}`
+    offer = ` — ${discount} with ${code}`
   } else if (code) {
     offer = ` — code ${code}`
   }
 
-  const nameBit = firstName ? `${firstName}, ` : ''
-  const base = `${nameBit}your ${products}${priceBit}${storeBit} is waiting 🛒${offer}. Still yours — claim it now!`
+  const base = `${storeBit}your ${products}${priceBit} is waiting${offer}. Shipping/taxes calculated at checkout.`
 
-  // Append one link as text so the customer can tap it even if the button
-  // doesn't render. Only one link per message — checkout on reminder 1,
-  // bargain on reminder 2+. The label is the CTA; the URL is the store's own
-  // tracked link, never a client-supplied one.
+  // Append one link as text: Meta's approved button may be static, so the
+  // customer needs a reliable in-message CTA to the merchant's own store.
   let linkLine = ''
   if (input.includeLink !== false && input.linkType && input.linkUrl) {
-    const label = input.linkType === 'bargain' ? '💬 Name your price:' : '🛒 Complete your order:'
+    const label = input.linkType === 'bargain' ? 'Name your price:' : 'Complete your order:'
     linkLine = `\n${label} ${input.linkUrl}`
   }
 

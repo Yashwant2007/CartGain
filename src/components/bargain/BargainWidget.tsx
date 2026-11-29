@@ -1432,20 +1432,22 @@ export default function BargainWidget({
     }
   }
 
-  // Embedded mode opens as a full chat window by default (the launcher card is
-  // what made the storefront look small/cramped). Auto-start the session so the
-  // AI greets immediately. Idempotent: busyRef + sessionId guard below. In
-  // drawer mode the start waits for the controller's first cg_product_update
-  // (or a short deadline) so a variant picked before opening is honored.
+  // Any panel that opens straight into chat (embed deep link, Woo/Shopify
+  // ?cg_bargain=open, or a caller that set defaultOpen) auto-starts the session
+  // so the shopper sees a real greeting immediately. Idempotent: busyRef +
+  // sessionId guard below. In drawer mode the start waits for the controller's
+  // first cg_product_update (or a short deadline) so a variant picked before
+  // opening is honored.
   useEffect(() => {
-    if (!isEmbed || !open || minimised || checkoutLocked || sessionId || loading || busyRef.current) return
+    if (!open || minimised || checkoutLocked || sessionId || loading || busyRef.current) return
+    if (!isEmbed && !defaultOpen) return
     if (isDrawer && productPending) return
     if (lastFailedRef.current?.kind === 'start') return
     void startSession()
     // startSession is a stable function declaration; the run is already gated
     // by sessionId/loading/busyRef so re-renders never double-start.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isEmbed, isDrawer, productPending, open, minimised, checkoutLocked, sessionId, loading])
+  }, [isEmbed, defaultOpen, isDrawer, productPending, open, minimised, checkoutLocked, sessionId, loading])
 
   const closePanel = useCallback((preserveAvatar = false) => {
     if (isDrawer && typeof window !== 'undefined') {
@@ -2340,7 +2342,7 @@ export default function BargainWidget({
                         void sendMessage()
                       }
                     }}
-                    disabled={loading || sessionEnded || !!busyRef.current}
+                    disabled={loading || !sessionId || sessionEnded || !!busyRef.current}
                     style={{
                       flex: 1,
                       minWidth: 0,
@@ -2358,7 +2360,7 @@ export default function BargainWidget({
                   />
                   <button
                     onClick={() => sendMessage()}
-                    disabled={loading || !input.trim() || sessionEnded || !!busyRef.current}
+                    disabled={loading || !sessionId || !input.trim() || sessionEnded || !!busyRef.current}
                     aria-label={draftAmount != null ? t('makeOffer') : t('send')}
                     className="cg-btn cg-btn-send cg-btn-send--inline"
                   >
@@ -2462,7 +2464,8 @@ export default function BargainWidget({
            panel 9999, embed-in-frame 99999. Never bumped blindly above theme. ── */
         .cartgain-bargain * { box-sizing: border-box }
         .cartgain-bargain { --cg-surface: #f8fafc; --cg-ink: #0f172a; --cg-muted: #64748b; --cg-line: #e2e8f0 }
-        .cartgain-bargain .cg-chat-log { background: linear-gradient(180deg, #f8fafc 0%, #ffffff 18%, #ffffff 100%); }
+        .cartgain-bargain .cg-conversation-shell { min-height: 0 }
+        .cartgain-bargain .cg-chat-log { flex: 1 1 auto; min-height: 120px; background: linear-gradient(180deg, #f8fafc 0%, #ffffff 18%, #ffffff 100%); }
         .cartgain-bargain .cg-product-strip { padding: 9px 14px 0; flex-shrink: 0 }
         .cartgain-bargain .cg-composer-helper { color: var(--cg-muted); letter-spacing: 0.01em }
         @container cgwidget (max-width: 520px) {

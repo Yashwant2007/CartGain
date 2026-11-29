@@ -6,7 +6,7 @@
  * redirect decides where "the sale" actually continues:
  *
  *   cart     → our branded recovery page (cart + checkout + bargain widget)
- *   bargain  → the same page with the negotiation panel open
+ *   bargain  → the merchant store with the negotiation drawer already open
  *   checkout → the store's own cart/checkout with the code pre-applied
  *
  * Keeping the builders here means the job, the email template and the WhatsApp
@@ -58,6 +58,34 @@ function normalizeDomain(domain: string): string {
   return domain.replace(/^https?:\/\//, '').replace(/\/$/, '')
 }
 
+function numericId(value: unknown): string | null {
+  if (typeof value !== 'string' && typeof value !== 'number') return null
+  const match = String(value).match(/\d+/)
+  return match && Number(match[0]) > 0 ? match[0] : null
+}
+
+function itemQty(value: unknown): number {
+  const qty = Number(value)
+  return Number.isFinite(qty) && qty > 0 ? Math.min(99, Math.floor(qty)) : 1
+}
+
+function lineItems(items: unknown): Array<Record<string, unknown>> {
+  if (!Array.isArray(items)) return []
+  return items.filter((entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === 'object')
+}
+
+/** Shopify cart permalink rebuilt from the saved items (never a token guess). */
+function buildShopifyCartPermalink(items: unknown): string {
+  const lines: string[] = []
+  for (const item of lineItems(items)) {
+    const variant = numericId(item.variantId ?? item.variant_id ?? item.shopifyVariantId)
+    if (!variant) continue
+    lines.push(`${variant}:${itemQty(item.quantity)}`)
+    if (lines.length >= 5) break
+  }
+  return lines.length ? `/cart/${lines.join(',')}` : ''
+}
+
 /**
  * The store's own checkout, with the discount already applied when we have a
  * code. Shopify's shareable `/discount/<code>?redirect=<path>` link sets the
@@ -68,10 +96,11 @@ export function buildStoreCheckoutLink(opts: {
   domain: string
   shopifyCartId?: string | null
   discountCode?: string | null
+  items?: unknown
   /**
    * Cart.recoveryUrlStatus. A missing/denied/invalid Shopify recovery URL
-   * means the cart token cannot resume the original checkout — land on the
-   * storefront instead of fabricating `/cart/<invalid-token>`.
+   * means the cart token cannot resume the original checkout — rebuild the
+   * cart from saved variants instead of fabricating `/cart/<invalid-token>`.
    */
   recoveryUrlStatus?: string | null
 }): string {
@@ -82,7 +111,7 @@ export function buildStoreCheckoutLink(opts: {
   })
   const cartPath = resumable
     ? `/cart/${encodeURIComponent((opts.shopifyCartId || '').trim())}`
-    : ''
+    : buildShopifyCartPermalink(opts.items)
   if (isSafeDiscountCode(opts.discountCode)) {
     const redirect = cartPath ? `?redirect=${encodeURIComponent(cartPath)}` : ''
     return `https://${domain}/discount/${encodeURIComponent(opts.discountCode)}${redirect}`
@@ -126,5 +155,30 @@ export function buildPlatformCheckoutLink(opts: {
     shopifyCartId: opts.cartId,
     recoveryUrlStatus: opts.recoveryUrlStatus,
     discountCode: opts.discountCode,
+    items: opts.items,
   })
+}
+
+/**
+ * A tracked bargain link lands directly on the merchant's own storefront with
+ * the negotiation panel already open. The theme controller opens the drawer on
+ * `cg_bargain`; the iframe receives `open=1` and auto-starts the real chat.
+ */
+export function buildPlatformBargainLink(opts: {
+  platform?: string | null
+  domain: string
+  items?: unknown
+}): string {
+  const domain = normalizeDomain(opts.domain)
+  if (opts.platform === 'woocommerce') {
+    const productId = firstWooProductId(opts.items)
+    const url = new URL(`https://${domain}/cart/`)
+    if (productId) url.searchParams.set('product_id', productId)
+    url.searchParams.set('cg_bargain', 'open')
+    return url.toString()
+  }
+  const cartPath = buildShopifyCartPermalink(opts.items)
+  return cartPath
+    ? `https://${domain}${cartPath}?cg_bargain=open`
+    : `https://${domain}?cg_bargain=open`
 }

@@ -79,7 +79,7 @@ describe('resolveRecoveryOffer', () => {
     expect(offer).toBeNull()
   })
 
-  it('uses the merchant code as-is and never mints another', async () => {
+  it('uses a verified merchant code and never mints another', async () => {
     const offer = await resolveRecoveryOffer({
       campaign: campaign({ discountCode: 'SAVE10' }),
       store,
@@ -87,7 +87,19 @@ describe('resolveRecoveryOffer', () => {
       cartTotal: 100,
     })
     expect(offer).toEqual({ code: 'SAVE10', value: 10, type: 'percentage', source: 'campaign' })
-    expect(graphqlMock).not.toHaveBeenCalled()
+    expect(graphqlMock).toHaveBeenCalledTimes(1)
+    expect(graphqlMock.mock.calls[0][3]).toEqual({ query: 'SAVE10' })
+  })
+
+  it('sends no offer when a merchant code is not active in Shopify', async () => {
+    graphqlMock.mockResolvedValue({ codeDiscountNodes: { nodes: [] } })
+    const offer = await resolveRecoveryOffer({
+      campaign: campaign({ discountCode: 'EXPIRED10' }),
+      store,
+      cartId: 'cart_1',
+      cartTotal: 100,
+    })
+    expect(offer).toBeNull()
   })
 
   it('mints a real single-use Shopify code when the campaign has none', async () => {

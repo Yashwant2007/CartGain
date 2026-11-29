@@ -62,7 +62,7 @@ describe('EmailTemplates.abandoned — recovery email', () => {
   it('shows the offer code when a real offer exists', () => {
     const html = render({ offer: { code: 'GAINABC123', value: 10, type: 'percentage' } })
     expect(html).toContain('GAINABC123')
-    expect(html).toContain('10% off this cart')
+    expect(html).toContain('10% off')
   })
 
   it('does not invent an offer when none was authorised', () => {
@@ -70,7 +70,7 @@ describe('EmailTemplates.abandoned — recovery email', () => {
     expect(html).not.toContain('Your personal offer')
   })
 
-  it('never addresses an unnamed customer as "there" in the offer band', () => {
+  it('attributes the offer to the store instead of the shopper name', () => {
     const html = EmailTemplates.abandoned(
       '',
       items,
@@ -82,8 +82,8 @@ describe('EmailTemplates.abandoned — recovery email', () => {
       'https://cart-gain.com/opt-out?x=1',
       { offer: { code: 'GAINABC123', value: 10, type: 'percentage' } },
     )
-    expect(html).toContain('Just for you')
-    expect(html).not.toContain('Just for there')
+    expect(html).toContain('Your offer from Acme')
+    expect(html).not.toContain('Just for')
   })
 
   it('sends the primary CTA to the checkout link with the code', () => {
@@ -113,6 +113,13 @@ describe('EmailTemplates.abandoned — layout', () => {
     expect(html).toContain('name="viewport" content="width=device-width, initial-scale=1.0"')
     expect(html).toContain("font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Inter', Roboto, Helvetica, Arial, sans-serif")
     expect(html).toContain('max-width: 600px')
+  })
+
+  it('reads as a note from the merchant and discloses extra checkout costs', () => {
+    const html = render()
+    expect(html).toContain('A note from Acme')
+    expect(html).toContain('Shipping and taxes are calculated at checkout and may add to the total.')
+    expect(html).toContain('Opens checkout at Acme.')
   })
 
   it('aligns the checkout CTA before the bargain CTA', () => {

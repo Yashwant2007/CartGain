@@ -4,7 +4,7 @@
  */
 
 import crypto from 'crypto'
-import { createShopifyDiscountCode } from '@/lib/shopify/discount'
+import { createShopifyDiscountCode, verifyShopifyDiscountCode } from '@/lib/shopify/discount'
 import { ConversationDiscount } from '@/lib/conversation/facts'
 import { isWooCommerce } from '@/lib/woocommerce/bargain-adapter'
 import { resolveWooCommerceRecoveryCoupon } from '@/lib/woocommerce/recovery-offer'
@@ -96,8 +96,16 @@ export async function resolveRecoveryOffer(opts: {
   if (config.discountCode && config.discountCode.trim()) {
     const norm = normalizeOffer(config)
     if (!norm) return null
+    const code = config.discountCode.trim()
+    // A merchant-entered code can be expired or simply wrong. Shopify's
+    // `/discount/<code>` link 404s in that case, so fail closed instead of
+    // promising a code the store cannot actually apply.
+    if (platform === 'shopify') {
+      const verified = await verifyShopifyDiscountCode({ store, code }).catch(() => ({ verified: false }))
+      if (!verified.verified) return null
+    }
     return {
-      code: config.discountCode.trim(),
+      code,
       value: norm.value,
       type: norm.type,
       source: 'campaign',

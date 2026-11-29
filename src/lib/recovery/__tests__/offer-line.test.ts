@@ -1,33 +1,31 @@
 import { buildRecoveryOfferLine } from '../offer-line'
 
 describe('buildRecoveryOfferLine', () => {
-  it('fills name, product, price, discount, code in punchy order', () => {
+  it('puts the store first, names the product, and avoids repeating the shopper name', () => {
     const line = buildRecoveryOfferLine({
       firstName: 'Priya',
+      storeName: 'CartGaintest',
       productSummary: 'Snowboard',
       discountLabel: '10% off',
       code: 'GAINABC123',
     })
 
-    expect(line).toContain('Priya')
+    expect(line.startsWith('At CartGaintest,')).toBe(true)
     expect(line).toContain('Snowboard')
-    expect(line).toContain('10% off')
-    expect(line).toContain('code GAINABC123')
-    expect(line).toContain('is waiting 🛒')
-    expect(line).toContain('Still yours — claim it now!')
-    expect(line.indexOf('claim it now!')).toBeGreaterThan(line.indexOf('Snowboard'))
+    expect(line).toContain('10% off with GAINABC123')
+    expect(line).not.toContain('Priya')
+    expect(line).toContain('Shipping/taxes calculated at checkout.')
+    expect(line).not.toContain('Still yours')
   })
 
-  it('keeps a live link when there is no discount', () => {
+  it('does not invent a discount when no code is authorised', () => {
     const line = buildRecoveryOfferLine({
-      firstName: 'Priya',
       productSummary: 'Snowboard',
     })
 
-    expect(line).toContain('is waiting 🛒')
-    expect(line).toContain('claim it now!')
-    expect(line).not.toContain('Use ')
+    expect(line).toContain('your Snowboard is waiting.')
     expect(line).not.toContain('code ')
+    expect(line).not.toContain('10%')
   })
 
   it('collapses whitespace and newlines so the template body stays one line', () => {
@@ -43,58 +41,38 @@ describe('buildRecoveryOfferLine', () => {
     expect(line).toContain('Snowboard and bindings')
   })
 
-  it('never truncates product names', () => {
+  it('bounds long product names so WhatsApp does not collapse the CTA', () => {
     const line = buildRecoveryOfferLine({
-      firstName: 'Priya',
       productSummary: `${'Very long product name '.repeat(40)}Snowboard`,
       discountLabel: '10% off',
       code: 'GAINABC123',
     })
 
-    expect(line).toContain('claim it now!')
-    expect(line.length).toBeLessThan(700)
+    expect(line.length).toBeLessThan(220)
   })
 
   it('still produces a non-empty line when every descriptive field is missing', () => {
-    const line = buildRecoveryOfferLine({})
-    expect(line).toContain('is waiting 🛒')
-    expect(line).toContain('claim it now!')
+    expect(buildRecoveryOfferLine({})).toContain('your cart is waiting.')
   })
 
   it('includes product price and qty when provided', () => {
     const line = buildRecoveryOfferLine({
-      firstName: 'Priya',
       productSummary: 'Snowboard',
       productPrice: 299,
       productQty: 2,
+      currencySymbol: '₹',
       discountLabel: '10% off',
       code: 'GAINABC123',
     })
 
-    expect(line).toContain('299.00')
-    expect(line).toContain('× 2')
+    expect(line).toContain('(₹299 × 2)')
   })
 
   it('uses fallback "your cart" when product summary is empty', () => {
-    const line = buildRecoveryOfferLine({
-      firstName: 'Priya',
-      productSummary: '',
-    })
-
-    expect(line).toContain('your cart is waiting 🛒')
+    expect(buildRecoveryOfferLine({ productSummary: '' })).toContain('your cart is waiting.')
   })
 
-  it('names the merchant store from real store data', () => {
-    const line = buildRecoveryOfferLine({
-      firstName: 'Priya',
-      storeName: '  CartGaintest  ',
-      productSummary: 'Snowboard',
-    })
-
-    expect(line).toContain('your Snowboard at CartGaintest is waiting 🛒')
-  })
-
-  it('uses classy CTA labels on the checkout and bargain links', () => {
+  it('includes one direct CTA link in the offer line', () => {
     const checkout = buildRecoveryOfferLine({
       productSummary: 'Snowboard',
       linkType: 'checkout',
@@ -106,11 +84,11 @@ describe('buildRecoveryOfferLine', () => {
       linkUrl: 'https://cart-gain.com/r/def',
     })
 
-    expect(checkout).toContain('🛒 Complete your order: https://cart-gain.com/r/abc')
-    expect(bargain).toContain('💬 Name your price: https://cart-gain.com/r/def')
+    expect(checkout).toContain('Complete your order: https://cart-gain.com/r/abc')
+    expect(bargain).toContain('Name your price: https://cart-gain.com/r/def')
   })
 
-  it('omits inline links when the template button carries the CTA', () => {
+  it('omits inline links when explicitly asked', () => {
     const line = buildRecoveryOfferLine({
       productSummary: 'Snowboard',
       linkType: 'checkout',
@@ -118,7 +96,6 @@ describe('buildRecoveryOfferLine', () => {
       includeLink: false,
     })
 
-    expect(line).toContain('claim it now!')
     expect(line).not.toContain('https://')
   })
 })

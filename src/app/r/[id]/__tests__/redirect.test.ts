@@ -16,7 +16,9 @@ const prismaMock = prisma as any
 const cart = {
   id: 'cart_1',
   cartId: 'shopify_cart_123',
-  store: { domain: 'shop.myshopify.com', userId: 'user_1' },
+  recoveryUrlStatus: 'AVAILABLE',
+  items: [{ variantId: '68562917032215', quantity: 1 }],
+  store: { domain: 'shop.myshopify.com', userId: 'user_1', platform: 'shopify' },
 }
 
 function request(query: string) {
@@ -48,9 +50,11 @@ describe('GET /r/[id] — recovery redirect', () => {
     expect(location(res)).toBe('https://cart-gain.com/cart/cart_1')
   })
 
-  it('opens the bargain panel', async () => {
+  it('opens the bargain panel on the merchant store', async () => {
     const res = await GET(request('?c=whatsapp&to=bargain'), { params: { id: 'cart_1' } })
-    expect(location(res)).toBe('https://cart-gain.com/cart/cart_1?focus=bargain#bargain')
+    expect(location(res)).toBe(
+      'https://shop.myshopify.com/cart/68562917032215:1?cg_bargain=open'
+    )
   })
 
   it('sends checkout clicks to the store with the code applied', async () => {

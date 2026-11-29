@@ -307,69 +307,66 @@ export function buildFallbackMessage(
   const atStore = storeLabel ? ` at ${storeLabel}` : ''
   const place = atStore || ' at your store'
 
-  const nameBit = firstName ? `${firstName}, ` : ''
-
   const bodies: Record<ConversationStage, string[]> = channel === 'whatsapp'
     ? {
-        // {{1}} = name, {{2}} = body (no name repetition), {{3}} = offer line
         reminder_1: [
-          `your ${firstItemName}${detailBit}${atStore} is waiting 🛒 ready for checkout when you are — claim it now!`,
-          `the ${firstItemName}${detailBit} you picked${atStore} is right where you left it 🛒 finish it whenever you like!`,
-          `still deciding on your ${firstItemName}${detailBit}${atStore}? it's saved for you 🛒 claim it now!`,
+          `your ${firstItemName}${detailBit}${atStore} is still available — finish when ready.`,
+          `the ${firstItemName}${detailBit} you picked${atStore} is saved and ready.`,
+          `still deciding on the ${firstItemName}${detailBit}${atStore}? it's here when you are.`,
         ],
         reminder_2: [
-          `your ${firstItemName}${detailBit}${atStore} is still waiting 🛒 take another look — claim it now!`,
-          `no rush — your ${firstItemName}${detailBit}${place} is sitting tight 🛒 ready when you are!`,
-          `your ${firstItemName}${detailBit}${place} didn't wander off 😊 finish it when you're ready!`,
+          `your ${firstItemName}${detailBit}${atStore} is still available — take another look.`,
+          `no rush — your ${firstItemName}${detailBit}${place} is ready when you are.`,
+          `the ${firstItemName}${detailBit}${place} is still here if you want it.`,
         ],
         reminder_3: [
-          `last note${place} about your ${firstItemName}${detailBit} — still here 🛒 claim it now if you want it!`,
-          `we'll stop nudging after this 🛒 your ${firstItemName}${detailBit} is yours if you want it!`,
-          `one last note${atStore} about your ${firstItemName}${detailBit} — still here 🛒 no pressure, just saying!`,
+          `last note${place} about your ${firstItemName}${detailBit} — it's still available.`,
+          `we'll stop nudging after this — your ${firstItemName}${detailBit} is here if you want it.`,
+          `one last note${atStore} about your ${firstItemName}${detailBit} — no pressure.`,
         ],
       }
     : {
         reminder_1: [
           `${greeting}
-your ${firstItemName}${detailBit}${place} is waiting${totalBit}.${offer}
+At ${storeLabel || 'your store'}, your ${firstItemName}${detailBit} is still saved${totalBit}.${offer}
 
-It's right where you left it, ready when you are. Claim it now 🛒`,
+Complete your order when you are ready. Shipping and taxes are calculated at checkout and may add to the total.`,
           `${greeting}
-the ${firstItemName}${detailBit} you picked${place} is saved${totalBit}.${offer}
+At ${storeLabel || 'your store'}, the ${firstItemName}${detailBit} you picked is ready${totalBit}.${offer}
 
-Checkout stays easy. Come finish it whenever you're ready ✨`,
+You can complete your order whenever it suits you. Shipping and taxes are calculated at checkout.`,
           `${greeting}
-your ${firstItemName}${detailBit}${place} is still here${totalBit}.${offer}
+At ${storeLabel || 'your store'}, your ${firstItemName}${detailBit} is still available${totalBit}.${offer}
 
-Your cart kept it together. Finish your order when you're ready.`,
+Finish your order when you are ready. Shipping and taxes are calculated at checkout.`,
         ],
         reminder_2: [
           `${greeting}
-still deciding on your ${firstItemName}${detailBit}${place}? It's right where you left it.${offer}
+At ${storeLabel || 'your store'}, your ${firstItemName}${detailBit} is still saved.${offer}
 
-${totalLine}Take another look — claim it now 💬`,
+${totalLine}Complete your order when you are ready. Shipping and taxes are calculated at checkout.`,
           `${greeting}
-no pressure — your ${firstItemName}${detailBit} is still in your cart${totalBit}.${offer}
+At ${storeLabel || 'your store'}, your ${firstItemName}${detailBit} is still in your cart${totalBit}.${offer}
 
-Your cart has been waiting patiently. Finish it when you're ready 🛒`,
+You can finish checkout whenever it suits you. Shipping and taxes are calculated at checkout.`,
           `${greeting}
-your ${firstItemName}${detailBit} hasn't gone anywhere${totalBit}.${offer}
+At ${storeLabel || 'your store'}, your ${firstItemName}${detailBit} is still available${totalBit}.${offer}
 
-If the price is the sticking point, make us an offer 🤝`,
+If the price is the sticking point, you can name your price.`,
         ],
         reminder_3: [
           `${greeting}
-this is the last note${place} about your ${firstItemName}${detailBit}. It's still here${totalBit}.${offer}
+At ${storeLabel || 'your store'}, this is our last note about your ${firstItemName}${detailBit}${totalBit}.${offer}
 
-If now isn't the time, no hard feelings. Claim it now 💛`,
+Complete your order when you are ready. Shipping and taxes are calculated at checkout.`,
           `${greeting}
-we'll stop nudging after this one. Your ${firstItemName}${detailBit} is here if you want it${totalBit}.${offer}
+At ${storeLabel || 'your store'}, your ${firstItemName}${detailBit} is still here${totalBit}.${offer}
 
-Thanks for taking a look either way 🙌`,
+You can complete your order or name your price whenever it suits you.`,
           `${greeting}
-one last note about your ${firstItemName}${detailBit}${totalBit}.${offer}
+At ${storeLabel || 'your store'}, your ${firstItemName}${detailBit} is still saved${totalBit}.${offer}
 
-No pressure at all. Finish checkout or just leave it here 👋`,
+No pressure — finish checkout when you are ready.`,
         ],
       }
 
@@ -388,9 +385,9 @@ No pressure at all. Finish checkout or just leave it here 👋`,
   }
 
   const subjectByStage: Record<ConversationStage, string> = {
-    reminder_1: `${nameBit}your ${firstItemName} is ready`,
-    reminder_2: `${nameBit}still thinking over your ${firstItemName}?`,
-    reminder_3: `${nameBit}one last note about your ${firstItemName}`,
+    reminder_1: `Your ${storeLabel} order is ready`,
+    reminder_2: `Still thinking over your ${firstItemName}?`,
+    reminder_3: `One last note from ${storeLabel}`,
   }
   const prefix = opts?.subjectPrefix
   const subject = prefix
@@ -400,14 +397,14 @@ No pressure at all. Finish checkout or just leave it here 👋`,
     : subjectByStage[stage]
 
   const headlineByStage: Record<ConversationStage, string> = {
-    reminder_1: `${nameBit}your ${firstItemName} is waiting 🛒`,
-    reminder_2: `${nameBit}still deciding on your ${firstItemName}?`,
-    reminder_3: `${nameBit}one last note about your ${firstItemName}`,
+    reminder_1: `Your ${firstItemName}${place} is ready`,
+    reminder_2: `Still deciding on your ${firstItemName}${place}?`,
+    reminder_3: `One last note from ${storeLabel || 'your store'}`,
   }
   const ctaVariants: Record<ConversationStage, string[]> = {
-    reminder_1: ['Claim Your Item', 'Complete Your Order', 'Finish Checkout'],
-    reminder_2: ['Take Another Look', 'Return to Your Cart', 'See Your Picks'],
-    reminder_3: ['Complete Your Order', 'Finish Checkout', 'One Last Look'],
+    reminder_1: ['Complete Your Order', 'Name Your Price'],
+    reminder_2: ['Complete Your Order', 'Name Your Price'],
+    reminder_3: ['Complete Your Order', 'Name Your Price'],
   }
   const cta = ctaVariants[stage][pickIndex(`${seed}:cta`, ctaVariants[stage].length)]
 
