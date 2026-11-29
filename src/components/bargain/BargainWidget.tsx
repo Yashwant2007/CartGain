@@ -298,6 +298,7 @@ export default function BargainWidget({
   // every new greeting so a fast open/close can never stack animations.
   const greetTimerRef = useRef<number | null>(null)
   const checkoutTimerRef = useRef<number | null>(null)
+  const checkoutCtaRef = useRef<HTMLAnchorElement | null>(null)
   const greetShopkeeper = useCallback(() => {
     if (typeof window === 'undefined') return
     if (greetTimerRef.current) window.clearTimeout(greetTimerRef.current)
@@ -616,7 +617,7 @@ export default function BargainWidget({
     checkoutTimerRef.current = window.setTimeout(() => {
       checkoutTimerRef.current = null
       closePanel(true)
-    }, 420)
+    }, 180)
   }
 
   // A deal that ended without an explicit accept still leaves the shopper with
@@ -657,6 +658,18 @@ export default function BargainWidget({
     mq.addEventListener?.('change', update)
     return () => mq.removeEventListener?.('change', update)
   }, [])
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    if (!open || checkoutLocked || limit || decision !== 'accept' || discountCode == null) return
+    const frame = window.requestAnimationFrame(() => {
+      const cta = checkoutCtaRef.current
+      if (!cta) return
+      cta.scrollIntoView?.({ behavior: prefersReduced ? 'auto' : 'smooth', block: 'nearest' })
+      cta.focus?.({ preventScroll: true })
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [checkoutLocked, decision, discountCode, limit, open, prefersReduced])
 
   // Lock the host page from scrolling while the floating chat is open.
   useEffect(() => {
@@ -2017,8 +2030,8 @@ export default function BargainWidget({
                     )}
                     {purchaseUrl && (
                       <div style={{ marginTop: 12 }}>
-          <a href={purchaseUrl} target="_top" rel="noopener noreferrer" onClick={(e) => { e.preventDefault(); void openCheckout(purchaseUrl) }} className="cg-btn cg-btn-primary" style={{ display: 'inline-flex' }}>
-                          {t('checkoutAtPrice')}
+                        <a href={purchaseUrl} target="_top" rel="noopener noreferrer" onClick={(e) => { e.preventDefault(); void openCheckout(purchaseUrl) }} className="cg-btn cg-btn-accept cg-checkout-cta" style={{ width: '100%', minHeight: 54 }}>
+                          {t('checkoutAtPrice')} <ArrowRight size={17} />
                         </a>
                       </div>
                     )}
@@ -2297,7 +2310,24 @@ export default function BargainWidget({
                 {/* Message / offer composer — one calm, roomy control. Free text
                     is a real chat message; a number anywhere in it is treated
                     as the negotiation offer. */}
-                <div ref={composerRef} className="cg-composer" style={{
+                {!sessionEnded && !checkoutLocked && (
+                <div className="cg-composer-prompt">
+                  <button
+                    type="button"
+                    className="cg-name-price-btn"
+                    onClick={() => {
+                      setInput('')
+                      setError(null)
+                      inputRef.current?.focus()
+                    }}
+                  >
+                    <Tag size={14} />
+                    <span>{t('nameYourPrice')}</span>
+                  </button>
+                  <span>{t('nameYourPriceHint')}</span>
+                </div>
+              )}
+              <div ref={composerRef} className="cg-composer" style={{
                   display: 'flex',
                   alignItems: 'center',
                   gap: 6,
@@ -2395,29 +2425,43 @@ export default function BargainWidget({
 
           {/* ── Accepted conversion footer ── */}
           {!checkoutLocked && !limit && decision === 'accept' && discountCode != null && (
-            <div style={{
+            <div className="cg-accepted-footer" style={{
               padding: '10px 14px 14px',
               background: '#ffffff',
               borderTop: '1px solid #bbf7d0',
             }}>
-              {linkout ? (
-                <a
-                  href={linkout}
-                  className="cg-btn cg-btn-accept"
-                  style={{ width: '100%', minHeight: 54, textDecoration: 'none', color: '#ffffff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
-                >
-                  {t('addToCart')} <ArrowRight size={17} />
-                </a>
-              ) : (
-                <div style={{ textAlign: 'center', fontSize: 13, color: '#16a34a', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <CheckCircle2 size={16} />
-                  <span>{t('dealComplete')}</span>
-                  <code style={{ fontWeight: 800, color: '#4f46e5' }}>{discountCode}</code>
-                  <button type="button" className="cg-icon-btn" onClick={copyCode} aria-label={t('copy')}>
-                    {copied ? '✓' : t('copy')}
-                  </button>
-                </div>
-              )}
+              <div className="cg-accepted-actions">
+                {purchaseUrl ? (
+                  <a
+                    ref={checkoutCtaRef}
+                    href={purchaseUrl}
+                    target="_top"
+                    rel="noopener noreferrer"
+                    onClick={(e) => { e.preventDefault(); void openCheckout(purchaseUrl) }}
+                    className="cg-btn cg-btn-accept cg-checkout-cta"
+                  >
+                    {t('checkoutAtPrice')} <ArrowRight size={17} />
+                  </a>
+                ) : linkout ? (
+                  <a href={linkout} className="cg-btn cg-btn-accept cg-checkout-cta">
+                    {t('addToCart')} <ArrowRight size={17} />
+                  </a>
+                ) : (
+                  <div style={{ textAlign: 'center', fontSize: 13, color: '#16a34a', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <CheckCircle2 size={16} />
+                    <span>{t('dealComplete')}</span>
+                    <code style={{ fontWeight: 800, color: '#4f46e5' }}>{discountCode}</code>
+                    <button type="button" className="cg-icon-btn" onClick={copyCode} aria-label={t('copy')}>
+                      {copied ? '✓' : t('copy')}
+                    </button>
+                  </div>
+                )}
+                {purchaseUrl && linkout && (
+                  <a href={linkout} className="cg-btn cg-btn-ghost cg-secondary-cta">
+                    {t('addToCart')}
+                  </a>
+                )}
+              </div>
             </div>
           )}
         </div>
@@ -2468,9 +2512,14 @@ export default function BargainWidget({
         .cartgain-bargain .cg-chat-log { flex: 1 1 auto; min-height: 120px; background: linear-gradient(180deg, #f8fafc 0%, #ffffff 18%, #ffffff 100%); }
         .cartgain-bargain .cg-product-strip { padding: 9px 14px 0; flex-shrink: 0 }
         .cartgain-bargain .cg-composer-helper { color: var(--cg-muted); letter-spacing: 0.01em }
+        .cartgain-bargain .cg-composer-prompt { display: flex; align-items: center; gap: 8px; min-height: 32px }
+        .cartgain-bargain .cg-name-price-btn { min-height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid #c7d2fe; background: #eef2ff; color: #4338ca; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px }
+        .cartgain-bargain .cg-composer-prompt > span { color: var(--cg-muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
         @container cgwidget (max-width: 520px) {
           .cartgain-bargain .cg-product-strip { padding: 8px 12px 0 }
           .cartgain-bargain .cg-conversation-shell > .cg-stage.cg-stage--side { display: none }
+          .cartgain-bargain .cg-composer-prompt > span { display: none }
+          .cartgain-bargain .cg-name-price-btn { width: 100%; min-height: 38px; justify-content: center }
         }
         .cartgain-bargain ::-webkit-scrollbar { width: 6px }
         .cartgain-bargain ::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 3px }
@@ -2580,6 +2629,18 @@ export default function BargainWidget({
         .cg-btn-ghost:hover { background: #f8fafc }
 
         .cg-card-cta { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 14px }
+        .cartgain-bargain .cg-accepted-actions { display: flex; gap: 10px; align-items: stretch; justify-content: center; flex-wrap: wrap }
+        .cartgain-bargain .cg-accepted-actions .cg-btn { flex: 1 1 200px; min-height: 54px; text-decoration: none }
+        .cartgain-bargain .cg-checkout-cta { flex: 2 1 260px !important }
+        .cartgain-bargain .cg-secondary-cta { flex: 1 1 140px !important }
+        .cartgain-bargain .cg-accepted-footer { position: relative; z-index: 2 }
+        @media (max-width: 680px), (pointer: coarse) {
+          .cartgain-bargain .cg-accepted-actions { flex-direction: column; flex-wrap: nowrap }
+          .cartgain-bargain .cg-accepted-actions .cg-btn,
+          .cartgain-bargain .cg-checkout-cta,
+          .cartgain-bargain .cg-secondary-cta { width: 100%; flex: 1 1 auto !important }
+          .cartgain-bargain .cg-accepted-footer { box-shadow: 0 -10px 24px rgba(22,163,74,0.12) }
+        }
 
         .cg-skel-bar {
           height: 9px; border-radius: 999px; background: #e8ecf4;

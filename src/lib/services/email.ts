@@ -255,6 +255,13 @@ export const EmailTemplates = {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="X-UA-Compatible" content="IE=edge">
   <title>${escapeHtml(hero)} at ${escapeHtml(storeName)}</title>
+  <style>
+    @media only screen and (max-width: 480px) {
+      .cg-cta { display: block !important; width: 100% !important; box-sizing: border-box !important; text-align: center !important; }
+      .cg-cta-primary { padding: 18px 20px !important; font-size: 17px !important; }
+      .cg-cta-secondary { padding: 16px 20px !important; font-size: 16px !important; margin-top: 12px !important; }
+    }
+  </style>
 </head>
 <body style="margin: 0; padding: 0; background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Inter', Roboto, Helvetica, Arial, sans-serif;">
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color: #f8fafc;">
@@ -336,7 +343,7 @@ export const EmailTemplates = {
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-top: 32px;">
                 <tr>
                   <td align="center">
-                    <a href="${safeHref(opts?.checkoutUrl || cartUrl)}" style="display: inline-block; background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%); color: #ffffff; text-decoration: none; padding: 16px 56px; border-radius: 999px; font-weight: 700; font-size: 16px; box-shadow: 0 18px 40px -20px rgba(79, 70, 229, 0.9);">${escapeHtml(ctaLabel)} ${showEmoji ? '→' : ''}</a>
+                    <a class="cg-cta cg-cta-primary" href="${safeHref(opts?.checkoutUrl || cartUrl)}" style="display: inline-block; background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%); color: #ffffff; text-decoration: none; padding: 16px 56px; border-radius: 999px; font-weight: 700; font-size: 16px; box-shadow: 0 18px 40px -20px rgba(79, 70, 229, 0.9);">${escapeHtml(ctaLabel)} ${showEmoji ? '→' : ''}</a>
                     <div style="margin-top: 10px; font-size: 13px; color: #94a3b8;">Opens checkout at ${escapeHtml(storeName)}.</div>
                   </td>
                 </tr>
@@ -345,7 +352,7 @@ export const EmailTemplates = {
                     ? `
                 <tr>
                   <td align="center" style="padding-top: 16px;">
-                    <a href="${safeHref(opts.bargainUrl)}" style="display: inline-block; background: #ffffff; color: #4338ca; text-decoration: none; padding: 14px 40px; border-radius: 999px; font-weight: 700; font-size: 15px; border: 1px solid #c7d2fe;">${showEmoji ? '💬' : ''} Prefer to name your price? Make an offer →</a>
+                    <a class="cg-cta cg-cta-secondary" href="${safeHref(opts.bargainUrl)}" style="display: inline-block; background: #ffffff; color: #4338ca; text-decoration: none; padding: 14px 40px; border-radius: 999px; font-weight: 700; font-size: 15px; border: 1px solid #c7d2fe;">${showEmoji ? '💬' : ''} Name Your Price →</a>
                     <div style="margin-top: 10px; font-size: 13px; color: #94a3b8;">Opens the negotiation panel at ${escapeHtml(storeName)}.</div>
                   </td>
                 </tr>

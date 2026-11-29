@@ -62,7 +62,7 @@ describe('GET /r/[id] — recovery redirect', () => {
       params: { id: 'cart_1' },
     })
     expect(location(res)).toBe(
-      'https://shop.myshopify.com/discount/GAINABC123?redirect=%2Fcart%2Fshopify_cart_123'
+      'https://shop.myshopify.com/discount/GAINABC123?redirect=%2Fcart%2F68562917032215%3A1'
     )
   })
 
@@ -70,7 +70,7 @@ describe('GET /r/[id] — recovery redirect', () => {
     const res = await GET(request('?c=whatsapp&to=checkout&code=%3Cscript%3E'), {
       params: { id: 'cart_1' },
     })
-    expect(location(res)).toBe('https://shop.myshopify.com/cart/shopify_cart_123')
+    expect(location(res)).toBe('https://shop.myshopify.com/cart/68562917032215:1')
   })
 
   it('resolves a compact /r/<code> link to the store checkout', async () => {
@@ -91,7 +91,7 @@ describe('GET /r/[id] — recovery redirect', () => {
       where: { code: 'lCheck123' },
     })
     expect(location(res)).toBe(
-      'https://shop.myshopify.com/discount/GAINABC123?redirect=%2Fcart%2Fshopify_cart_123'
+      'https://shop.myshopify.com/discount/GAINABC123?redirect=%2Fcart%2F68562917032215%3A1'
     )
   })
 

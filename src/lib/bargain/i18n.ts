@@ -194,6 +194,7 @@ export type UiKey =
   | 'planDealLimitBody'
   | 'offerDetected'
   | 'pressEnterToSend'
+  | 'nameYourPrice'
   | 'nameYourPriceHint'
   | 'yourCartOrder'
   | 'stageMakeOffer'
@@ -400,6 +401,7 @@ const EN: Record<UiKey, string> = {
     planDealLimitBody: 'Bargaining is active but the plan’s monthly deal limit is full for now. It resets with the next billing period.',
     offerDetected: 'Offer detected',
     pressEnterToSend: 'Press Enter to send',
+    nameYourPrice: 'Name Your Price',
     nameYourPriceHint: 'Name your price or ask a question',
     yourCartOrder: 'your cart order',
     stageMakeOffer: 'Make me an offer…',

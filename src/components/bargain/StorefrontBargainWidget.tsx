@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Image from 'next/image'
-import { ShoppingCart, CheckCheck, Clock3 } from 'lucide-react'
+import { ShoppingCart, CheckCheck, Clock3, Tag } from 'lucide-react'
 import { currencySymbolFor, uiText, type UiKey } from '@/lib/bargain/i18n'
 import { extractPrice, detectWalkout } from '@/lib/bargain/text'
 import { reciprocalCounter, isAbsurdOffer, absurdOfferReply, type NegotiationContext } from '@/lib/bargain/engine'
@@ -832,6 +832,21 @@ export default function StorefrontBargainWidget({
             </div>
           )}
 
+          <div className="cgf-composer-prompt flex items-center gap-2">
+            <button
+              type="button"
+              className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3 text-xs font-bold text-indigo-700"
+              onClick={() => {
+                setInput('')
+                composerInputRef.current?.focus()
+              }}
+            >
+              <Tag size={14} />
+              {t('nameYourPrice')}
+            </button>
+            <span className="min-w-0 truncate text-[11px] text-gray-500">{t('nameYourPriceHint')}</span>
+          </div>
+
           <div className="cgf-composer flex gap-2">
             <input
               ref={composerInputRef}
@@ -926,18 +941,18 @@ export default function StorefrontBargainWidget({
             </button>
           )}
 
-          <div className="flex justify-center gap-2 pt-1">
+          <div className="flex flex-col gap-2 pt-1">
             {codeSaved && discountCode ? (
-              <a href={purchaseUrl || checkoutUrl} onClick={() => reactAvatar('checkout_started', { checkoutStarted: true })} className={buttonCls + ' no-underline'}>
+              <a href={purchaseUrl || checkoutUrl} onClick={() => reactAvatar('checkout_started', { checkoutStarted: true })} className={buttonCls + ' w-full no-underline'}>
                 {t('goToCheckout')}
               </a>
             ) : (
-              <button type="button" className={buttonCls} disabled>
+              <button type="button" className={buttonCls + ' w-full'} disabled>
                 {t('goToCheckout')}
               </button>
             )}
-            <button type="button" className={ghostCls} onClick={openBargain}>
-              {t('bargainAgain')}
+            <button type="button" className={ghostCls + ' w-full'} onClick={openBargain}>
+              {t('nameYourPrice')}
             </button>
           </div>
         </div>
@@ -947,12 +962,12 @@ export default function StorefrontBargainWidget({
             <div className="p-4 space-y-3 text-center">
               <p className="text-red-500 font-semibold text-sm">{t('negotiationEndedTitle')}</p>
               <p className="text-xs text-gray-500">{t('noDealThisTime')}</p>
-              <div className="flex justify-center gap-2">
-                <a href={checkoutUrl} onClick={() => reactAvatar('checkout_started', { checkoutStarted: true })} className={buttonCls + ' no-underline'}>
+              <div className="flex flex-col gap-2">
+                <a href={checkoutUrl} onClick={() => reactAvatar('checkout_started', { checkoutStarted: true })} className={buttonCls + ' w-full no-underline'}>
                   {t('continueToCheckout')}
                 </a>
-                <button type="button" className={ghostCls} onClick={openBargain}>
-                  {t('tryAgainShort')}
+                <button type="button" className={ghostCls + ' w-full'} onClick={openBargain}>
+                  {t('nameYourPrice')}
                 </button>
               </div>
             </div>

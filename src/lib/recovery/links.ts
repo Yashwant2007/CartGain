@@ -89,8 +89,9 @@ function buildShopifyCartPermalink(items: unknown): string {
 /**
  * The store's own checkout, with the discount already applied when we have a
  * code. Shopify's shareable `/discount/<code>?redirect=<path>` link sets the
- * discount cookie and then forwards to the cart (which restores the abandoned
- * items from its permanent cart token).
+ * discount cookie and then forwards to the cart. Saved variant permalinks are
+ * preferred over abandoned-checkout tokens: tokens can expire and 404, while
+ * a variant permalink rebuilds the cart from the items we actually captured.
  */
 export function buildStoreCheckoutLink(opts: {
   domain: string
@@ -105,13 +106,14 @@ export function buildStoreCheckoutLink(opts: {
   recoveryUrlStatus?: string | null
 }): string {
   const domain = normalizeDomain(opts.domain)
+  const permalink = buildShopifyCartPermalink(opts.items)
   const resumable = cartHasResumeToken({
     cartId: opts.shopifyCartId,
     recoveryUrlStatus: opts.recoveryUrlStatus,
   })
-  const cartPath = resumable
+  const cartPath = permalink || (resumable
     ? `/cart/${encodeURIComponent((opts.shopifyCartId || '').trim())}`
-    : buildShopifyCartPermalink(opts.items)
+    : '')
   if (isSafeDiscountCode(opts.discountCode)) {
     const redirect = cartPath ? `?redirect=${encodeURIComponent(cartPath)}` : ''
     return `https://${domain}/discount/${encodeURIComponent(opts.discountCode)}${redirect}`

@@ -20,7 +20,7 @@ export const dynamic = 'force-dynamic'
  *
  * This is what powers provable per-channel attribution ("WhatsApp drove X
  * clicks → Y recoveries"). Tracking failures never block the redirect — the
- * customer always reaches their cart.
+ * customer always reaches a safe destination, even if the cart is gone.
  */
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
   const requestedChannel = req.nextUrl.searchParams.get('c') || undefined
@@ -75,7 +75,9 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
 
   const cartId = cart?.id || params.id
   let destination: string
-  if (to === 'checkout' && cart) {
+  if (!cart) {
+    destination = `${appUrl}/`
+  } else if (to === 'checkout') {
     destination = buildPlatformCheckoutLink({
       platform: cart.store.platform,
       domain: cart.store.domain,
@@ -84,7 +86,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       discountCode: isSafeDiscountCode(requestedCode) ? requestedCode : null,
       items: cart.items,
     })
-  } else if (to === 'bargain' && cart) {
+  } else if (to === 'bargain') {
     destination = buildPlatformBargainLink({
       platform: cart.store.platform,
       domain: cart.store.domain,

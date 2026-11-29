@@ -135,7 +135,7 @@ describe('storefront expansion keys', () => {
     'invitePremiumHeadline', 'invitePremiumSubtitle', 'inviteQuickReply', 'inviteNoPressure', 'inviteSmartDeals',
     'recoMatches', 'recoOverBudget', 'recoUnavailable', 'recoView', 'recoAdd',
     'recoNotForMe', 'recoDismiss', 'recoAriaLabel', 'retentionSavedTitle',
-    'checkoutAtPrice', 'offerDetected', 'pressEnterToSend', 'nameYourPriceHint',
+    'checkoutAtPrice', 'offerDetected', 'pressEnterToSend', 'nameYourPrice', 'nameYourPriceHint',
     'conversationLabel', 'delivered', 'sending', 'sendingDots', 'offerTag',
     'counterTag', 'yourOfferOrMessage', 'dealAcceptedBanner', 'youSavedPercent',
     'creatingCode', 'createDiscountCode', 'goToCheckout', 'negotiationEndedTitle',

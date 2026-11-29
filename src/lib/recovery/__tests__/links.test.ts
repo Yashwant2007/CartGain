@@ -102,6 +102,18 @@ describe('recovery links', () => {
     ).toBe('https://shop.myshopify.com/cart/abc123')
   })
 
+  it('prefers a saved variant permalink over an expirable checkout token', () => {
+    expect(
+      buildStoreCheckoutLink({
+        domain: 'shop.myshopify.com',
+        shopifyCartId: 'abc123',
+        recoveryUrlStatus: 'AVAILABLE',
+        discountCode: 'GAINABC123',
+        items: [{ variantId: 'gid://shopify/ProductVariant/12345', quantity: 2 }],
+      })
+    ).toBe('https://shop.myshopify.com/discount/GAINABC123?redirect=%2Fcart%2F12345%3A2')
+  })
+
   it('does not trust a legacy cart token whose status was never recorded', () => {
     expect(
       buildStoreCheckoutLink({

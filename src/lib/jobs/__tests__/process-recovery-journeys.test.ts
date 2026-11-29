@@ -198,7 +198,7 @@ describe('processRecoveryJourneys', () => {
     const html = emailMock.mock.calls[0][0].html
     expect(html).toContain('https://cart-gain.com/r/cart-1?c=email&amp;to=checkout')
     expect(html).toContain('https://cart-gain.com/r/cart-1?c=email&amp;to=bargain')
-    expect(html).toContain('Make an offer')
+    expect(html).toContain('Name Your Price')
     expect(html).toContain('src="https://cdn.shopify.com/sneaker.jpg"')
   })
 

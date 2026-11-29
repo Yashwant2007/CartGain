@@ -258,8 +258,8 @@ export async function processRecoveryJourneys(limit = 50) {
         ? await trackedLink({ cartId: cart.id, channel: 'email', kind: 'bargain', appUrl })
         : null
       const cartUrl = cartLink?.url || safeHttpUrl(meta.cartUrl) || productUrl || fallbackCartUrl
-      const checkoutUrl = checkoutLink?.url || cartUrl
-      const bargainUrl = bargainLink?.url || null
+      const checkoutUrl = cart ? checkoutLink?.url || cartUrl : undefined
+      const bargainUrl = cart ? bargainLink?.url || null : null
 
       const sharedFacts = {
         storeId: store.id,
@@ -396,8 +396,8 @@ export async function processRecoveryJourneys(limit = 50) {
             html,
             text: [
               body,
-              `Complete your order: ${checkoutUrl}`,
-              bargainUrl ? `Prefer to name your price? ${bargainUrl}` : '',
+              checkoutUrl ? `Complete your order: ${checkoutUrl}` : `View your pick: ${cartUrl}`,
+              bargainUrl ? `Name Your Price: ${bargainUrl}` : '',
               `Unsubscribe: ${optOutUrl}`,
             ]
               .filter(Boolean)

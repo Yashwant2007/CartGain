@@ -94,16 +94,16 @@ describe('EmailTemplates.abandoned — recovery email', () => {
     expect(html).toContain('https://cart-gain.com/r/cart_1?c=email&amp;to=checkout&amp;code=GAINABC123')
   })
 
-  it('adds the "name your price" CTA when a bargain link is supplied', () => {
+  it('adds the "Name Your Price" CTA when a bargain link is supplied', () => {
     const html = render({
       bargainUrl: 'https://cart-gain.com/r/cart_1?c=email&to=bargain',
     })
-    expect(html).toContain('name your price')
+    expect(html).toContain('Name Your Price')
     expect(html).toContain('https://cart-gain.com/r/cart_1?c=email&amp;to=bargain')
   })
 
   it('omits the bargain CTA when no link is supplied', () => {
-    expect(render()).not.toContain('name your price')
+    expect(render()).not.toContain('Name Your Price')
   })
 })
 
@@ -122,14 +122,17 @@ describe('EmailTemplates.abandoned — layout', () => {
     expect(html).toContain('Opens checkout at Acme.')
   })
 
-  it('aligns the checkout CTA before the bargain CTA', () => {
+  it('aligns the checkout CTA before the bargain CTA and stacks both on small screens', () => {
     const html = render({
       checkoutUrl: 'https://cart-gain.com/r/cart_1?c=email&to=checkout',
       bargainUrl: 'https://cart-gain.com/r/cart_1?c=email&to=bargain',
     })
     const checkout = html.indexOf('Complete Your Order')
-    const bargain = html.indexOf('name your price')
+    const bargain = html.indexOf('Name Your Price')
     expect(checkout).toBeGreaterThan(-1)
     expect(bargain).toBeGreaterThan(checkout)
+    expect(html).toContain('@media only screen and (max-width: 480px)')
+    expect(html).toContain('class="cg-cta cg-cta-primary"')
+    expect(html).toContain('class="cg-cta cg-cta-secondary"')
   })
 })
