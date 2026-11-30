@@ -248,12 +248,19 @@ export async function GET(req: NextRequest) {
       // dashboard kept showing the old placeholder as "not connected".
       // Prefer an exact domain match; otherwise adopt the account's oldest
       // store in place.
-      const existingStore =
-        domainMatch ??
-        (await prisma.store.findFirst({
-          where: { userId: user.id },
-          orderBy: { createdAt: 'asc' },
-        }))
+      const candidateStore = await prisma.store.findFirst({
+        where: {
+          userId: user.id,
+          platform: { in: ['custom', 'shopify'] },
+          platformConnections: { none: { platform: { not: 'shopify' } } },
+        },
+        orderBy: { createdAt: 'asc' },
+      })
+      const adoptCandidate =
+        candidateStore && (candidateStore.platform === 'custom' || candidateStore.platform === 'shopify')
+          ? candidateStore
+          : null
+      const existingStore = domainMatch ?? adoptCandidate
 
       const store = existingStore
         ? await prisma.store.update({

@@ -1304,9 +1304,23 @@ export async function syncAbandonedCheckouts(store: any): Promise<number> {
     const name = checkoutName || contact?.name || null
 
     try {
+      const existingCart = await prisma.cart.findUnique({
+        where: { storeId_cartId: { storeId: store.id, cartId: token } },
+        select: { platform: true },
+      })
+      if (existingCart?.platform && existingCart.platform !== 'shopify') {
+        console.log(
+          `[platform-guard] skipping checkout ${logReference(token)} for ${store.domain}: existing cart is ${existingCart.platform}`,
+        )
+        continue
+      }
+
       await prisma.cart.upsert({
         where: { storeId_cartId: { storeId: store.id, cartId: token } },
         update: {
+          platform: 'shopify',
+          platformCartId: token,
+          platformStatus: 'observed',
           items: lineItems,
           totalValue: checkout.total_price ? parseFloat(checkout.total_price) : 0,
           recoveryUrlStatus: checkout.recovery_url_status || 'AVAILABLE',
@@ -1323,6 +1337,9 @@ export async function syncAbandonedCheckouts(store: any): Promise<number> {
         create: {
           storeId: store.id,
           cartId: token,
+          platform: 'shopify',
+          platformCartId: token,
+          platformStatus: 'observed',
           customerId: checkout.customer?.id ? String(checkout.customer.id) : undefined,
           items: lineItems,
           totalValue: checkout.total_price ? parseFloat(checkout.total_price) : 0,

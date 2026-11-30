@@ -31,8 +31,9 @@ export default function CookiePolicyPage() {
                 </h2>
                 <p className="leading-relaxed">
                   Cookies are small text files stored in your browser by a website. We use essential
-                  cookies for functionality and security, and Google Analytics cookies on public
-                  marketing pages to understand aggregate site usage.
+                  cookies for functionality and security, and Google Tag Manager / Google Analytics on
+                  CartGain pages to understand aggregate site usage and improve the product. We do not
+                  use advertising or cross-site profiling cookies.
                 </p>
               </section>
 
@@ -81,12 +82,17 @@ export default function CookiePolicyPage() {
                       </tr>
                       <tr>
                         <td className="py-3">_ga</td>
-                        <td className="py-3">Distinguishes visitors for aggregate Google Analytics reporting on public pages</td>
+                        <td className="py-3">Distinguishes visitors for aggregate Google Analytics reporting</td>
                         <td className="py-3">Analytics (Google)</td>
                       </tr>
                       <tr>
                         <td className="py-3">_ga_*</td>
-                        <td className="py-3">Maintains Google Analytics session state on public pages</td>
+                        <td className="py-3">Maintains Google Analytics session state for a GA4 property</td>
+                        <td className="py-3">Analytics (Google)</td>
+                      </tr>
+                      <tr>
+                        <td className="py-3">_gid / _gat</td>
+                        <td className="py-3">Google Analytics/Tag Manager measurement cookies that may be set depending on container configuration</td>
                         <td className="py-3">Analytics (Google)</td>
                       </tr>
                     </tbody>
@@ -116,7 +122,8 @@ export default function CookiePolicyPage() {
                   will prevent you from using the CartGain dashboard. Analytics cookies are
                   non-essential and can be blocked or deleted through your browser settings without
                   affecting your ability to use the dashboard. You can also opt out through the
-                  Google Analytics opt-out browser add-on.
+                  Google Analytics opt-out browser add-on. Analytics tags load through Google Tag
+                  Manager (GTM-NHW844VQ) as configured by CartGain.
                 </p>
               </section>
 

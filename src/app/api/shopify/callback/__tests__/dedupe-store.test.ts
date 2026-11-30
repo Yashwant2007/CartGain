@@ -118,6 +118,38 @@ describe('Shopify install callback — store de-duplication', () => {
     )
   })
 
+  it('creates a new store instead of hijacking a connected WooCommerce store', async () => {
+    const wooStore = {
+      id: 'woo-store',
+      userId: 'user-1',
+      name: 'cartgain-woo-test',
+      domain: 'https://woo-test.cart-gain.com',
+      platform: 'woocommerce',
+      isActive: true,
+    }
+    prismaMock.store.findFirst.mockImplementation(async ({ where }: any) => {
+      if (where?.domain) return null
+      if (where?.platform) return wooStore
+      return null
+    })
+
+    await GET(makeRequest())
+
+    expect(prismaMock.store.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          userId: 'user-1',
+          platform: 'shopify',
+          domain: 'test.myshopify.com',
+          isActive: true,
+        }),
+      }),
+    )
+    expect(prismaMock.store.update).not.toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'woo-store' } }),
+    )
+  })
+
   it('migrates a legacy token returned by the code exchange', async () => {
     prismaMock.store.findFirst.mockResolvedValue(null)
     ;(global as any).fetch = jest.fn(async () => ({

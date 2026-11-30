@@ -167,7 +167,11 @@ export function validateOrThrow<T>(schema: z.ZodSchema<T>, data: unknown): T {
   const result = schema.safeParse(data)
   if (!result.success) {
     const firstError = result.error.errors[0]
-    throw new ValidationError(firstError?.message || 'Validation failed', result.error.errors)
+    const field = firstError?.path?.length ? firstError.path.join('.') : 'request'
+    const message = firstError?.message
+      ? `${field}: ${firstError.message}`
+      : 'Validation failed'
+    throw new ValidationError(message, result.error.errors)
   }
   return result.data
 }
