@@ -2,6 +2,17 @@ import type { CustomerEmotion, SocialSignals } from './behavior'
 import type { IntentAnalysis } from './intent'
 import type { LiveTurnAnalysis } from './live-turn'
 
+export type CustomerPersonality =
+  | 'aggressive_bargainer'
+  | 'friendly_shopper'
+  | 'silent_negotiator'
+  | 'budget_conscious'
+  | 'funny_customer'
+  | 'skeptical_buyer'
+  | 'indecisive_shopper'
+  | 'comparison_shopper'
+  | 'unknown'
+
 export interface SessionMemory {
   name: string | null
   need: string | null
@@ -16,6 +27,10 @@ export interface SessionMemory {
   pattern: string
   nextMove: string
   recentAiReplies: string[]
+  customerPersonality: CustomerPersonality
+  offerHistory: Array<{ price: number; direction: 'customer' | 'merchant'; accepted: boolean }>
+  resolvedObjections: string[]
+  turnCount: number
 }
 
 export interface SessionMemoryInput {
@@ -29,6 +44,11 @@ export interface SessionMemoryInput {
   currencySymbol?: string
   prior?: SessionMemory | null
   recentAiReplies?: string[]
+  customerPersonality?: CustomerPersonality
+  offerHistory?: Array<{ price: number; direction: 'customer' | 'merchant'; accepted: boolean }>
+  resolvedObjections?: string[]
+  turnCount?: number
+  customerMessage?: string
 }
 
 const RANDOM_MODES = new Set(['nonsense', 'emoji_only', 'off_topic', 'probe', 'insult', 'joke'])
@@ -75,6 +95,47 @@ function patternFor(input: SessionMemoryInput): string {
     return 'Signals suggest low buying intent. Stay polite, keep answers short, and do not spend margin here.'
   }
   return 'No strong pattern yet. Diagnose one thing that matters, then take one clear next step.'
+}
+
+export function detectCustomerPersonality(input: SessionMemoryInput): CustomerPersonality {
+  const msg = (input.customerMessage ?? '').toLowerCase()
+  const signals = input.signals
+  const intent = input.intent
+  const prior = input.prior
+
+  // Aggressive bargainer: very low offers, direct demands, ALL CAPS
+  if (signals?.directDemand && (signals?.capsEmphasis || (input.intent?.budget != null && input.intent.budget < 0.5))) {
+    return 'aggressive_bargainer'
+  }
+  // Funny customer: humor, jokes, emoji, memes
+  if ((signals?.emotion as string) === 'playful' || /😂|🤣|lol|haha|funny|joke|meme|sarcasm/i.test(msg)) {
+    return 'funny_customer'
+  }
+  // Silent negotiator: very short messages
+  if (signals?.terse && (msg.split(/\s+/).length <= 3)) {
+    return 'silent_negotiator'
+  }
+  // Budget conscious: mentions budget, spending limit, can only afford
+  if (intent?.intent === 'BUDGET_CONSTRAINT' || /budget|afford|only have|can't spend|limit/i.test(msg)) {
+    return 'budget_conscious'
+  }
+  // Skeptical buyer: questions quality, authenticity, trust
+  if (intent?.objection === 'QUALITY' || intent?.objection === 'TRUST' || /fake|real|authentic|quality|genuine|scam/i.test(msg)) {
+    return 'skeptical_buyer'
+  }
+  // Comparison shopper: compares with competitors
+  if (intent?.objection === 'COMPARISON' || intent?.intent === 'COMPARISON' || /amazon|flipkart|competitor|cheaper elsewhere|other (store|site|shop)/i.test(msg)) {
+    return 'comparison_shopper'
+  }
+  // Indecisive shopper: hesitation, needs reassurance
+  if (intent?.intent === 'PURCHASE_HESITATION' || signals?.emotion === 'hesitant' || /not sure|maybe|thinking|decide/i.test(msg)) {
+    return 'indecisive_shopper'
+  }
+  // Friendly shopper: polite, warm, conversational
+  if (signals?.polite || signals?.greeted || signals?.emotion === 'excited' || signals?.emotion === 'playful') {
+    return 'friendly_shopper'
+  }
+  return prior?.customerPersonality ?? 'unknown'
 }
 
 function nextMoveFor(input: SessionMemoryInput): string {
@@ -126,6 +187,18 @@ export function buildSessionMemory(input: SessionMemoryInput): SessionMemory {
     : Array.isArray(prior?.recentAiReplies)
       ? prior.recentAiReplies
       : []
+  const customerPersonality = input.customerPersonality ?? detectCustomerPersonality(input) ?? prior?.customerPersonality ?? 'unknown'
+  const offerHistory = Array.isArray(input.offerHistory)
+    ? input.offerHistory
+    : Array.isArray(prior?.offerHistory)
+      ? prior.offerHistory
+      : []
+  const resolvedObjections = Array.isArray(input.resolvedObjections)
+    ? input.resolvedObjections
+    : Array.isArray(prior?.resolvedObjections)
+      ? prior.resolvedObjections
+      : []
+  const turnCount = Math.max(0, Math.round(input.turnCount ?? (prior?.turnCount ?? 0) + 1))
   const resolvedInput: SessionMemoryInput = {
     ...input,
     seriousness,
@@ -147,10 +220,18 @@ export function buildSessionMemory(input: SessionMemoryInput): SessionMemory {
     pattern: patternFor(resolvedInput),
     nextMove: nextMoveFor(resolvedInput),
     recentAiReplies: readRecentAiReplies(recentAiReplies),
+    customerPersonality,
+    offerHistory: offerHistory.slice(-10),
+    resolvedObjections: Array.from(new Set(resolvedObjections)).slice(-10),
+    turnCount,
   }
 }
 
 const TONES = new Set<SessionMemory['tone']>(['brief', 'warm', 'playful', 'calm', 'detailed'])
+const PERSONALITIES = new Set<CustomerPersonality>([
+  'aggressive_bargainer', 'friendly_shopper', 'silent_negotiator', 'budget_conscious',
+  'funny_customer', 'skeptical_buyer', 'indecisive_shopper', 'comparison_shopper', 'unknown',
+])
 const EMOTIONS = new Set<CustomerEmotion>(['neutral', 'playful', 'frustrated', 'hesitant', 'excited', 'skeptical', 'apologetic'])
 const TRENDS = new Set<NonNullable<SessionMemory['offerTrend']>>(['new', 'rising', 'flat', 'falling'])
 const SERIOUSNESS = new Set<NonNullable<SessionMemory['seriousness']>>(['serious', 'casual', 'time_waster'])
@@ -208,6 +289,18 @@ export function readSessionMemory(value: unknown): SessionMemory | null {
   const seriousness = SERIOUSNESS.has(record.seriousness as NonNullable<SessionMemory['seriousness']>)
     ? record.seriousness as NonNullable<SessionMemory['seriousness']>
     : null
+  const customerPersonality = PERSONALITIES.has(record.customerPersonality as CustomerPersonality)
+    ? record.customerPersonality as CustomerPersonality
+    : 'unknown'
+  const offerHistory = Array.isArray(record.offerHistory)
+    ? record.offerHistory.filter((e: unknown) => e && typeof e === 'object').slice(-10) as SessionMemory['offerHistory']
+    : []
+  const resolvedObjections = Array.isArray(record.resolvedObjections)
+    ? record.resolvedObjections.filter((e: unknown) => typeof e === 'string').slice(-10) as string[]
+    : []
+  const turnCount = typeof record.turnCount === 'number' && Number.isFinite(record.turnCount)
+    ? Math.max(0, Math.round(record.turnCount))
+    : 0
   return {
     name: boundedMemoryText(record.name, 80),
     need: boundedMemoryText(record.need, 60),
@@ -226,6 +319,10 @@ export function readSessionMemory(value: unknown): SessionMemory | null {
     pattern: record.pattern.slice(0, 240),
     nextMove: record.nextMove.slice(0, 240),
     recentAiReplies: readRecentAiReplies(record.recentAiReplies),
+    customerPersonality,
+    offerHistory,
+    resolvedObjections,
+    turnCount,
   }
 }
 
@@ -268,6 +365,20 @@ export function countSessionMemorySignals(
   return { offTopicCount, concessionCount }
 }
 
+export function semanticReplySimilarity(a: string, b: string): number {
+  const na = normalizeReplyForMemory(a)
+  const nb = normalizeReplyForMemory(b)
+  if (!na || !nb) return 0
+  const wordsA = new Set(na.split(/\s+/).filter((w) => w.length > 2))
+  const wordsB = new Set(nb.split(/\s+/).filter((w) => w.length > 2))
+  if (wordsA.size === 0 || wordsB.size === 0) return 0
+  let intersection = 0
+  for (const w of Array.from(wordsA)) {
+    if (wordsB.has(w)) intersection++
+  }
+  const union = new Set(Array.from(wordsA).concat(Array.from(wordsB))).size
+  return union > 0 ? intersection / union : 0
+}
 export function sessionMemoryPromptBlock(memory?: SessionMemory | null, currencySymbol = ''): string {
   if (!memory) return ''
   const known: string[] = []
@@ -282,12 +393,28 @@ export function sessionMemoryPromptBlock(memory?: SessionMemory | null, currency
   const antiRepeat = recent.length > 0
     ? `Avoid reusing these recent reply shapes/facts: ${recent.map((entry) => `"${entry.slice(0, 90)}"`).join(' | ')}.`
     : 'Keep the reply fresh; do not repeat your previous message.'
+  const personalityLine = memory.customerPersonality && memory.customerPersonality !== 'unknown'
+    ? `Customer personality: ${memory.customerPersonality.replace(/_/g, ' ')}. Adapt tone accordingly — be warm with friendly shoppers, concise with silent negotiators, value-focused with skeptical buyers, patient with indecisive ones.`
+    : ''
+  const offerLine = memory.offerHistory && memory.offerHistory.length > 0
+    ? `Offer history (last ${memory.offerHistory.length}): ${memory.offerHistory.slice(-4).map((o) => `${o.direction === 'customer' ? 'shopper bid' : 'merchant offer'} ${currencySymbol}${o.price}${o.accepted ? ' (accepted)' : ''}`).join(', ')}. Do not re-offer a rejected number.`
+    : ''
+  const resolvedLine = memory.resolvedObjections && memory.resolvedObjections.length > 0
+    ? `Already resolved concerns (do NOT re-litigate): ${memory.resolvedObjections.join(', ')}.`
+    : ''
+  const turnLine = memory.turnCount > 1
+    ? `This is turn ${memory.turnCount}. Advance the conversation — do not restart greetings or re-explain settled points.`
+    : ''
   return [
-    'SESSION MEMORY (deterministic, from this conversation only �?" never mention this list):',
+    'SESSION MEMORY (deterministic, from this conversation only — never mention this list):',
     knownLine,
     `Pattern: ${memory.pattern}`,
     `Next move: ${memory.nextMove}`,
     `Style: ${memory.tone} tone; match it without pretending to feel it.`,
+    personalityLine,
+    offerLine,
+    resolvedLine,
+    turnLine,
     antiRepeat,
-  ].join('\n')
+  ].filter(Boolean).join('\n')
 }

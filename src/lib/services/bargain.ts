@@ -53,7 +53,7 @@ import {
 } from '@/lib/bargain/merchant-modes'
 import { analyzeSocialSignals, socialSignalsToPromptBlock, type SocialSignals } from '@/lib/bargain/behavior'
 import { liveTurnPromptBlock, type LiveTurnAnalysis } from '@/lib/bargain/live-turn'
-import { normalizeReplyForMemory, sessionMemoryPromptBlock, type SessionMemory } from '@/lib/bargain/session-memory'
+import { normalizeReplyForMemory, sessionMemoryPromptBlock, semanticReplySimilarity, type SessionMemory } from '@/lib/bargain/session-memory'
 import { adaptivePromptBlock, type AdaptiveContext } from '@/lib/bargain/learning/behavior-context'
 import { applyLearningCounterBias } from '@/lib/bargain/learning/strategies'
 import type { LearningGuidance } from '@/lib/bargain/learning/types'
@@ -136,7 +136,10 @@ function avoidReplyRepetition(
   const sameAsLast = normalized === lastAi
   const nearLast = !sameAsLast && (normalized.slice(0, 60) === lastAi.slice(0, 60) || lastAi.includes(normalized.slice(0, 40)))
   const sameShape = replyNorm.length > 0 && recentNorms.has(replyNorm)
-  if (!sameAsLast && !nearLast && !sameShape) return reply
+  // Semantic similarity: if the reply is too similar to any recent AI reply, treat as repetition
+  const semanticRepeat = [...recentAi, ...(ctx.sessionMemory?.recentAiReplies ?? [])]
+    .some((prev) => semanticReplySimilarity(prev, reply) > 0.65)
+  if (!sameAsLast && !nearLast && !sameShape && !semanticRepeat) return reply
   const item = ctx.productTitle ? `this ${ctx.productTitle}` : 'this item'
   const price = counterOffer != null ? `${ctx.currencySymbol}${counterOffer.toFixed(2)}` : null
   const message = customerMessage ?? ''

@@ -1684,6 +1684,8 @@ export async function POST(request: NextRequest) {
       prior: restoredSessionMemory,
       offTopicCount: memorySignals.offTopicCount,
       concessionCount: memorySignals.concessionCount,
+      customerMessage: interpretedMessage,
+      turnCount: restoredSessionMemory?.turnCount,
     })
     turnMetadata = {
       ...turnMetadata,
@@ -2283,6 +2285,25 @@ export async function POST(request: NextRequest) {
         : `${result.reply} ${uiText(lang, 'farewell_friendly')}`
     }
 
+    // Track offer in session memory history
+    if (ctx.sessionMemory) {
+      const offerEntry = safeCounter != null
+        ? { price: safeCounter, direction: 'merchant' as const, accepted: false }
+        : null
+      const customerBid = customerOffer
+      const updatedHistory = [...(ctx.sessionMemory.offerHistory ?? [])]
+      if (customerBid != null && Number.isFinite(customerBid)) {
+        updatedHistory.push({ price: customerBid, direction: 'customer', accepted: false })
+      }
+      if (offerEntry) {
+        updatedHistory.push(offerEntry)
+      }
+      // Mark accepted if deal was accepted
+      if (result.decision === 'accept' && updatedHistory.length > 0) {
+        updatedHistory[updatedHistory.length - 1].accepted = true
+      }
+      ctx.sessionMemory = { ...ctx.sessionMemory, offerHistory: updatedHistory.slice(-10) }
+    }
     ctx.sessionMemory = rememberRecentAiReply(ctx.sessionMemory, customerReply) ?? ctx.sessionMemory
     turnMetadata = {
       ...turnMetadata,
