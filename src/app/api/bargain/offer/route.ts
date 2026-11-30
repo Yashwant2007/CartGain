@@ -11,7 +11,7 @@ import { analyzeLiveTurn, voiceAdjustedLiveTurn } from '@/lib/bargain/live-turn'
 import { loadStoreVoice } from '@/lib/conversation/store'
 import { adaptiveContextForTurn } from '@/lib/bargain/learning/behavior-context'
 import { rapidReplyForTurn } from '@/lib/bargain/rapid-reply'
-import { buildSessionMemory, countSessionMemorySignals, readSessionMemoryFromMessages } from '@/lib/bargain/session-memory'
+import { buildSessionMemory, countSessionMemorySignals, normalizeReplyForMemory, readSessionMemoryFromMessages, rememberRecentAiReply } from '@/lib/bargain/session-memory'
 import { assertSessionOwnership, verifySessionToken } from '@/lib/bargain/session-bind'
 import { cartContextPromptBlock, publicCartContext } from '@/lib/bargain/cart-context'
 import { computeCartOffer, formatCartOfferSummary, parseCartOfferRequest, type CartOffer } from '@/lib/bargain/cart-offer'
@@ -2281,6 +2281,12 @@ export async function POST(request: NextRequest) {
       customerReply = terminalRetention
         ? withFinalCode(result.reply, lang, terminalRetention, bargainSession.store.currency)
         : `${result.reply} ${uiText(lang, 'farewell_friendly')}`
+    }
+
+    ctx.sessionMemory = rememberRecentAiReply(ctx.sessionMemory, customerReply) ?? ctx.sessionMemory
+    turnMetadata = {
+      ...turnMetadata,
+      sessionMemory: ctx.sessionMemory,
     }
 
     const conversationState = intelligence.state.current

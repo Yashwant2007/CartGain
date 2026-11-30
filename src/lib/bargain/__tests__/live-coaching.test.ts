@@ -1,5 +1,5 @@
 import { analyzeLiveTurn, liveTurnPromptBlock } from '../live-turn'
-import { buildSessionMemory, sessionMemoryPromptBlock } from '../session-memory'
+import { buildSessionMemory, rememberRecentAiReply, sessionMemoryPromptBlock } from '../session-memory'
 import { neutralSignals, analyzeSocialSignals } from '../behavior'
 import { buildSystemPrompt, type NegotiationContext } from '../../services/bargain'
 
@@ -61,19 +61,21 @@ describe('session memory', () => {
   it('remembers only bounded, session-derived facts and the next move', () => {
     const signals = { ...neutralSignals(), name: 'Riya' }
     const intent: any = { need: 'for oily skin', budget: 900, objection: 'PRICE' }
-    const memory = buildSessionMemory({
+    let memory = buildSessionMemory({
       signals,
       intent,
       customerOfferTrend: 'rising',
       seriousness: 'serious',
-      currencySymbol: '₹',
+      currencySymbol: '?',
     })
-    const block = sessionMemoryPromptBlock(memory, '₹')
+    memory = rememberRecentAiReply(memory, 'I can do ?950 for you today.') ?? memory
+    const block = sessionMemoryPromptBlock(memory, '?')
     expect(block).toContain('Riya')
     expect(block).toContain('for oily skin')
-    expect(block).toContain('₹900')
+    expect(block).toContain('?900')
     expect(block).toContain('moved toward you')
     expect(block).toContain('Make one real, bounded step')
+    expect(block).toContain('Avoid reusing these recent reply shapes')
   })
 
   it('holds against repeated lowballs and freezes price on hostile turns', () => {

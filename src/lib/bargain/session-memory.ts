@@ -15,6 +15,7 @@ export interface SessionMemory {
   concessionCount: number
   pattern: string
   nextMove: string
+  recentAiReplies: string[]
 }
 
 export interface SessionMemoryInput {
@@ -27,6 +28,7 @@ export interface SessionMemoryInput {
   concessionCount?: number
   currencySymbol?: string
   prior?: SessionMemory | null
+  recentAiReplies?: string[]
 }
 
 const RANDOM_MODES = new Set(['nonsense', 'emoji_only', 'off_topic', 'probe', 'insult', 'joke'])
@@ -119,6 +121,11 @@ export function buildSessionMemory(input: SessionMemoryInput): SessionMemory {
   const seriousness = input.seriousness ?? prior?.seriousness ?? null
   const offTopicCount = Math.max(0, Math.round(input.offTopicCount ?? prior?.offTopicCount ?? 0))
   const concessionCount = Math.max(0, Math.round(input.concessionCount ?? prior?.concessionCount ?? 0))
+  const recentAiReplies = Array.isArray(input.recentAiReplies)
+    ? input.recentAiReplies
+    : Array.isArray(prior?.recentAiReplies)
+      ? prior.recentAiReplies
+      : []
   const resolvedInput: SessionMemoryInput = {
     ...input,
     seriousness,
@@ -139,6 +146,7 @@ export function buildSessionMemory(input: SessionMemoryInput): SessionMemory {
     concessionCount,
     pattern: patternFor(resolvedInput),
     nextMove: nextMoveFor(resolvedInput),
+    recentAiReplies: readRecentAiReplies(recentAiReplies),
   }
 }
 
@@ -151,6 +159,41 @@ function boundedMemoryText(value: unknown, max: number): string | null {
   if (typeof value !== 'string') return null
   const cleaned = value.replace(/\s+/g, ' ').trim().slice(0, max)
   return cleaned || null
+}
+
+export function normalizeReplyForMemory(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/https?:\/\/\S+/g, ' ')
+    .replace(/[₹$€£¥]\s*\d[\d,]*(?:\.\d+)?/g, ' <price> ')
+    .replace(/\b\d[\d,]*(?:\.\d+)?\s*(?:%|percent|rs\.?|inr|usd|eur|gbp)\b/g, ' <price> ')
+    .replace(/\b\d[\d,]*(?:\.\d+)?\b/g, ' <num> ')
+    .replace(/[^\w\s<>]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 220)
+}
+
+export function rememberRecentAiReply(memory: SessionMemory | null | undefined, reply: string, limit = 6): SessionMemory | null {
+  if (!memory) return null
+  const normalized = normalizeReplyForMemory(reply)
+  if (!normalized) return memory
+  const existing = Array.isArray(memory.recentAiReplies) ? memory.recentAiReplies : []
+  const next = [...existing.filter((entry) => entry !== normalized), normalized].slice(-Math.max(1, Math.min(12, limit)))
+  if (next.length === existing.length && next.every((entry, index) => entry === existing[index])) return memory
+  return { ...memory, recentAiReplies: next }
+}
+
+function readRecentAiReplies(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  const deduped: string[] = []
+  for (const entry of value) {
+    const normalized = normalizeReplyForMemory(typeof entry === 'string' ? entry : '')
+    if (!normalized || deduped.includes(normalized)) continue
+    deduped.push(normalized)
+    if (deduped.length >= 6) break
+  }
+  return deduped
 }
 
 export function readSessionMemory(value: unknown): SessionMemory | null {
@@ -182,6 +225,7 @@ export function readSessionMemory(value: unknown): SessionMemory | null {
       : 0,
     pattern: record.pattern.slice(0, 240),
     nextMove: record.nextMove.slice(0, 240),
+    recentAiReplies: readRecentAiReplies(record.recentAiReplies),
   }
 }
 
@@ -234,11 +278,16 @@ export function sessionMemoryPromptBlock(memory?: SessionMemory | null, currency
   const knownLine = known.length > 0
     ? `What you already know: ${known.join('; ')}. Use it naturally ONCE if relevant; never repeat it mechanically.`
     : 'Do not assume facts the shopper has not shared.'
+  const recent = Array.isArray(memory.recentAiReplies) ? memory.recentAiReplies.slice(-4) : []
+  const antiRepeat = recent.length > 0
+    ? `Avoid reusing these recent reply shapes/facts: ${recent.map((entry) => `"${entry.slice(0, 90)}"`).join(' | ')}.`
+    : 'Keep the reply fresh; do not repeat your previous message.'
   return [
-    'SESSION MEMORY (deterministic, from this conversation only — never mention this list):',
+    'SESSION MEMORY (deterministic, from this conversation only �?" never mention this list):',
     knownLine,
     `Pattern: ${memory.pattern}`,
     `Next move: ${memory.nextMove}`,
     `Style: ${memory.tone} tone; match it without pretending to feel it.`,
+    antiRepeat,
   ].join('\n')
 }

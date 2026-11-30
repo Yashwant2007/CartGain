@@ -53,7 +53,7 @@ import {
 } from '@/lib/bargain/merchant-modes'
 import { analyzeSocialSignals, socialSignalsToPromptBlock, type SocialSignals } from '@/lib/bargain/behavior'
 import { liveTurnPromptBlock, type LiveTurnAnalysis } from '@/lib/bargain/live-turn'
-import { sessionMemoryPromptBlock, type SessionMemory } from '@/lib/bargain/session-memory'
+import { normalizeReplyForMemory, sessionMemoryPromptBlock, type SessionMemory } from '@/lib/bargain/session-memory'
 import { adaptivePromptBlock, type AdaptiveContext } from '@/lib/bargain/learning/behavior-context'
 import { applyLearningCounterBias } from '@/lib/bargain/learning/strategies'
 import type { LearningGuidance } from '@/lib/bargain/learning/types'
@@ -122,12 +122,21 @@ function avoidReplyRepetition(
   counterOffer?: number,
   customerMessage?: string,
 ): string {
-  const lastAi = [...history].reverse().find(m => m.role === 'ai')?.content?.trim().toLowerCase() || ''
+  const recentAi = [...history].reverse().filter(m => m.role === 'ai').slice(0, 4).map(m => m.content.trim())
+  const lastAi = recentAi[0]?.toLowerCase() || ''
   const normalized = reply.trim().toLowerCase()
   if (!lastAi || !normalized) return reply
-  const same = normalized === lastAi
-  const near = !same && (normalized.slice(0, 60) === lastAi.slice(0, 60) || lastAi.includes(normalized.slice(0, 40)))
-  if (!same && !near) return reply
+  const normForCompare = (value: string) => normalizeReplyForMemory(value)
+  const replyNorm = normForCompare(reply)
+  const recentNorms = new Set(
+    [...recentAi, ...(ctx.sessionMemory?.recentAiReplies ?? [])]
+      .map(normForCompare)
+      .filter(Boolean),
+  )
+  const sameAsLast = normalized === lastAi
+  const nearLast = !sameAsLast && (normalized.slice(0, 60) === lastAi.slice(0, 60) || lastAi.includes(normalized.slice(0, 40)))
+  const sameShape = replyNorm.length > 0 && recentNorms.has(replyNorm)
+  if (!sameAsLast && !nearLast && !sameShape) return reply
   const item = ctx.productTitle ? `this ${ctx.productTitle}` : 'this item'
   const price = counterOffer != null ? `${ctx.currencySymbol}${counterOffer.toFixed(2)}` : null
   const message = customerMessage ?? ''
@@ -139,36 +148,42 @@ function avoidReplyRepetition(
       listedPrice: `${ctx.currencySymbol}${ctx.originalPrice.toFixed(2)}`,
       roleplay: roleplayFramingFor(message),
     })
-    const pitchNormalized = pitch.trim().toLowerCase()
-    if (!lastAi.includes(pitchNormalized.slice(0, 40))) return pitch
+    const pitchNorm = normForCompare(pitch)
+    if (!pitchNorm || !recentNorms.has(pitchNorm)) return pitch
   }
   const fact = verifiedProductFact({ product: ctx.product, productTitle: ctx.productTitle })
-  const valueLine = fact ? `The verified detail I have is: ${fact}.` : 'I can only stand behind verified store details.'
+  const valueLine = fact ? `Verified detail: ${fact}.` : 'I can only confirm verified store details.'
+  const question = ctx.sessionMemory?.nextMove?.includes('question')
+    ? 'What matters most to you here - price, fit, or timing?'
+    : 'Want me to focus on price, value, or fit?'
   const alt: Record<Persona, string[]> = {
     strict_negotiator: [
-      price ? `I can confirm ${price} for ${item}. ${valueLine}` : `${valueLine} Tell me what you need and I will keep it direct.`,
-      price ? `My clear offer is ${price}. ${valueLine}` : `${valueLine} Share what matters most and I will answer plainly.`,
-      `${valueLine} I will keep this direct and verified.`,
+      price ? `My current figure for ${item} is ${price}. ${valueLine}` : `${valueLine} Give me your real number and I'll answer plainly.`,
+      price ? `I can hold ${price} on ${item}. ${question}` : `${valueLine} ${question}`,
+      price ? `${price} is where I can land right now. ${valueLine}` : `I'll keep it direct. ${valueLine}`,
     ],
     playful_friend: [
-      price ? `Fresh take 😄 I can do ${price} for ${item}. ${valueLine}` : `New angle 😄 ${valueLine}`,
-      price ? `I can still make ${price} happen 🙂 ${valueLine}` : `${valueLine} Tell me what matters most and I'll keep it useful.`,
-      `${valueLine} Want the straight version?`,
+      price ? `New angle - I can do ${price} for ${item}. ${valueLine}` : `Fresh angle: ${valueLine}`,
+      price ? `I can still make ${price} happen. ${question}` : `${valueLine} ${question}`,
+      price ? `${price} is my best playful-but-real move right now.` : `I'll keep it light, but only with verified details. ${valueLine}`,
     ],
     friendly_shopkeeper: [
-      price ? `I can do ${price} for ${item} 🙂 ${valueLine}` : `I'm here to help 🙂 ${valueLine}`,
-      price ? `For you, I can confirm ${price} 🙂 ${valueLine}` : `${valueLine} Tell me what matters most and I'll keep it brief.`,
-      `${valueLine} Want me to keep it short and practical?`,
+      price ? `I can do ${price} for ${item}. ${valueLine}` : `I'm here to help. ${valueLine}`,
+      price ? `For you, I can confirm ${price}. ${question}` : `${valueLine} ${question}`,
+      price ? `${price} is the clearest offer I can make right now.` : `Happy to help - ${valueLine}`,
     ],
   }
-  const pool = alt[ctx.persona] ?? alt.friendly_shopkeeper
-  for (let i = 0; i < pool.length; i += 1) {
-    const candidate = pool[(history.length + i) % pool.length]
-    if (!lastAi.includes(candidate.toLowerCase().slice(0, 40))) return candidate
-  }
-  return pool[0]
+  const pool = (alt[ctx.persona] ?? alt.friendly_shopkeeper).filter((candidate) => {
+    const cNorm = normForCompare(candidate)
+    return cNorm.length > 0 && !recentNorms.has(cNorm)
+  })
+  if (pool.length > 0) return pool[history.length % pool.length]
+  const fallback = price
+    ? `I can confirm ${price} for ${item}. ${question}`
+    : `${valueLine} ${question}`
+  const fallbackNorm = normForCompare(fallback)
+  return fallbackNorm && !recentNorms.has(fallbackNorm) ? fallback : reply
 }
-
 export function extractJsonObject(raw: string): Record<string, unknown> | null {
   if (!raw) return null
   const text = raw.trim()
