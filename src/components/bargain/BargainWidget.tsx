@@ -867,7 +867,7 @@ export default function BargainWidget({
           storeId,
           platform,
           shopifyProductId,
-          variantId: productCtx.variantId,
+          variantId: productCtx.variantId ?? undefined,
           originalPrice: livePrice,
           currency,
           cartToken,
@@ -1334,7 +1334,7 @@ export default function BargainWidget({
       const res = await fetch(`${apiBase}/api/bargain/accept`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId, platform, ...buyerIdentity(), quoteToken }),
+        body: JSON.stringify({ sessionId, platform, ...buyerIdentity(), ...(quoteToken ? { quoteToken } : {}) }),
         signal: controller.signal,
       })
       const data = (await res.json()) as BargainAcceptSuccess & {

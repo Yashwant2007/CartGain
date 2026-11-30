@@ -117,19 +117,19 @@ export type BargainProductBulkUpsertInput = z.infer<typeof bargainProductBulkUps
 export const bargainStartSchema = z.object({
   storeId: z.string().min(1, 'storeId is required').max(100),
   shopifyProductId: z.string().min(1, 'shopifyProductId is required').max(100),
-  variantId: z.string().max(100).optional(),
+  variantId: z.string().max(100).nullish(),
   originalPrice: z.number().positive('originalPrice must be positive'),
   currency: z.string().length(3).optional().default('INR'),
   language: z.string().max(12).optional().default('auto'),
-  cartToken: z.string().max(200).optional(),
-  customerEmail: z.string().email().optional().or(z.literal('')),
-  customerPhone: z.string().max(20).optional().or(z.literal('')),
-  customerName: z.string().max(200).optional().or(z.literal('')),
-    customerFingerprint: z.string().min(8, 'customerFingerprint is required').max(128).optional(),
-  sessionToken: z.string().max(500).optional(),
+  cartToken: z.string().max(200).nullish(),
+  customerEmail: z.string().email().nullish().or(z.literal('')),
+  customerPhone: z.string().max(20).nullish().or(z.literal('')),
+  customerName: z.string().max(200).nullish().or(z.literal('')),
+  customerFingerprint: z.string().min(8, 'customerFingerprint is required').max(128).nullish(),
+  sessionToken: z.string().max(500).nullish(),
   platform: z.enum(['shopify', 'woocommerce']).optional(),
   cartContext: z.unknown().optional(),
-  productDescription: z.string().max(5000).optional(),
+  productDescription: z.string().max(5000).nullish(),
 })
 
 export type BargainStartInput
@@ -138,11 +138,11 @@ export type BargainStartInput
 export const bargainOfferSchema = z.object({
   sessionId: z.string().min(1, 'sessionId is required').max(100),
   message: z.string().min(1, 'Message is required').max(500),
-  turnId: z.string().max(100).optional(),
-  customerFingerprint: z.string().min(8, 'customerFingerprint is required').max(128).optional(),
-  customerEmail: z.string().email().optional().or(z.literal('')),
-  cartToken: z.string().max(200).optional(),
-  sessionToken: z.string().max(500).optional(),
+  turnId: z.string().max(100).nullish(),
+  customerFingerprint: z.string().min(8, 'customerFingerprint is required').max(128).nullish(),
+  customerEmail: z.string().email().nullish().or(z.literal('')),
+  cartToken: z.string().max(200).nullish(),
+  sessionToken: z.string().max(500).nullish(),
   platform: z.enum(['shopify', 'woocommerce']).optional(),
   cartContext: z.unknown().optional(),
 })
@@ -151,11 +151,11 @@ export type BargainOfferInput = z.infer<typeof bargainOfferSchema>
 
 export const bargainAcceptSchema = z.object({
   sessionId: z.string().min(1, 'sessionId is required').max(100),
-  customerFingerprint: z.string().min(8, 'customerFingerprint is required').max(128).optional(),
-  customerEmail: z.string().email().optional().or(z.literal('')),
-  cartToken: z.string().max(200).optional(),
-  sessionToken: z.string().max(500).optional(),
-  quoteToken: z.string().max(500).optional(),
+  customerFingerprint: z.string().min(8, 'customerFingerprint is required').max(128).nullish(),
+  customerEmail: z.string().email().nullish().or(z.literal('')),
+  cartToken: z.string().max(200).nullish(),
+  sessionToken: z.string().max(500).nullish(),
+  quoteToken: z.string().max(500).nullish(),
   platform: z.enum(['shopify', 'woocommerce']).optional(),
 })
 
@@ -163,10 +163,10 @@ export type BargainAcceptInput = z.infer<typeof bargainAcceptSchema>
 
 export const bargainCheckoutOpenSchema = z.object({
   sessionId: z.string().min(1, 'sessionId is required').max(100),
-  customerFingerprint: z.string().min(8, 'customerFingerprint is required').max(128).optional(),
-  customerEmail: z.string().email().optional().or(z.literal('')),
-  cartToken: z.string().max(200).optional(),
-  sessionToken: z.string().max(500).optional(),
+  customerFingerprint: z.string().min(8, 'customerFingerprint is required').max(128).nullish(),
+  customerEmail: z.string().email().nullish().or(z.literal('')),
+  cartToken: z.string().max(200).nullish(),
+  sessionToken: z.string().max(500).nullish(),
 })
 
 export type BargainCheckoutOpenInput = z.infer<typeof bargainCheckoutOpenSchema>
@@ -175,11 +175,11 @@ export const bargainRecommendEventSchema = z.object({
   sessionId: z.string().min(1, 'sessionId is required').max(100),
   action: z.enum(['viewed', 'clicked', 'added', 'dismissed', 'rejected']),
   productId: z.string().min(1, 'productId is required').max(100),
-  variantId: z.string().max(100).optional(),
-  customerFingerprint: z.string().min(8, 'customerFingerprint is required').max(128).optional(),
-  customerEmail: z.string().email().optional().or(z.literal('')),
-  cartToken: z.string().max(200).optional(),
-  sessionToken: z.string().max(500).optional(),
+  variantId: z.string().max(100).nullish(),
+  customerFingerprint: z.string().min(8, 'customerFingerprint is required').max(128).nullish(),
+  customerEmail: z.string().email().nullish().or(z.literal('')),
+  cartToken: z.string().max(200).nullish(),
+  sessionToken: z.string().max(500).nullish(),
 })
 
 export type BargainRecommendEventInput = z.infer<typeof bargainRecommendEventSchema>
