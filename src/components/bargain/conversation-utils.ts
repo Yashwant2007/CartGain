@@ -28,16 +28,13 @@ export type ConversationAutoScrollOptions = {
 export function useConversationAutoScroll({
   scrollRef,
   messageCount,
-  activityKey,
   threshold = 80,
-  suppressMs = 2500,
 }: ConversationAutoScrollOptions) {
   const [atBottom, setAtBottom] = useState(true)
   const [unread, setUnread] = useState(0)
   const atBottomRef = useRef(true)
-  const lastInteractRef = useRef(0)
   const forcedRef = useRef(false)
-  const lastCountRef = useRef(messageCount)
+  const lastCountRef = useRef(0)
 
   const scrollToLatest = useCallback(() => {
     const el = scrollRef.current
@@ -56,7 +53,6 @@ export function useConversationAutoScroll({
 
   const noteSent = useCallback(() => {
     forcedRef.current = true
-    lastInteractRef.current = 0
     const frame = requestAnimationFrame(scrollToLatest)
     return () => cancelAnimationFrame(frame)
   }, [scrollToLatest])
@@ -66,26 +62,61 @@ export function useConversationAutoScroll({
     const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < threshold
     atBottomRef.current = nearBottom
     setAtBottom(nearBottom)
-    if (nearBottom) {
-      lastInteractRef.current = 0
-      setUnread(0)
-      return
-    }
-    lastInteractRef.current = Date.now()
+    if (nearBottom) setUnread(0)
   }, [threshold])
 
   useEffect(() => {
-    void activityKey
     const added = Math.max(0, messageCount - lastCountRef.current)
     lastCountRef.current = messageCount
     const forced = forcedRef.current
-    if (forced || atBottomRef.current || Date.now() - lastInteractRef.current >= suppressMs) {
+    if (forced || (added > 0 && atBottomRef.current)) {
       forcedRef.current = false
       const frame = requestAnimationFrame(scrollToLatest)
       return () => cancelAnimationFrame(frame)
     }
     if (added > 0) setUnread((count) => count + added)
-  }, [activityKey, messageCount, scrollToLatest, suppressMs])
+  }, [messageCount, scrollToLatest])
 
   return { atBottom, unread, handleScroll, noteSent, jumpToLatest }
+}
+
+export function useCompactChatLayout(): boolean {
+  const [compact, setCompact] = useState(false)
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return
+    const query = window.matchMedia('(max-width: 680px), (pointer: coarse)')
+    const update = () => setCompact(query.matches)
+    update()
+    query.addEventListener?.('change', update)
+    return () => query.removeEventListener?.('change', update)
+  }, [])
+  return compact
+}
+
+export type VisualViewportMetrics = {
+  height: number | null
+  keyboardOpen: boolean
+}
+
+export function useVisualViewportMetrics(): VisualViewportMetrics {
+  const [metrics, setMetrics] = useState<VisualViewportMetrics>({ height: null, keyboardOpen: false })
+  useEffect(() => {
+    const viewport = typeof window === 'undefined' ? null : window.visualViewport
+    if (!viewport) return
+    const update = () => {
+      const height = Math.round(viewport.height)
+      setMetrics({
+        height,
+        keyboardOpen: window.innerHeight - viewport.height > 120,
+      })
+    }
+    update()
+    viewport.addEventListener?.('resize', update)
+    viewport.addEventListener?.('scroll', update)
+    return () => {
+      viewport.removeEventListener?.('resize', update)
+      viewport.removeEventListener?.('scroll', update)
+    }
+  }, [])
+  return metrics
 }

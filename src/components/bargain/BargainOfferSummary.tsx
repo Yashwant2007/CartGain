@@ -31,6 +31,7 @@ export default function BargainOfferSummary({
 }: Props) {
   const agreed = decision === 'accept' && finalPrice != null
   const shownPrice = agreed ? finalPrice : lastCounter
+  const round2 = (value: number) => Math.round(value * 100) / 100
   const money = (value: number) => `${currencySymbol}${value.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
 
   return (
@@ -58,7 +59,7 @@ export default function BargainOfferSummary({
         </div>
         {shipping && shownPrice != null && (
           <div style={{ fontSize: 10.5, color: '#64748b', fontWeight: 600 }}>
-            {t('itemPlusShipping')}: {money(shipping.total ?? shownPrice + shipping.shippingCost)}
+            {t('itemPlusShipping')}: {money(round2(shownPrice + shipping.shippingCost))}
             {!shipping.freeShipping && shipping.shippingCost > 0 ? ` · ${t('shippingCost')} ${money(shipping.shippingCost)}` : ''}
           </div>
         )}

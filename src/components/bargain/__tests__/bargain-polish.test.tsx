@@ -65,11 +65,31 @@ describe('theme controller integration', () => {
     expect(controller.length).toBeLessThan(10 * 1024)
   })
 
+  it('retries recovery deep links until a late bargain root exists', () => {
+    const controller = readFileSync(join(assets, 'bargain.js'), 'utf8')
+    expect(controller).toContain('new URLSearchParams(location.search)')
+    expect(controller).toContain('"bargain"!==e.get("focus")')
+    expect(controller).toContain('e.has("cart_link_id")')
+    expect(controller).toContain('window.setInterval')
+    expect(controller).toContain('cgOpenURL()}),document.documentElement')
+    expect(controller.length).toBeLessThan(10 * 1024)
+  })
+
   it('restores document scroll styles exactly when the drawer closes', () => {
     const controller = readFileSync(join(assets, 'bargain.js'), 'utf8')
     expect(controller).toContain('l.html=document.documentElement.style.overflow')
     expect(controller).toContain('document.documentElement.style.overflow=l.html')
     expect(controller).toContain('window.scrollTo(0,l.y)')
+  })
+})
+
+describe('accepted deal handoff', () => {
+  it('follows an accepted deal to the checkout URL with the issued code', () => {
+    const widget = readFileSync(join(process.cwd(), 'src', 'components', 'bargain', 'BargainWidget.tsx'), 'utf8')
+    expect(widget).toContain('autoCheckoutRef')
+    expect(widget).toContain('openCheckoutRef.current(purchaseUrl, true)')
+    expect(widget).toContain("link.target = '_top'")
+    expect(widget).toContain('href={purchaseUrl}')
   })
 })
 

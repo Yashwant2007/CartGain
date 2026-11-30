@@ -14,7 +14,7 @@ import { rapidReplyForTurn } from '@/lib/bargain/rapid-reply'
 import { buildSessionMemory, countSessionMemorySignals, readSessionMemoryFromMessages } from '@/lib/bargain/session-memory'
 import { assertSessionOwnership, verifySessionToken } from '@/lib/bargain/session-bind'
 import { cartContextPromptBlock, publicCartContext } from '@/lib/bargain/cart-context'
-import { computeCartOffer, formatCartOfferSummary, type CartOffer } from '@/lib/bargain/cart-offer'
+import { computeCartOffer, formatCartOfferSummary, parseCartOfferRequest, type CartOffer } from '@/lib/bargain/cart-offer'
 import { resolveVerifiedCartContext } from '@/lib/bargain/cart-context-server'
 import { uiText, currencySymbolFor, formatMoney } from '@/lib/bargain/i18n'
 import { detectLanguage, detectLanguageRequest } from '@/lib/bargain/language'
@@ -565,7 +565,15 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ message: 'Bargaining is temporarily paused by the merchant.', paused: true }, { status: 503 })
     }
 
-    const verifiedCartContext = await resolveVerifiedCartContext(data.cartContext, {
+    const rawCartContext = data.cartContext && typeof data.cartContext === 'object' && !Array.isArray(data.cartContext)
+      ? data.cartContext as Record<string, unknown>
+      : null
+    const cartAuthToken = typeof rawCartContext?.authToken === 'string'
+      ? rawCartContext.authToken
+      : typeof rawCartContext?.signature === 'string'
+        ? rawCartContext.signature
+        : null
+    const verifiedCartContext = await resolveVerifiedCartContext(rawCartContext, {
       store: bargainSession.store,
       platform,
       config,
@@ -986,12 +994,44 @@ export async function POST(request: NextRequest) {
             const floor = Math.min(line.unitPrice, floorResults[index]?.minPrice ?? line.unitPrice)
             return sum + Math.round(floor * line.quantity * 100) / 100
           }, 0)
-          const result = computeCartOffer({
+          const fallbackPercent = config.bundleDiscountPercent ?? 10
+          const cartRequest = parseCartOfferRequest(
+            interpretedMessage,
+            verifiedCartContext.subtotal,
+            fallbackPercent,
+          )
+          const toCartMoney = (value: number) => Math.round(value * 100) / 100
+          const requestedPercent = verifiedCartContext.mode === 'cart_fixed'
+            ? null
+            : cartRequest.requestedPercent ?? fallbackPercent
+          const requestedAmount = verifiedCartContext.mode === 'cart_fixed'
+            ? cartRequest.requestedAmount
+              ?? toCartMoney(
+                verifiedCartContext.subtotal
+                * ((cartRequest.requestedPercent ?? fallbackPercent) / 100),
+              )
+            : cartRequest.requestedAmount
+          const cartOfferInput = {
             mode: verifiedCartContext.mode,
             context: verifiedCartContext,
-            requestedPercent: config.bundleDiscountPercent ?? 10,
+            requestedPercent,
+            requestedAmount,
             floorTotal,
-          })
+          }
+          let result = computeCartOffer(cartOfferInput)
+          if (
+            !result.ok
+            && result.reason === 'BELOW_FLOOR'
+            && (cartRequest.requestedPercent != null || cartRequest.requestedAmount != null)
+          ) {
+            result = computeCartOffer({
+              ...cartOfferInput,
+              requestedPercent: verifiedCartContext.mode === 'cart_fixed' ? null : fallbackPercent,
+              requestedAmount: verifiedCartContext.mode === 'cart_fixed'
+                ? toCartMoney(verifiedCartContext.subtotal * (fallbackPercent / 100))
+                : null,
+            })
+          }
           if (result.ok) cartOffer = result.offer
         } catch {
           cartOffer = null
@@ -1021,6 +1061,7 @@ export async function POST(request: NextRequest) {
               kind: 'cart_offer',
               versionHash: verifiedCartContext.versionHash,
               cartContext: verifiedCartContext,
+              authToken: cartAuthToken,
               mode: verifiedCartContext.mode,
               percentOff: cartOffer.percentOff,
               subtotal: cartOffer.subtotal,
@@ -2349,7 +2390,7 @@ export async function POST(request: NextRequest) {
       ? (() => {
           const quote = computeShipping({
             config: shippingConfig,
-            unitPrice: terminalRetention?.finalPrice ?? safeCounter ?? customerOffer ?? bargainSession.originalPrice,
+            unitPrice: terminalRetention?.finalPrice ?? safeCounter ?? bargainSession.originalPrice,
             quantity: bulkQuantity ?? 1,
           })
           return { ...quote, upsell: shippingUpsellLine(quote, currencySymbol, { config: shippingConfig }) }

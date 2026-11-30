@@ -412,6 +412,7 @@ export type WooCommerceProductFacts = {
   available: boolean | null
   status: string | null
   title: string | null
+  description: string | null
   variantId: string | null
 }
 
@@ -465,6 +466,10 @@ export async function getWooCommerceProductFacts(opts: {
     available,
     status,
     title: text(pick(source, ['name', 'title'])) ?? (row ? text(productField(row, ['title', 'name'])) : null),
+    description: (
+      text(pick(source, ['description', 'shortDescription', 'short_description']))
+      ?? (row ? text(productField(row, ['description', 'shortDescription', 'short_description'])) : null)
+    )?.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() || null,
     variantId: platformProductVariantId(row ?? source, opts.variantId),
   }
 }

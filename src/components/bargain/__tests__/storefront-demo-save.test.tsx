@@ -8,6 +8,7 @@ const props = {
   currency: 'INR',
   line: { kind: 'item' as const, id: '42', title: 'Demo Item', price: 1000 },
   checkoutUrl: 'https://demo.myshopify.com/cart',
+  cartToken: 'checkout-demo-token',
 }
 
 beforeAll(() => {
@@ -60,6 +61,19 @@ function stubFetch() {
         json: async () => ({ reply: 'Deal accepted.', decision: 'accept', counterOffer: 700 }),
       }
     }
+    if (url.includes('/api/bargain/checkout-quote')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          quoteToken: 'signed-quote',
+          originalPrice: 1000,
+          finalPrice: 700,
+          discountPercent: 30,
+          discountCode: 'REAL-CODE',
+        }),
+      }
+    }
     if (url.includes('/api/bargain/checkout-accept')) {
       return {
         ok: true,
@@ -102,10 +116,15 @@ describe('StorefrontBargainWidget demo deal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create My Discount Code' }))
 
     await waitFor(() => expect(screen.getByText('REAL-CODE')).toBeTruthy())
+    const quoteCall = fetchMock.mock.calls.find(([input]) => String(input).includes('/api/bargain/checkout-quote'))
+    expect(quoteCall).toBeTruthy()
+    const quoteBody = JSON.parse(String(quoteCall?.[1]?.body))
+    expect(quoteBody).toMatchObject({ finalPrice: 700, cartToken: 'checkout-demo-token' })
+
     const acceptCall = fetchMock.mock.calls.find(([input]) => String(input).includes('/api/bargain/checkout-accept'))
     expect(acceptCall).toBeTruthy()
     const body = JSON.parse(String(acceptCall?.[1]?.body))
-    expect(body).toMatchObject({ finalPrice: 700, discountPercent: 30 })
+    expect(body).toMatchObject({ finalPrice: 700, discountPercent: 30, quoteToken: 'signed-quote', code: 'REAL-CODE' })
     expect(screen.getByRole('link', { name: 'Go to Checkout' }).getAttribute('href'))
       .toBe('https://demo.myshopify.com/cart/42:1?discount=REAL-CODE')
   })

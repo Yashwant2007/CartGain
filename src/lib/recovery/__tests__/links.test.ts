@@ -191,6 +191,18 @@ describe('recovery links', () => {
     ).toBe('https://shop.myshopify.com/discount/GAINABC123?redirect=%2Fcart%2Fabc123')
   })
 
+  it('builds a branded bargain page link when a cart id is known', () => {
+    expect(
+      buildPlatformBargainLink({
+        platform: 'shopify',
+        domain: 'shop.myshopify.com',
+        appUrl: 'https://cart-gain.com',
+        cartId: 'cart_1',
+        items: [{ variantId: 68562917032215, quantity: 1 }],
+      })
+    ).toBe('https://cart-gain.com/cart/cart_1?focus=bargain#bargain')
+  })
+
   it('builds a Shopify bargain deep link from saved variants', () => {
     expect(
       buildPlatformBargainLink({

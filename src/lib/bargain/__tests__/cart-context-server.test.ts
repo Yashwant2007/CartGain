@@ -1,3 +1,5 @@
+import { normalizeCartContext } from '@/lib/bargain/cart-context'
+import { createCartContextAuthToken } from '@/lib/bargain/cart-context-auth'
 import { resolveVerifiedCartContext } from '@/lib/bargain/cart-context-server'
 import { fetchShopifyProductPrice } from '@/lib/shopify'
 import { getWooCommerceProductFacts } from '@/lib/woocommerce/bargain-adapter'
@@ -112,6 +114,47 @@ describe('resolveVerifiedCartContext', () => {
 
   it('returns null when merchant configuration disables cart-wide modes', async () => {
     const result = await resolveVerifiedCartContext(rawCart(), {
+      store,
+      platform: 'shopify',
+      config: { bundleNegotiationEnabled: false },
+      expectedCartToken: 'cart-token',
+    })
+
+    expect(result).toBeNull()
+  })
+
+  it('allows cart-wide mode with a valid signed context even when merchant config disables it', async () => {
+    const raw = rawCart()
+    const signedContext = normalizeCartContext({
+      ...raw,
+      config: { bundleOffersEnabled: true, cartWideBargainingEnabled: true },
+      source: 'server',
+    })!
+    const result = await resolveVerifiedCartContext({
+      ...raw,
+      authToken: createCartContextAuthToken(signedContext, raw.requestedMode),
+    }, {
+      store,
+      platform: 'shopify',
+      config: { bundleNegotiationEnabled: false },
+      expectedCartToken: 'cart-token',
+    })
+
+    expect(result).toMatchObject({ source: 'server', mode: 'bundle', subtotal: 200 })
+  })
+
+  it('ignores a tampered signed context', async () => {
+    const raw = rawCart()
+    const signedContext = normalizeCartContext({
+      ...raw,
+      config: { bundleOffersEnabled: true, cartWideBargainingEnabled: true },
+      source: 'server',
+    })!
+    const result = await resolveVerifiedCartContext({
+      ...raw,
+      subtotal: 10,
+      authToken: createCartContextAuthToken(signedContext, raw.requestedMode),
+    }, {
       store,
       platform: 'shopify',
       config: { bundleNegotiationEnabled: false },

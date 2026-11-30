@@ -8,6 +8,8 @@ import { publicOfferRejection, validateOffer } from '@/lib/bargain/offer-validat
 import { bargainCampaignStatus } from '@/lib/bargain/policy'
 import { generateBargainCode } from '@/lib/bargain/purchase'
 import { acceptQuote, createQuote } from '@/lib/bargain/quote'
+import { resolveVerifiedCartContext } from '@/lib/bargain/cart-context-server'
+import { computeCartOffer } from '@/lib/bargain/cart-offer'
 import { track } from '@/lib/analytics/track'
 import {
   checkoutBuyerFromBody,
@@ -60,7 +62,6 @@ export async function POST(request: NextRequest) {
       platform !== 'shopify' ||
       typeof body?.shopDomain !== 'string' ||
       !body.shopDomain ||
-      !productId ||
       !Number.isFinite(requestedPrice) ||
       requestedPrice <= 0 ||
       body?.orderLevel === true
@@ -89,20 +90,6 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const currentPrice = await fetchShopifyProductPrice(store, String(productId), variantId)
-    if (currentPrice == null) {
-      return NextResponse.json({ message: 'Could not verify current product price' }, { status: 503, headers })
-    }
-
-    const { minPrice } = await computeMinPrice({
-      storeId: store.id,
-      shopifyProductId: String(productId),
-      originalPrice: currentPrice,
-      bulkQuantity: quantity > 1 ? quantity : undefined,
-      platform,
-      platformProductId: null,
-    })
-
     const config = await prisma.bargainConfig.findUnique({
       where: { storeId: store.id },
       select: { enabled: true, campaignStart: true, campaignEnd: true, emergencyPaused: true },
@@ -110,22 +97,121 @@ export async function POST(request: NextRequest) {
     if (config?.enabled === false) {
       return NextResponse.json({ message: 'Bargaining disabled' }, { status: 403, headers })
     }
-    const validation = validateOffer({
-      requestedPrice,
-      originalPrice: currentPrice,
-      floorPrice: minPrice,
-      campaignActive: bargainCampaignStatus(config, new Date()) === 'active',
-      emergencyPaused: config?.emergencyPaused === true,
-    })
-    if (!validation.ok) {
-      return NextResponse.json(publicOfferRejection(validation), { status: 409, headers })
+
+    const rawCartContext = body?.cartContext && typeof body.cartContext === 'object' && !Array.isArray(body.cartContext)
+      ? body.cartContext as Record<string, unknown>
+      : null
+    const cartAuthToken = typeof body?.authToken === 'string'
+      ? body.authToken
+      : typeof rawCartContext?.authToken === 'string'
+        ? rawCartContext.authToken
+        : typeof rawCartContext?.signature === 'string'
+          ? rawCartContext.signature
+          : null
+    const verifiedCartContext = rawCartContext
+      ? await resolveVerifiedCartContext(
+          { ...rawCartContext, ...(cartAuthToken ? { authToken: cartAuthToken } : {}), source: 'client' },
+          { store, platform, config, expectedCartToken: buyer.cartToken },
+        )
+      : null
+
+    let currentPrice: number | null = null
+    let minPrice = 0
+    let executableFinalPrice = requestedPrice
+    let executableDiscountPercent = 0
+    let quoteConditions: Record<string, unknown> = { source: 'checkout_ui_extension', platform }
+    let quoteProductId = String(productId ?? '')
+    let quoteQuantity = quantity
+
+    if (verifiedCartContext && verifiedCartContext.mode !== 'product_only') {
+      const floorResults = await Promise.all(verifiedCartContext.lines.map((line) => computeMinPrice({
+        storeId: store.id,
+        shopifyProductId: line.productId || line.variantId || '',
+        platform,
+        platformProductId: line.productId || line.variantId || undefined,
+        originalPrice: line.unitPrice,
+      })))
+      const floorTotal = verifiedCartContext.lines.reduce((sum, line, index) => {
+        const floor = Math.min(line.unitPrice, floorResults[index]?.minPrice ?? line.unitPrice)
+        return sum + Math.round(floor * line.quantity * 100) / 100
+      }, 0)
+      const bodyPercent = Number(body?.discountPercent)
+      const requestedPercent = verifiedCartContext.mode === 'cart_fixed'
+        ? null
+        : Number.isFinite(bodyPercent) && bodyPercent >= 1 && bodyPercent <= 90
+          ? bodyPercent
+          : Math.round(((verifiedCartContext.subtotal - requestedPrice) * 100) / verifiedCartContext.subtotal)
+      const requestedAmount = verifiedCartContext.mode === 'cart_fixed'
+        ? Math.round((verifiedCartContext.subtotal - requestedPrice) * 100) / 100
+        : null
+      const result = computeCartOffer({
+        mode: verifiedCartContext.mode,
+        context: verifiedCartContext,
+        requestedPercent,
+        requestedAmount,
+        floorTotal,
+      })
+      if (!result.ok) {
+        return NextResponse.json({ message: 'Offer rejected by store pricing rules' }, { status: 409, headers })
+      }
+      if (Math.abs(result.offer.finalTotal - requestedPrice) > 0.01) {
+        return NextResponse.json({ message: 'Price mismatch — please refresh and renegotiate.' }, { status: 409, headers })
+      }
+      const anchor = verifiedCartContext.lines.find((line) => line.productId || line.variantId)
+      currentPrice = result.offer.subtotal
+      minPrice = floorTotal
+      executableFinalPrice = result.offer.finalTotal
+      executableDiscountPercent = result.offer.percentOff
+      quoteProductId = String(anchor?.productId || anchor?.variantId || productId || '')
+      quoteQuantity = result.offer.quantity
+      quoteConditions = {
+        kind: 'cart_offer',
+        versionHash: verifiedCartContext.versionHash,
+        cartContext: verifiedCartContext,
+        authToken: cartAuthToken,
+        mode: verifiedCartContext.mode,
+        percentOff: result.offer.percentOff,
+        subtotal: result.offer.subtotal,
+        finalTotal: result.offer.finalTotal,
+        discountAmount: result.offer.discountAmount,
+        quantity: result.offer.quantity,
+        source: 'storefront_cart_quote',
+        platform,
+      }
+    } else {
+      if (!productId) {
+        return NextResponse.json({ message: 'Missing or invalid checkout quote fields' }, { status: 400, headers })
+      }
+      currentPrice = await fetchShopifyProductPrice(store, String(productId), variantId)
+      if (currentPrice == null) {
+        return NextResponse.json({ message: 'Could not verify current product price' }, { status: 503, headers })
+      }
+      const floor = await computeMinPrice({
+        storeId: store.id,
+        shopifyProductId: String(productId),
+        originalPrice: currentPrice,
+        bulkQuantity: quantity > 1 ? quantity : undefined,
+        platform,
+        platformProductId: null,
+      })
+      minPrice = floor.minPrice
+      const validation = validateOffer({
+        requestedPrice,
+        originalPrice: currentPrice,
+        floorPrice: minPrice,
+        campaignActive: bargainCampaignStatus(config, new Date()) === 'active',
+        emergencyPaused: config?.emergencyPaused === true,
+      })
+      if (!validation.ok) {
+        return NextResponse.json(publicOfferRejection(validation), { status: 409, headers })
+      }
     }
 
     const executable = buildExecutablePrice({
-      originalPrice: currentPrice,
-      finalPrice: requestedPrice,
+      originalPrice: currentPrice as number,
+      finalPrice: executableFinalPrice,
       floorPrice: minPrice,
-      bulkQuantity: quantity > 1 ? quantity : null,
+      bulkQuantity: verifiedCartContext ? null : quantity > 1 ? quantity : null,
     })
     if (!executable.ok) {
       return NextResponse.json({ message: 'Price mismatch — please refresh the page and renegotiate.' }, { status: 409, headers })
@@ -135,19 +221,19 @@ export async function POST(request: NextRequest) {
       force: true,
       storeId: store.id,
       cartToken: buyer.cartToken,
-      shopifyProductId: String(productId),
+      shopifyProductId: quoteProductId,
       variantId,
-      quantity,
-      originalPrice: currentPrice,
+      quantity: quoteQuantity,
+      originalPrice: currentPrice as number,
       finalPrice: executable.finalPrice,
-      discountPercent: executable.discountPercent,
+      discountPercent: verifiedCartContext ? executableDiscountPercent : executable.discountPercent,
       floorPrice: minPrice,
       currency: store.currency ?? 'INR',
       customerEmail: buyer.customerEmail,
       shopifyCustomerId: buyer.shopifyCustomerId,
       customerFingerprint: buyer.customerFingerprint,
       discountCode: generateBargainCode(),
-      conditions: { source: 'checkout_ui_extension', platform },
+      conditions: quoteConditions,
       ttlMs: CHECKOUT_QUOTE_TTL_MS,
     })
     if (!quote) {

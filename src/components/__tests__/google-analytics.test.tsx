@@ -1,58 +1,26 @@
 /**
  * @jest-environment jsdom
  */
-import { cleanup, render, waitFor } from '@testing-library/react'
+import { cleanup, render } from '@testing-library/react'
 import React from 'react'
-import GoogleAnalytics, { GA_MEASUREMENT_ID } from '@/components/GoogleAnalytics'
-
-const mockUsePathname = jest.fn()
-
-jest.mock('next/navigation', () => ({
-  usePathname: () => mockUsePathname(),
-}))
-
-jest.mock('next/script', () => ({
-  __esModule: true,
-  default: function MockScript({ onLoad, ...props }: { onLoad?: () => void }) {
-    React.useEffect(() => {
-      onLoad?.()
-    }, [onLoad])
-    return React.createElement('script', props)
-  },
-}))
+import GoogleAnalytics, { GA_MEASUREMENT_ID, GOOGLE_TAG_CONTAINER_ID } from '@/components/GoogleAnalytics'
 
 describe('GoogleAnalytics', () => {
   afterEach(() => {
     cleanup()
-    mockUsePathname.mockReset()
   })
 
-  it('loads analytics and sends a page view for public pages', async () => {
-    mockUsePathname.mockReturnValue('/')
-    const gtag = jest.fn()
-    Object.defineProperty(window, 'gtag', { value: gtag, configurable: true, writable: true })
-
+  it('loads the Google tag container exactly once with the configured measurement id', () => {
     const { container } = render(<GoogleAnalytics />)
+    const html = container.innerHTML
 
-    expect(container.innerHTML).toContain('googletagmanager.com/gtag/js?id=G-K6JRGC3MMC')
-    expect(container.innerHTML).toContain(GA_MEASUREMENT_ID)
-    await waitFor(() => {
-      expect(gtag).toHaveBeenCalledWith(
-        'event',
-        'page_view',
-        expect.objectContaining({ page_path: '/', page_title: document.title }),
-      )
-    })
-  })
-
-  it('does not load analytics on embedded or private routes', () => {
-    mockUsePathname.mockReturnValue('/bargain/embed')
-    const gtag = jest.fn()
-    Object.defineProperty(window, 'gtag', { value: gtag, configurable: true, writable: true })
-
-    const { container } = render(<GoogleAnalytics />)
-
-    expect(container.firstChild).toBeNull()
-    expect(gtag).not.toHaveBeenCalled()
+    expect(GOOGLE_TAG_CONTAINER_ID).toBe('GTM-NHW844VQ')
+    expect(GA_MEASUREMENT_ID).toBe('G-KJQREX1JDN')
+    expect(container.querySelectorAll('script')).toHaveLength(2)
+    expect(html).toContain('https://www.googletagmanager.com/gtm.js?id=GTM-NHW844VQ')
+    expect(html).toContain("window.dataLayer = window.dataLayer || []")
+    expect(html).toContain("gtag('js', new Date())")
+    expect(html).not.toContain('G-K6JRGC3MMC')
+    expect(html).not.toContain('googletagmanager.com/gtag/js?id=')
   })
 })

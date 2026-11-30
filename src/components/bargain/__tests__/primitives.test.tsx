@@ -191,6 +191,31 @@ describe('PriceBreakdown (truthful item + shipping total)', () => {
     expect(container.textContent).not.toMatch(/[\uD83C-\uDBFF\uDC00-\uDFFF]/)
   })
 
+  it('derives item + shipping from the displayed price, never from a stale server total', () => {
+    const { container } = render(
+      <PriceBreakdown
+        t={t}
+        currencySymbol="₹"
+        listedPrice={1008.95}
+        currentPrice={null}
+        priceLabel="counterOffer"
+        shipping={{
+          subtotal: 629.95,
+          shippingCost: 0,
+          total: 629.95,
+          freeShipping: false,
+          remainingForFreeShipping: 0,
+          unitsForFreeShipping: null,
+          upsell: null,
+        }}
+        payment={null}
+      />,
+    )
+
+    expect(container.textContent).toContain('₹1,008.95')
+    expect(container.textContent).not.toContain('₹629.95')
+  })
+
   it('hides payment guidance when the shopper has already chosen prepaid', () => {
     const { container } = render(
       <PriceBreakdown

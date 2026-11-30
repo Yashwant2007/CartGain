@@ -22,6 +22,7 @@ import {
   REQUEST_TIMEOUT_MS,
   THINKING_DELAY_MS,
   TICK_MS,
+  useCompactChatLayout,
   useConversationAutoScroll,
   wait,
 } from '@/components/bargain/conversation-utils'
@@ -97,6 +98,9 @@ type Props = {
   avatarVariant?: AvatarVariant
   maxAttempts?: number
   minProfitPercent?: number
+  cartToken?: string
+  customerEmail?: string
+  cartContext?: unknown
   /** Active daily-goal preview (from /api/bargain/config or a demo turn). */
   goal?: BargainDemoGoal
 }
@@ -119,12 +123,16 @@ export default function StorefrontBargainWidget({
   avatarVariant = 'morgan',
   maxAttempts = 3,
   minProfitPercent = 25,
+  cartToken,
+  customerEmail,
+  cartContext,
   goal: goalProp,
 }: Props) {
   const rootRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const composerInputRef = useRef<HTMLInputElement>(null)
   const customerTypingRef = useRef(false)
+  const composingRef = useRef(false)
 
   const isCart = line.kind === 'cart'
   const productId = !isCart ? line.id : null
@@ -148,6 +156,7 @@ export default function StorefrontBargainWidget({
   const [discountCode, setDiscountCode] = useState<string | null>(null)
   const [purchaseUrl, setPurchaseUrl] = useState<string | null>(null)
   const [codeSaved, setCodeSaved] = useState(false)
+  const [quoteToken, setQuoteToken] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
@@ -164,6 +173,7 @@ export default function StorefrontBargainWidget({
   // The "thinking" dots are held back until the delivered tick has landed, so
   // the sequence reads naturally: message → delivered tick → thinking → reply.
   const [showThinking, setShowThinking] = useState(false)
+  const compactChat = useCompactChatLayout()
   const {
     unread: conversationUnread,
     handleScroll: handleConversationScroll,
@@ -185,10 +195,13 @@ export default function StorefrontBargainWidget({
   const minPrice = Math.round(originalPrice * (1 - minProfitPercent / 100) * 100) / 100
   const title = isCart ? t('yourCartOrder') : line.title
 
-  const announceHeight = useCallback(() => {
+  const lastAnnouncedHeightRef = useRef<number | null>(null)
+  const announceHeight = useCallback((force = false) => {
     const el = rootRef.current
     if (!el) return
     const h = Math.ceil(el.getBoundingClientRect().height)
+    if (!force && lastAnnouncedHeightRef.current === h) return
+    lastAnnouncedHeightRef.current = h
     try {
       window.parent?.postMessage({ type: 'cg_resize', height: h }, '*')
     } catch {}
@@ -196,10 +209,10 @@ export default function StorefrontBargainWidget({
 
   useEffect(() => {
     const onMsg = (e: MessageEvent) => {
-      if (e.data && e.data.type === 'cg_get_height') announceHeight()
+      if (e.data && e.data.type === 'cg_get_height') announceHeight(true)
     }
     window.addEventListener('message', onMsg)
-    const ro = new ResizeObserver(announceHeight)
+    const ro = new ResizeObserver(() => announceHeight())
     if (rootRef.current) ro.observe(rootRef.current)
     announceHeight()
     setTimeout(announceHeight, 300)
@@ -297,7 +310,7 @@ export default function StorefrontBargainWidget({
   }, [])
 
   const handleSend = async () => {
-    if (!input.trim() || loading || busyRef.current) return
+    if (!input.trim() || loading || busyRef.current || composingRef.current) return
     customerTypingRef.current = false
     const userText = input.trim()
     requestAbortRef.current?.abort()
@@ -427,6 +440,7 @@ export default function StorefrontBargainWidget({
         setStep('deal')
         setFinalPrice(data.counterOffer ?? offer)
         setDiscountCode(null)
+        setQuoteToken(null)
         setCodeSaved(false)
       } else if (ended === 'rejected') {
         setStep('rejected')
@@ -519,6 +533,7 @@ export default function StorefrontBargainWidget({
         setStep('deal')
         setFinalPrice(result.counterOffer ?? offer)
         setDiscountCode(null)
+        setQuoteToken(null)
         setCodeSaved(false)
       } else {
         setStep('chat')
@@ -567,18 +582,54 @@ export default function StorefrontBargainWidget({
     const controller = new AbortController()
     const requestTimer = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
     try {
+      const discountPercent = Math.round((1 - finalPrice / originalPrice) * 100)
+      const quotePayload = {
+        shopDomain: shop,
+        platform: 'shopify',
+        productId: isCart ? null : productId,
+        variantId: isCart ? null : variantId,
+        cartToken,
+        customerEmail,
+        finalPrice,
+        discountPercent,
+        ...(cartContext ? { cartContext } : {}),
+      }
+      const quoteRes = await fetch(`/api/bargain/checkout-quote`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify(quotePayload),
+      })
+      const quoteData = await quoteRes.json()
+      if (!quoteRes.ok) {
+        if (quoteRes.status === 402) {
+          setError(t('negotiationEnded'))
+          return
+        }
+        throw new Error(quoteData.message || 'Could not confirm your negotiated price')
+      }
+      if (typeof quoteData.quoteToken !== 'string' || !quoteData.quoteToken) {
+        throw new Error('The negotiated price could not be secured')
+      }
+      setQuoteToken(quoteData.quoteToken)
+
       const res = await fetch(`/api/bargain/checkout-accept`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         signal: controller.signal,
         body: JSON.stringify({
           shopDomain: shop,
+          platform: 'shopify',
           shopifyProductId: isCart ? null : productId,
           variantId: isCart ? null : variantId,
-          originalPrice,
-          finalPrice,
-          discountPercent: Math.round((1 - finalPrice / originalPrice) * 100),
-          ...(discountCode ? { code: discountCode } : {}),
+          cartToken,
+          customerEmail,
+          originalPrice: quoteData.originalPrice,
+          finalPrice: quoteData.finalPrice,
+          discountPercent: quoteData.discountPercent ?? discountPercent,
+          code: quoteData.discountCode,
+          quoteToken: quoteData.quoteToken,
+          ...(cartContext ? { cartContext } : {}),
         }),
       })
       const data = await res.json()
@@ -629,7 +680,9 @@ export default function StorefrontBargainWidget({
           bubble entrance keep the negotiation feeling quick and professional. */}
       <style dangerouslySetInnerHTML={{ __html: `
         .cgf-msg { animation: cgfMsgIn 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) }
-        .cgf-chat-log { background: linear-gradient(180deg, #f8fafc 0%, #ffffff 18%, #ffffff 100%); border-radius: 12px; padding: 12px; scrollbar-width: thin; scrollbar-color: #c7d2fe transparent }
+        .cgf-conversation-shell { min-width: 0; min-height: 0 }
+        .cgf-conversation-shell > :not(.cgf-chat-log) { flex-shrink: 0 }
+        .cgf-chat-log { background: linear-gradient(180deg, #f8fafc 0%, #ffffff 18%, #ffffff 100%); border-radius: 12px; padding: 12px; scrollbar-width: thin; scrollbar-color: #c7d2fe transparent; min-height: 0; overscroll-behavior: contain }
         .cgf-chat-log::-webkit-scrollbar { width: 7px }
         .cgf-chat-log::-webkit-scrollbar-thumb { background: #c7d2fe; border-radius: 999px }
         .cgf-bubble { max-width: calc(100% - 1.5rem); box-shadow: 0 2px 8px rgba(15,23,42,0.04) }
@@ -686,6 +739,7 @@ export default function StorefrontBargainWidget({
       )}
 
       <div className="cgf-conversation-shell flex items-stretch" data-cgf-conversation-shell="">
+        {!compactChat && (
         <ShopkeeperStage
           side
           personality={avatarPersonality}
@@ -705,6 +759,7 @@ export default function StorefrontBargainWidget({
           targetRef={scrollRef}
           forbiddenRefs={[composerInputRef]}
         />
+        )}
 
         <div className="min-w-0 flex-1">
           {step === 'intro' && (
@@ -863,7 +918,10 @@ export default function StorefrontBargainWidget({
                 }
               }}
               onBlur={() => { customerTypingRef.current = false }}
+              onCompositionStart={() => { composingRef.current = true }}
+              onCompositionEnd={() => { composingRef.current = false }}
               onKeyDown={(e) => {
+                if (composingRef.current || e.nativeEvent.isComposing || e.keyCode === 229) return
                 if (e.key !== 'Enter') return
                 e.preventDefault()
                 void handleSend()

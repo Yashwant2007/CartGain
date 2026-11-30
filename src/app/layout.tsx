@@ -72,6 +72,7 @@ export default async function RootLayout({
   return (
     <html lang="en">
       <head>
+        <GoogleAnalytics />
         <meta charSet="utf-8" />
         {shopifyApiKey ? (
           <>
@@ -228,7 +229,6 @@ export default async function RootLayout({
         />
       </head>
       <body className="font-sans bg-gradient-to-br from-slate-950 via-blue-950 to-slate-900">
-        <GoogleAnalytics />
         <ClientErrorBoundary>
           <Providers>
             <EmbeddedAuthBootstrap />

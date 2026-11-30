@@ -253,6 +253,40 @@ describe('offer route value clarification', () => {
     expect(trackMock).not.toHaveBeenCalledWith(expect.objectContaining({ name: 'cartgain_value_budget_clarification' }))
   })
 
+  it('never bases the public shipping total on an offer the shopkeeper did not accept', async () => {
+    prismaMock.bargainConfig.findUnique.mockResolvedValue({
+      enabled: true,
+      maxAttempts: 5,
+      aiPersona: 'friendly_shopkeeper',
+      language: 'auto',
+      recommendationsEnabled: false,
+      alternativeRecommendationsEnabled: false,
+      bundleNegotiationEnabled: false,
+      shippingAwareEnabled: true,
+      shippingFlatCost: 49,
+      freeShippingThreshold: null,
+    })
+    negotiateMock.mockResolvedValue({
+      reply: 'Let me think about that.',
+      decision: 'chat',
+      counterOffer: null,
+      tactic: 'chat',
+      sentiment: 'neutral',
+      metadata: {},
+    })
+
+    const res = await POST(request('can you do ₹700?', 'turn-shipping-basis-1'))
+    const body = await res.json()
+
+    expect(res.status).toBe(200)
+    expect(body.counterOffer).toBeNull()
+    expect(body.shipping).toMatchObject({
+      subtotal: 3499,
+      shippingCost: 49,
+      total: 3548,
+    })
+  })
+
   it('does not expose internal objection reasoning or pricing internals', async () => {
     const res = await POST(request('is it worth the price', 'turn-value-4'))
     const body = await res.json()

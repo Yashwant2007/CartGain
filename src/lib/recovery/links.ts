@@ -6,7 +6,7 @@
  * redirect decides where "the sale" actually continues:
  *
  *   cart     → our branded recovery page (cart + checkout + bargain widget)
- *   bargain  → the merchant store with the negotiation drawer already open
+ *   bargain  → our branded recovery page with the negotiation panel already open
  *   checkout → the store's own cart/checkout with the code pre-applied
  *
  * Keeping the builders here means the job, the email template and the WhatsApp
@@ -162,16 +162,20 @@ export function buildPlatformCheckoutLink(opts: {
 }
 
 /**
- * A tracked bargain link lands on the merchant's storefront cart, not straight
- * into Shopify checkout. `storefront=true` keeps Shopify on the cart page where
- * the theme controller opens the negotiation drawer on `cg_bargain`; the iframe
- * receives `open=1` and auto-starts the real chat.
+ * A tracked bargain link lands on our cart page with the negotiation panel open,
+ * independent of the merchant theme. Without a cart id this legacy deep link
+ * falls back to the merchant storefront cart with `cg_bargain=open`.
  */
 export function buildPlatformBargainLink(opts: {
   platform?: string | null
   domain: string
   items?: unknown
+  appUrl?: string | null
+  cartId?: string
 }): string {
+  if (opts.cartId) {
+    return `${recoveryAppBase(opts.appUrl)}/cart/${encodeURIComponent(opts.cartId)}?focus=bargain#bargain`
+  }
   const domain = normalizeDomain(opts.domain)
   if (opts.platform === 'woocommerce') {
     const productId = firstWooProductId(opts.items)

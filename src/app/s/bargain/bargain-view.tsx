@@ -125,6 +125,18 @@ function PageContent() {
 
   const items = useCartItems(params.get('items'))
   const total = parseFloat(params.get('total') || '0') || 0
+  const cartToken = params.get('cartToken') || params.get('cart') || undefined
+  const customerEmail = params.get('email') || undefined
+  const cartContext = useMemo(() => {
+    const raw = params.get('cartContext')
+    if (!raw) return undefined
+    try {
+      const parsed = JSON.parse(raw)
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : undefined
+    } catch {
+      return undefined
+    }
+  }, [params])
 
   const line = useMemo(() => {
     if (mode === 'item') {
@@ -228,6 +240,9 @@ function PageContent() {
           language={storeCfg.language}
           maxAttempts={storeCfg.maxAttempts}
           minProfitPercent={storeCfg.minProfitPercent}
+          cartToken={cartToken}
+          customerEmail={customerEmail}
+          cartContext={cartContext}
           goal={storeCfg.goal}
         />
       </Shell>
@@ -243,6 +258,9 @@ function PageContent() {
         line={line}
         checkoutUrl={checkoutUrl}
         avatarVariant={storeCfg.avatarVariant}
+        cartToken={cartToken}
+        customerEmail={customerEmail}
+        cartContext={cartContext}
         goal={storeCfg.goal}
       />
     </Shell>

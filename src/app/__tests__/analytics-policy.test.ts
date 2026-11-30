@@ -4,10 +4,16 @@ import { join } from 'node:path'
 const root = join(process.cwd())
 
 describe('analytics policy assets', () => {
-  it('allows Google Analytics origins in the public CSP', () => {
+  it('allows Google Analytics origins in the public and widget CSPs', () => {
     const config = readFileSync(join(root, 'next.config.js'), 'utf8')
-    expect(config).toContain('https://www.googletagmanager.com')
-    expect(config).toContain('https://www.google-analytics.com')
+    expect(config.match(/https:\/\/www\.googletagmanager\.com/g)).toHaveLength(2)
+    expect(config.match(/https:\/\/www\.google-analytics\.com/g)).toHaveLength(2)
+  })
+
+  it('renders the Google tag once at the start of head', () => {
+    const layout = readFileSync(join(root, 'src', 'app', 'layout.tsx'), 'utf8')
+    expect(layout).toMatch(/<head>\s*<GoogleAnalytics \/>/)
+    expect(layout.match(/<GoogleAnalytics \/>/g)).toHaveLength(1)
   })
 
   it('publishes llms.txt with markdown links', () => {

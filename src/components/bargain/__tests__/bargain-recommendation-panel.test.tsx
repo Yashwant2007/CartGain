@@ -140,7 +140,7 @@ describe('BargainRecommendationPanel', () => {
     expect(group.getAttribute('data-cg-recommendation-panel')).toBe('true')
     fireEvent.click(screen.getByRole('button', { name: '2 better matches found' }))
     const list = container.querySelector('[data-cg-recommendation-panel] > div:last-child') as HTMLElement
-    expect(list.style.maxHeight).toBe('min(180px, 28dvh)')
+    expect(list.style.maxHeight).toBe('min(180px, 28lvh)')
     expect(screen.getByText('Alpha Runner')).toBeTruthy()
     expect(screen.getByText('Beta Tee')).toBeTruthy()
     expect(screen.queryByText('Delta Cap')).toBeNull()

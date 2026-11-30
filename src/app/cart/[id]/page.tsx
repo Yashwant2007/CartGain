@@ -1,4 +1,3 @@
-import Image from 'next/image'
 import Link from 'next/link'
 import prisma from '@/lib/db'
 import { notFound } from 'next/navigation'
@@ -8,8 +7,11 @@ import CaptureCustomerContact from './CaptureCustomerName'
 import { getExperienceConfig } from '@/lib/bargain/experience/config'
 import { getAbandonedBargainContextForCartToken } from '@/lib/bargain/hooks'
 import { fetchShopifyProductDetail } from '@/lib/shopify'
+import { getWooCommerceProductFacts } from '@/lib/woocommerce/bargain-adapter'
 import { buildPlatformCheckoutLink } from '@/lib/recovery/links'
 import { createNoIndexMetadata } from '@/lib/seo'
+import { normalizeCartContext } from '@/lib/bargain/cart-context'
+import { createCartContextAuthToken } from '@/lib/bargain/cart-context-auth'
 
 export const dynamic = 'force-dynamic'
 
@@ -25,6 +27,17 @@ const CURRENCY_SYMBOLS: Record<string, string> = {
 
 function getSymbol(currency: string): string {
   return CURRENCY_SYMBOLS[currency?.toUpperCase()] || currency || '₹'
+}
+
+function safeImageUrl(value: unknown): string | null {
+  if (typeof value !== 'string' || !value.trim()) return null
+  try {
+    const url = new URL(value)
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null
+    return url.href.replace(/"/g, '%22')
+  } catch {
+    return null
+  }
 }
 
 export default async function CartRecoveryPage({
@@ -52,6 +65,7 @@ export default async function CartRecoveryPage({
     shopifyProductId: item.shopifyProductId || item.productId || item.product_id || '',
     variantId: item.variantId || item.variationId || item.variation_id || null,
     image: item.image || item.imageUrl || item.image_url || 'https://via.placeholder.com/64',
+    price: Number(item.price ?? item.finalPrice ?? item.unitPrice ?? 0) || 0,
   }))
   const storeId = cart.store.id
   const checkoutUrl = buildPlatformCheckoutLink({
@@ -69,6 +83,11 @@ export default async function CartRecoveryPage({
   const { config: experience } = await getExperienceConfig(storeId, 'published').catch(() => ({
     config: null,
   }))
+  const bargainConfig = await prisma.bargainConfig.findUnique({ where: { storeId } }).catch(() => null)
+  const bargainPersona = experience?.personality
+    || bargainConfig?.shopkeeperPersonality
+    || bargainConfig?.aiPersona
+    || undefined
 
   // Calculate per-item price for bargain widget
   const itemCount = items.length || 1
@@ -81,10 +100,59 @@ export default async function CartRecoveryPage({
   // Fetch the primary product's live description so the recovery link really
   // shows the item, not just a title and a price.
   const firstProductId = items?.[0]?.shopifyProductId
-  const productDetail = firstProductId && !isWooCommerce
+  const shopifyProductDetail = firstProductId && !isWooCommerce
     ? await fetchShopifyProductDetail(cart.store, firstProductId).catch(() => null)
     : null
-  const productDescription = productDetail?.body_plain?.trim() || null
+  const wooProductFacts = firstProductId && isWooCommerce
+    ? await getWooCommerceProductFacts({
+        store: cart.store,
+        productId: firstProductId,
+        variantId: items?.[0]?.variantId ?? null,
+        fallbackPrice: perItemPrice,
+      }).catch(() => null)
+    : null
+  const productDescription = shopifyProductDetail?.body_plain?.trim() || wooProductFacts?.description || null
+  const productDetailTitle = shopifyProductDetail?.title || wooProductFacts?.title || null
+
+  const requestedCartMode = 'cart_percentage'
+  const cartLines = items.slice(0, 8).flatMap((item: any, index: number) => {
+    const quantity = Math.max(1, Math.floor(Number(item.quantity) || 1))
+    const unitPrice = Math.round(Number(item.price) * 100) / 100
+    if (!(unitPrice > 0)) return []
+    return [{
+      lineId: String(item.id ?? item.shopifyProductId ?? `line-${index}`),
+      productId: String(item.shopifyProductId || ''),
+      variantId: item.variantId ? String(item.variantId) : null,
+      title: String(item.name ?? item.title ?? 'Item'),
+      quantity,
+      unitPrice,
+      lineTotal: Math.round(unitPrice * quantity * 100) / 100,
+    }]
+  })
+  const cartSubtotal = Math.round(cartLines.reduce((sum: number, line: any) => sum + line.lineTotal, 0) * 100) / 100
+  const baseCartContext = normalizeCartContext({
+    platform: isWooCommerce ? 'woocommerce' : 'shopify',
+    cartToken: cart.cartId,
+    cartId: cart.id,
+    storeId,
+    currency: cart.currency || cart.store.currency || 'INR',
+    mode: requestedCartMode,
+    lines: cartLines,
+    subtotal: cartSubtotal,
+    totalValue: Number(cart.totalValue) || cartSubtotal,
+    discountCodes: [],
+    customerEmail: cart.customerEmail || null,
+    customerPhone: cart.customerPhone || null,
+    customerId: null,
+    source: 'server',
+    config: { bundleOffersEnabled: true, cartWideBargainingEnabled: true },
+  })
+  const cartContextForWidget = baseCartContext
+    ? {
+        ...baseCartContext,
+        authToken: createCartContextAuthToken(baseCartContext, requestedCartMode),
+      }
+    : null
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-950 via-blue-950 to-slate-900">
@@ -129,15 +197,21 @@ export default async function CartRecoveryPage({
           platform={isWooCommerce ? 'woocommerce' : 'shopify'}
           shopifyProductId={items?.[0]?.shopifyProductId || ''}
           variantId={items?.[0]?.variantId || undefined}
-          originalPrice={perItemPrice}
+          originalPrice={cartSubtotal > 0 ? cartSubtotal : perItemPrice}
           currency={cart.currency || 'INR'}
           cartToken={cart.cartId}
           customerEmail={cart.customerEmail || undefined}
           customerName={cart.customerName || undefined}
           customerPhone={cart.customerPhone || undefined}
-          productTitle={items.length > 0 ? items[0]?.name : 'Product'}
+          productTitle={items.length > 1 ? `Your cart (${items.length} items)` : (items[0]?.name || 'Product')}
+          language={bargainConfig?.language || undefined}
+          persona={bargainPersona}
+          maxAttempts={bargainConfig?.maxAttempts ?? undefined}
           experience={experience ?? undefined}
-          invitationFirst={Boolean(experience)}
+          invitationFirst={!focusBargain && Boolean(experience)}
+          mode="cart"
+          cartContext={cartContextForWidget}
+          productDescription={productDescription ?? undefined}
         />
 
         <div className="bg-slate-800/50 border border-blue-700/30 rounded-2xl p-6 sm:p-8">
@@ -157,7 +231,7 @@ export default async function CartRecoveryPage({
           {productDescription && (
             <div className="mb-6 p-4 rounded-xl bg-slate-900/40 border border-blue-700/20">
               <div className="text-xs uppercase tracking-wide text-blue-300/60 mb-1">
-                {productDetail?.title || 'About this item'}
+                {productDetailTitle || 'About this item'}
               </div>
               <p className="text-sm text-blue-100/90 leading-relaxed line-clamp-4">{productDescription}</p>
             </div>
@@ -169,12 +243,16 @@ export default async function CartRecoveryPage({
             ) : (
               items.map((item: any, i: number) => (
                 <div key={i} className="flex items-center gap-4 p-4 bg-slate-700/40 rounded-xl border border-blue-700/20">
-                  <Image
-                    src={item.image || 'https://via.placeholder.com/64'}
-                    alt={item.name}
-                    width={64}
-                    height={64}
-                    className="w-16 h-16 object-cover rounded-lg"
+                  <div
+                    role="img"
+                    aria-label={item.name}
+                    className="w-16 h-16 rounded-lg bg-slate-600/60 shrink-0"
+                    style={(() => {
+                      const src = safeImageUrl(item.image)
+                      return src
+                        ? { backgroundImage: `url("${src}")`, backgroundSize: 'cover', backgroundPosition: 'center' }
+                        : undefined
+                    })()}
                   />
                   <div className="flex-1 min-w-0">
                     <p className="font-medium text-white truncate">{item.name}</p>

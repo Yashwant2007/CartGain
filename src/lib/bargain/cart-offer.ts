@@ -1,4 +1,5 @@
 import type { BargainCartMode, CartContext } from '@/lib/bargain/cart-context'
+import { extractPrice } from '@/lib/bargain/text'
 
 export type CartOfferKind = 'percentage' | 'fixed' | 'bundle'
 
@@ -31,6 +32,11 @@ export interface CartOffer {
   paymentSurcharge: number
   payableTotal: number
   lineAdjustments: CartLineAdjustment[]
+}
+
+export interface CartOfferRequest {
+  requestedPercent: number | null
+  requestedAmount: number | null
 }
 
 export type CartOfferFailureReason =
@@ -74,6 +80,41 @@ function amountOr(value: unknown, fallback: number): number | null {
 
 function failure(reason: CartOfferFailureReason): CartOfferResult {
   return { ok: false, reason }
+}
+
+export function parseCartOfferRequest(
+  text: string,
+  subtotal: number,
+  fallbackPercent: number,
+): CartOfferRequest {
+  const fallback = Number.isFinite(fallbackPercent)
+    ? Math.min(90, Math.max(1, fallbackPercent))
+    : 10
+  const normalized = typeof text === 'string' ? text : ''
+  const percentMatch = normalized.match(/(\d{1,2}(?:\.\d{1,2})?)\s*(?:%|percent\b)/i)
+  if (percentMatch) {
+    const percent = round2(Number(percentMatch[1]))
+    if (percent >= 1 && percent <= 90) {
+      return { requestedPercent: percent, requestedAmount: null }
+    }
+  }
+
+  const discountMatch = normalized.match(/(?:₹|rs\.?|inr|\$|usd)?\s*([\d,]+(?:\.\d{1,2})?)\s*(?:off|discount|less)\b/i)
+    ?? normalized.match(/\b(?:discount|off|less)\s+(?:of|by)?\s*(?:₹|rs\.?|inr|\$|usd)?\s*([\d,]+(?:\.\d{1,2})?)/i)
+  if (discountMatch) {
+    const amount = round2(Number(discountMatch[1].replace(/,/g, '')))
+    if (Number.isFinite(amount) && amount > 0 && amount <= subtotal) {
+      return { requestedPercent: null, requestedAmount: amount }
+    }
+  }
+
+  const raw = extractPrice(normalized)
+  const totalCue = /\b(?:pay|total|final|overall|for\s+all|for\s+the\s+whole|for\s+everything|all\s+together|whole\s+cart|cart\s+total)\b/i
+    .test(normalized)
+  if (totalCue && raw != null && Number.isFinite(raw) && raw > 0 && raw <= subtotal) {
+    return { requestedPercent: fallback, requestedAmount: round2(subtotal - raw) }
+  }
+  return { requestedPercent: null, requestedAmount: null }
 }
 
 function allocateDiscount(target: number, weights: number[]): number[] {
@@ -222,7 +263,8 @@ export function computeCartOffer(input: CartOfferInput): CartOfferResult {
 export function formatCartOfferSummary(offer: CartOffer | null | undefined): string {
   if (!offer || !Number.isFinite(offer.finalTotal)) return 'Cart offer unavailable.'
   const label = Number.isFinite(offer.percentOff) ? `${round2(offer.percentOff)}% off` : 'Cart offer'
-  return `${label}: ${offer.discountAmount.toFixed(2)} saved, ${offer.finalTotal.toFixed(2)} total before any shipping or payment charges.`
+  const itemLabel = offer.quantity === 1 ? 'item' : 'items'
+  return `${label} on all ${offer.quantity} ${itemLabel}: ${offer.discountAmount.toFixed(2)} saved, ${offer.finalTotal.toFixed(2)} total before shipping or payment charges. You can review the available payment options at checkout.`
 }
 
 export function assertCartOfferIntegrity(offer: CartOffer | null | undefined): boolean {

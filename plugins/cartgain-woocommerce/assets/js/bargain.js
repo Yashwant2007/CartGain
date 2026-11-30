@@ -143,7 +143,7 @@
         drawerFrame.className = 'cartgain-bargain__frame cartgain-bargain-drawer__frame';
         drawerFrame.title = 'CartGain price negotiation';
         drawerFrame.setAttribute('allow', 'forms; clipboard-write; clipboard-read');
-        drawerFrame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox');
+        drawerFrame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-top-navigation');
         drawerFrame.setAttribute('referrerpolicy', 'origin');
         drawerFrame.setAttribute('src', drawerSrc(inlineFrame.getAttribute('src') || inlineFrame.src));
         drawerFrame.setAttribute('data-cg-drawer-source', inlineFrame.getAttribute('src') || inlineFrame.src);

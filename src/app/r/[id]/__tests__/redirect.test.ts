@@ -50,11 +50,9 @@ describe('GET /r/[id] — recovery redirect', () => {
     expect(location(res)).toBe('https://cart-gain.com/cart/cart_1')
   })
 
-  it('opens the bargain panel on the merchant store', async () => {
+  it('opens the bargain panel on the branded recovery page', async () => {
     const res = await GET(request('?c=whatsapp&to=bargain'), { params: { id: 'cart_1' } })
-    expect(location(res)).toBe(
-      'https://shop.myshopify.com/cart/68562917032215:1?storefront=true&cg_bargain=open'
-    )
+    expect(location(res)).toBe('https://cart-gain.com/cart/cart_1?focus=bargain#bargain')
   })
 
   it('sends checkout clicks to the store with the code applied', async () => {

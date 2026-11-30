@@ -125,13 +125,15 @@ export const bargainStartSchema = z.object({
   customerEmail: z.string().email().optional().or(z.literal('')),
   customerPhone: z.string().max(20).optional().or(z.literal('')),
   customerName: z.string().max(200).optional().or(z.literal('')),
-  customerFingerprint: z.string().min(8, 'customerFingerprint is required').max(128).optional(),
+    customerFingerprint: z.string().min(8, 'customerFingerprint is required').max(128).optional(),
   sessionToken: z.string().max(500).optional(),
   platform: z.enum(['shopify', 'woocommerce']).optional(),
   cartContext: z.unknown().optional(),
+  productDescription: z.string().max(5000).optional(),
 })
 
-export type BargainStartInput = z.infer<typeof bargainStartSchema>
+export type BargainStartInput
+ = z.infer<typeof bargainStartSchema>
 
 export const bargainOfferSchema = z.object({
   sessionId: z.string().min(1, 'sessionId is required').max(100),

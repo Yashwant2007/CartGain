@@ -5,6 +5,7 @@ import {
 } from '@/lib/bargain/cart-context'
 import { fetchShopifyProductPrice } from '@/lib/shopify'
 import { getWooCommerceProductFacts } from '@/lib/woocommerce/bargain-adapter'
+import { verifyCartContextAuthToken } from '@/lib/bargain/cart-context-auth'
 
 export interface VerifyCartContextOptions {
   store: any
@@ -22,18 +23,34 @@ function modeConfig(config: any): CartModeConfig {
   return { bundleOffersEnabled: enabled, cartWideBargainingEnabled: enabled }
 }
 
+const SIGNED_MODE_CONFIG: CartModeConfig = {
+  bundleOffersEnabled: true,
+  cartWideBargainingEnabled: true,
+}
+
 export async function resolveVerifiedCartContext(
   raw: unknown,
   options: VerifyCartContextOptions,
 ): Promise<CartContext | null> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
-  const config = modeConfig(options.config)
-  const context = normalizeCartContext({ ...(raw as Record<string, unknown>), config, source: 'client' })
-  if (!context || context.mode === 'product_only') return null
-  if (options.expectedCartToken && context.cartToken && context.cartToken !== options.expectedCartToken) {
+  const record = raw as Record<string, unknown>
+  const merchantConfig = modeConfig(options.config)
+  const baseContext = normalizeCartContext({ ...record, config: merchantConfig, source: 'client' })
+  if (!baseContext || baseContext.lines.length === 0 || baseContext.lines.length > 8) return null
+  if (options.expectedCartToken && baseContext.cartToken && baseContext.cartToken !== options.expectedCartToken) {
     return null
   }
-  if (context.lines.length === 0 || context.lines.length > 8) return null
+  const requestedMode = record.mode ?? record.requestedMode
+  const signed = verifyCartContextAuthToken(
+    record.authToken ?? record.signature,
+    baseContext,
+    requestedMode,
+  )
+  const config = signed ? SIGNED_MODE_CONFIG : merchantConfig
+  const context = signed
+    ? normalizeCartContext({ ...record, config, source: 'client' })
+    : baseContext
+  if (!context || context.mode === 'product_only') return null
 
   const checkedLines = await Promise.all(context.lines.map(async (line) => {
     const productId = line.productId || line.variantId

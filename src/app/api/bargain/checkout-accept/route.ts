@@ -53,8 +53,13 @@ async function cartQuoteStillValid(opts: {
 }): Promise<boolean> {
   const storedContext = opts.conditions.cartContext
   if (!storedContext || typeof storedContext !== 'object' || Array.isArray(storedContext)) return false
+  const authToken = typeof opts.conditions.authToken === 'string' ? opts.conditions.authToken : null
   const verified = await resolveVerifiedCartContext(
-    { ...(storedContext as Record<string, unknown>), source: 'client' },
+    {
+      ...(storedContext as Record<string, unknown>),
+      ...(authToken ? { authToken } : {}),
+      source: 'client',
+    },
     {
       store: opts.store,
       platform: opts.platform,

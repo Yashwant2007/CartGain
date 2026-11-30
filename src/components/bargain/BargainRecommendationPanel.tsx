@@ -253,7 +253,7 @@ export default function BargainRecommendationPanel({
       </button>
       {expanded && (
         <div style={{
-          maxHeight: 'min(180px, 28dvh)', overflowY: 'auto', overscrollBehavior: 'contain',
+          maxHeight: 'min(180px, 28lvh)', overflowY: 'auto', overscrollBehavior: 'contain',
           display: 'flex', flexDirection: 'column', gap: 7,
           padding: '8px 10px 10px', minWidth: 0,
         }}>

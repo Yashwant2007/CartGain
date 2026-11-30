@@ -306,9 +306,9 @@ export function PriceBreakdown({
   const round2 = (n: number) => Math.round(n * 100) / 100
   const fmt = (n: number) => `${currencySymbol}${round2(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
   const effective = currentPrice ?? listedPrice
-  const subtotal = shipping?.subtotal ?? effective
+  const subtotal = round2(effective)
   const shippingCost = shipping?.shippingCost ?? 0
-  const total = shipping?.total ?? round2(subtotal + shippingCost)
+  const total = round2(subtotal + shippingCost)
 
   return (
     <div role="group" aria-label={t('dealAtGlance')} style={{

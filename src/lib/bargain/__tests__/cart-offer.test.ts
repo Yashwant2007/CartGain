@@ -2,6 +2,7 @@ import { normalizeCartContext, type CartContext } from '@/lib/bargain/cart-conte
 import {
   computeCartOffer,
   formatCartOfferSummary,
+  parseCartOfferRequest,
   assertCartOfferIntegrity,
   type CartOfferInput,
 } from '@/lib/bargain/cart-offer'
@@ -139,6 +140,44 @@ describe('computeCartOffer — guards', () => {
     })
     expect(computeCartOffer(base({ floorTotal: NaN }))).toEqual({ ok: false, reason: 'INVALID_REQUEST' })
     expect(computeCartOffer(base({ mode: 'product_only' }))).toEqual({ ok: false, reason: 'INVALID_REQUEST' })
+  })
+})
+
+describe('parseCartOfferRequest', () => {
+  it('reads an explicit percentage off the whole cart', () => {
+    expect(parseCartOfferRequest('can you do 15% off the whole cart?', 1000, 10)).toEqual({
+      requestedPercent: 15,
+      requestedAmount: null,
+    })
+    expect(parseCartOfferRequest('give me 12 percent discount', 1000, 10)).toEqual({
+      requestedPercent: 12,
+      requestedAmount: null,
+    })
+  })
+
+  it('treats a total request as the final payable amount', () => {
+    expect(parseCartOfferRequest('₹850 for all of it', 1000, 10)).toEqual({
+      requestedPercent: 10,
+      requestedAmount: 150,
+    })
+    expect(parseCartOfferRequest('pay 900 total', 1000, 10)).toEqual({
+      requestedPercent: 10,
+      requestedAmount: 100,
+    })
+  })
+
+  it('treats an explicit discount amount as the discount, not the payable total', () => {
+    expect(parseCartOfferRequest('take ₹150 off', 1000, 10)).toEqual({
+      requestedPercent: null,
+      requestedAmount: 150,
+    })
+  })
+
+  it('falls back when the shopper gives no numeric target', () => {
+    expect(parseCartOfferRequest('that is too costly', 1000, 10)).toEqual({
+      requestedPercent: null,
+      requestedAmount: null,
+    })
   })
 })
 

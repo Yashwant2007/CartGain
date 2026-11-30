@@ -15,7 +15,7 @@ export const dynamic = 'force-dynamic'
  * the right place:
  *
  *   (default)  → our branded cart page: items, checkout button, bargain widget
- *   to=bargain → the merchant store with the negotiation drawer already open
+ *   to=bargain → our cart page with the negotiation panel already open
  *   to=checkout→ the store's own cart/checkout with the discount pre-applied
  *
  * This is what powers provable per-channel attribution ("WhatsApp drove X
@@ -91,6 +91,8 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       platform: cart.store.platform,
       domain: cart.store.domain,
       items: cart.items,
+      appUrl,
+      cartId: cart.id,
     })
   } else {
     destination = `${appUrl}/cart/${cartId}`

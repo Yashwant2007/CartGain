@@ -71,4 +71,27 @@ describe('useConversationAutoScroll', () => {
     })
     expect(el.scrollTop).toBe(200)
   })
+
+  it('does not scroll for thinking/activity changes while scrolled up', () => {
+    const el = scrollElement()
+    const ref = { current: el }
+    const { result, rerender } = renderHook(
+      ({ count, activityKey }) => useConversationAutoScroll({ scrollRef: ref, messageCount: count, activityKey }),
+      { initialProps: { count: 1, activityKey: false } },
+    )
+    expect(el.scrollTop).toBe(200)
+
+    el.scrollTop = 0
+    act(() => {
+      result.current.handleScroll({ currentTarget: el } as Parameters<typeof result.current.handleScroll>[0])
+    })
+    rerender({ count: 1, activityKey: true })
+    expect(el.scrollTop).toBe(0)
+    expect(result.current.unread).toBe(0)
+    rerender({ count: 1, activityKey: false })
+    expect(el.scrollTop).toBe(0)
+    rerender({ count: 2, activityKey: false })
+    expect(el.scrollTop).toBe(0)
+    expect(result.current.unread).toBe(1)
+  })
 })

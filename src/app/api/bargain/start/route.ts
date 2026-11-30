@@ -571,7 +571,10 @@ export async function POST(request: NextRequest) {
     const paymentConfig = normalizePaymentConfig(config as any)
     const shippingView = shippingConfig.enabled
       ? (() => {
-          const quote = computeShipping({ config: shippingConfig, unitPrice: originalPrice })
+          const quote = computeShipping({
+            config: shippingConfig,
+            unitPrice: bargainSession.finalPrice ?? originalPrice,
+          })
           return { ...quote, upsell: shippingUpsellLine(quote, currencySymbol, { config: shippingConfig }) }
         })()
       : null

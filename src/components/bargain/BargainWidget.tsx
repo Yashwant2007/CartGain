@@ -69,7 +69,9 @@ import {
   REQUEST_TIMEOUT_MS,
   THINKING_DELAY_MS,
   TICK_MS,
+  useCompactChatLayout,
   useConversationAutoScroll,
+  useVisualViewportMetrics,
   wait,
 } from '@/components/bargain/conversation-utils'
 
@@ -123,6 +125,7 @@ type Props = {
   customerPhone?: string
   customerName?: string
   productTitle?: string
+  productDescription?: string
   language?: string
   apiBase?: string
   linkout?: string
@@ -136,6 +139,7 @@ type Props = {
   /** Show the published invitation before the first chat turn. */
   invitationFirst?: boolean
   mode?: 'item' | 'cart'
+  cartContext?: unknown
   /**
    * How many offers the merchant allows in one session. Drives the round meter
    * only — it is a count, never a price. Omit and the meter simply does not
@@ -267,6 +271,8 @@ export default function BargainWidget({
   experience,
   invitationFirst = false,
   mode,
+  cartContext: initialCartContext,
+  productDescription,
   maxAttempts,
   view = 'inline',
   defaultOpen,
@@ -299,6 +305,8 @@ export default function BargainWidget({
   const greetTimerRef = useRef<number | null>(null)
   const checkoutTimerRef = useRef<number | null>(null)
   const checkoutCtaRef = useRef<HTMLAnchorElement | null>(null)
+  const autoCheckoutRef = useRef(false)
+  const openCheckoutRef = useRef<(url: string, topNavigation?: boolean) => void>(() => {})
   const greetShopkeeper = useCallback(() => {
     if (typeof window === 'undefined') return
     if (greetTimerRef.current) window.clearTimeout(greetTimerRef.current)
@@ -349,6 +357,7 @@ export default function BargainWidget({
   const [expiresAt, setExpiresAt] = useState<string | null>(null)
   const [timeLeft, setTimeLeft] = useState<number | null>(null)
   const [copied, setCopied] = useState(false)
+  const [showAcceptedCode, setShowAcceptedCode] = useState(false)
   const [returning, setReturning] = useState(false)
   const [endedReason, setEndedReason] = useState<'accepted' | 'rejected' | 'expired' | 'abandoned' | 'optout' | 'human_support' | null>(null)
   const [floorReached, setFloorReached] = useState(false)
@@ -395,7 +404,7 @@ export default function BargainWidget({
   // the START call instead of the default variant.
   const [productPending, setProductPending] = useState(isDrawer)
   const [identityName, setIdentityName] = useState<string | null>(customerName ?? null)
-  const [cartContext, setCartContext] = useState<unknown>(null)
+  const [cartContext, setCartContext] = useState<unknown>(initialCartContext ?? null)
 
   const livePrice = productCtx.price
 
@@ -484,6 +493,7 @@ export default function BargainWidget({
   const requestAbortRef = useRef<AbortController | null>(null)
   const requestSeqRef = useRef(0)
   const lastFailedRef = useRef<{ kind: 'start' | 'offer' | 'accept'; payload?: string; turnId?: string } | null>(null)
+  const composingRef = useRef(false)
   const coarsePointer = useRef(false)
 
   useEffect(() => () => requestAbortRef.current?.abort(), [])
@@ -496,6 +506,8 @@ export default function BargainWidget({
 
   const thinking = loading && decision !== 'accept'
   const thinkingVisible = thinking && showThinking
+  const compactChat = useCompactChatLayout()
+  const viewport = useVisualViewportMetrics()
   const {
     unread: conversationUnread,
     handleScroll: handleConversationScroll,
@@ -589,12 +601,41 @@ export default function BargainWidget({
 
   const unavailable = rejection != null && /UNAVAILABLE/i.test(rejection.reason)
 
-  async function openCheckout(url: string) {
+  async function openCheckout(url: string, topNavigation = false) {
     if (!url) return
-    try {
-      window.open(url, '_blank', 'noopener,noreferrer')
-    } catch {
-      window.location.href = url
+    if (topNavigation) {
+      try {
+        const link = document.createElement('a')
+        link.href = url
+        link.target = '_top'
+        link.rel = 'noopener'
+        link.style.display = 'none'
+        document.body.appendChild(link)
+        link.click()
+        link.remove()
+      } catch {
+        try {
+          window.open(url, '_blank', 'noopener,noreferrer')
+        } catch {
+          window.location.href = url
+        }
+      }
+      window.setTimeout(() => {
+        let stillEmbedded = true
+        try { stillEmbedded = window.self !== window.top } catch { stillEmbedded = true }
+        if (!stillEmbedded) return
+        try {
+          window.open(url, '_blank', 'noopener,noreferrer')
+        } catch {
+          window.location.href = url
+        }
+      }, 300)
+    } else {
+      try {
+        window.open(url, '_blank', 'noopener,noreferrer')
+      } catch {
+        window.location.href = url
+      }
     }
     fireAvatar('checkout_started', { checkoutStarted: true })
     let lockConfirmed = false
@@ -615,15 +656,22 @@ export default function BargainWidget({
       }
     }
     setCheckoutLocked(lockConfirmed)
-    // The character walks the shopper to the checkout action, then the panel
-    // steps aside. The checkout itself already opened in a new tab, so the
-    // short beat costs nothing and makes the handoff legible.
+    if (topNavigation) return
     if (checkoutTimerRef.current) window.clearTimeout(checkoutTimerRef.current)
     checkoutTimerRef.current = window.setTimeout(() => {
       checkoutTimerRef.current = null
       closePanel(true)
     }, 180)
   }
+  openCheckoutRef.current = openCheckout
+  useEffect(() => {
+    if (decision !== 'accept' || !purchaseUrl || autoCheckoutRef.current || checkoutLocked) return
+    autoCheckoutRef.current = true
+    const timer = window.setTimeout(() => {
+      void openCheckoutRef.current(purchaseUrl, true)
+    }, 900)
+    return () => window.clearTimeout(timer)
+  }, [decision, purchaseUrl, checkoutLocked])
 
   // A deal that ended without an explicit accept still leaves the shopper with
   // the last price we offered — a one-use code plus a link that applies it, so
@@ -723,15 +771,30 @@ export default function BargainWidget({
     return () => clearInterval(iv)
   }, [expiresAt])
 
+  useEffect(() => {
+    const root = rootRef.current
+    if (!root) return
+    if (viewport.height != null) root.style.setProperty('--cg-visible-height', `${viewport.height}px`)
+    else root.style.removeProperty('--cg-visible-height')
+    root.classList.toggle('cg-keyboard-open', viewport.keyboardOpen)
+    return () => {
+      root.style.removeProperty('--cg-visible-height')
+      root.classList.remove('cg-keyboard-open')
+    }
+  }, [viewport.height, viewport.keyboardOpen])
+
   // Embedded mode: keep the parent Shopify iframe sized to OUR widget (not the
   // whole document) so the frame hugs the panel exactly, never 900px of page.
   // Skipped in drawer mode: the controller fixes the frame to the drawer and
   // ignores cg_resize. Emitting it anyway is pure noise, and a STALE cached
   // controller that still honours it would shrink the live drawer to our panel
   // height — the exact "right size, wrong content" class of bug we just fixed.
-  const announceHeight = useCallback(() => {
+  const lastAnnouncedHeightRef = useRef<number | null>(null)
+  const announceHeight = useCallback((force = false) => {
     if (!isEmbed || isDrawer || typeof window === 'undefined' || !rootRef.current) return
     const h = Math.round(rootRef.current.getBoundingClientRect().height)
+    if (!force && lastAnnouncedHeightRef.current === h) return
+    lastAnnouncedHeightRef.current = h
     try {
       window.parent?.postMessage({ type: 'cg_resize', height: h }, '*')
     } catch {}
@@ -740,7 +803,7 @@ export default function BargainWidget({
   useEffect(() => {
     if (!isEmbed) return
     const onMessage = (e: MessageEvent) => {
-      if (e.data && (e.data as any).type === 'cg_get_height') announceHeight()
+      if (e.data && (e.data as any).type === 'cg_get_height') announceHeight(true)
     }
     window.addEventListener('message', onMessage)
     const tt = setTimeout(announceHeight, 60)
@@ -814,6 +877,7 @@ export default function BargainWidget({
           customerFingerprint: bargainFingerprint(cartToken ?? ''),
           language,
           cartContext,
+          productDescription,
         }),
       })
       const data = (await res.json()) as BargainStartSuccess & {
@@ -982,7 +1046,7 @@ export default function BargainWidget({
   }
 
   async function sendMessage(text?: string, retryTurnId?: string) {
-    if (!sessionId || busyRef.current) return
+    if (!sessionId || busyRef.current || composingRef.current) return
     const msg = (text ?? input).trim()
     if (!msg) { setError(t('typeAMessage')); return }
     const seq = ++requestSeqRef.current
@@ -1336,7 +1400,12 @@ export default function BargainWidget({
       lastFailedRef.current = null
     } catch (err: any) {
       lastFailedRef.current = { kind: 'accept' }
-      setError(errorCopy(err))
+      if (quoteToken) {
+        setQuoteToken(null)
+        setError('That offer changed or expired. Send your last offer again to get a fresh price.')
+      } else {
+        setError(errorCopy(err))
+      }
     } finally {
       window.clearTimeout(requestTimer)
       setLoading(false)
@@ -1359,6 +1428,7 @@ export default function BargainWidget({
     setDiscountCode(null)
     setQuoteToken(null)
     setPurchaseUrl(null)
+    setShowAcceptedCode(false)
     setEndedReason(null)
     setLimit(null)
     setRecommendations(null)
@@ -1847,7 +1917,7 @@ export default function BargainWidget({
               the message list keeps the full panel height instead of spending
               ~204px on a top banner. The composer stays full-width below. ── */}
           <div className="cg-conversation-shell" style={{ display: 'flex', flex: 1, minHeight: 0 }}>
-            {avatarEnabled && !unavailable && !limit && (
+            {avatarEnabled && !compactChat && !unavailable && !limit && (
               <ShopkeeperStage
                 side
                 personality={personality}
@@ -2039,7 +2109,7 @@ export default function BargainWidget({
                     )}
                     {purchaseUrl && (
                       <div style={{ marginTop: 12 }}>
-                        <a href={purchaseUrl} target="_top" rel="noopener noreferrer" onClick={(e) => { e.preventDefault(); void openCheckout(purchaseUrl) }} className="cg-btn cg-btn-accept cg-checkout-cta" style={{ width: '100%', minHeight: 54 }}>
+                        <a ref={checkoutCtaRef} href={purchaseUrl} target="_top" rel="noopener noreferrer" onClick={(e) => { e.preventDefault(); void openCheckout(purchaseUrl) }} className="cg-btn cg-btn-accept cg-checkout-cta" style={{ width: '100%', minHeight: 54 }}>
                           {t('checkoutAtPrice')} <ArrowRight size={17} />
                         </a>
                       </div>
@@ -2230,7 +2300,7 @@ export default function BargainWidget({
           )}
 
           {/* ── Counter-offer accept bar ── */}
-          {!sessionEnded && decision !== 'accept' && lastCounter != null && !unavailable && (
+          {!sessionEnded && lastCounter != null && !unavailable && (decision !== 'accept' || !discountCode) && (
             <div style={{ padding: '8px 14px 0', background: '#ffffff', borderTop: '1px solid #eef2f7' }}>
               <button
                 onClick={acceptDeal}
@@ -2375,7 +2445,10 @@ export default function BargainWidget({
                       }
                       setError(null)
                     }}
+                    onCompositionStart={() => { composingRef.current = true }}
+                    onCompositionEnd={() => { composingRef.current = false }}
                     onKeyDown={e => {
+                      if (composingRef.current || e.nativeEvent.isComposing || e.keyCode === 229) return
                       if (e.key === 'Enter' && !sessionEnded && !e.shiftKey) {
                         e.preventDefault()
                         void sendMessage()
@@ -2455,10 +2528,18 @@ export default function BargainWidget({
                   <a href={linkout} className="cg-btn cg-btn-accept cg-checkout-cta">
                     {t('addToCart')} <ArrowRight size={17} />
                   </a>
-                ) : (
-                  <div style={{ textAlign: 'center', fontSize: 13, color: '#16a34a', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, flexWrap: 'wrap' }}>
+                ) : null}
+                <button
+                  type="button"
+                  className="cg-btn cg-btn-ghost cg-secondary-cta"
+                  onClick={() => setShowAcceptedCode((value) => !value)}
+                >
+                  <Tag size={15} /> {t('copyDiscountCode')}
+                </button>
+                {(showAcceptedCode || !purchaseUrl) && (
+                  <div style={{ width: '100%', textAlign: 'center', fontSize: 12.5, color: '#16a34a', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, flexWrap: 'wrap' }}>
                     <CheckCircle2 size={16} />
-                    <span>{t('dealComplete')}</span>
+                    <span>{t('codeReady')}</span>
                     <code style={{ fontWeight: 800, color: '#4f46e5' }}>{discountCode}</code>
                     <button type="button" className="cg-icon-btn" onClick={copyCode} aria-label={t('copy')}>
                       {copied ? '✓' : t('copy')}
@@ -2517,8 +2598,10 @@ export default function BargainWidget({
            panel 9999, embed-in-frame 99999. Never bumped blindly above theme. ── */
         .cartgain-bargain * { box-sizing: border-box }
         .cartgain-bargain { --cg-surface: #f8fafc; --cg-ink: #0f172a; --cg-muted: #64748b; --cg-line: #e2e8f0 }
-        .cartgain-bargain .cg-conversation-shell { min-height: 0 }
-        .cartgain-bargain .cg-chat-log { flex: 1 1 auto; min-height: 120px; background: linear-gradient(180deg, #f8fafc 0%, #ffffff 18%, #ffffff 100%); }
+        .cartgain-bargain .cg-conversation-shell { min-height: 0; overflow: hidden }
+        .cartgain-bargain .cg-conversation-shell > :not(.cg-chat-log) { flex-shrink: 0 }
+        .cartgain-bargain .cg-chat-log { flex: 1 1 auto; min-height: 0; overscroll-behavior: contain; background: linear-gradient(180deg, #f8fafc 0%, #ffffff 18%, #ffffff 100%); }
+        .cartgain-bargain.cg-keyboard-open .cg-panel-fixed { height: var(--cg-visible-height, 96dvh); max-height: var(--cg-visible-height, 96dvh) }
         .cartgain-bargain .cg-product-strip { padding: 9px 14px 0; flex-shrink: 0 }
         .cartgain-bargain .cg-composer-helper { color: var(--cg-muted); letter-spacing: 0.01em }
         .cartgain-bargain .cg-composer-prompt { display: flex; align-items: center; gap: 8px; min-height: 32px }
