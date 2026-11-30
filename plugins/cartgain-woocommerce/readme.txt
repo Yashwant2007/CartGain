@@ -6,7 +6,7 @@ Tested up to: 7.1.5
 Requires PHP: 7.4
 WC requires at least: 7.0
 WC tested up to: 11.3.1
-Stable tag: 1.1.1
+Stable tag: 1.1.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -105,6 +105,9 @@ No. The plugin only sends consent and cart/order data. CartGain's recovery engin
 On CartGain servers. The iframe only receives public product data and a cart token.
 
 == Changelog ==
+
+= 1.1.2 =
+* Open recovery bargain links in the same combined cart and apply a signed quote without manual code entry.
 
 = 1.1.1 =
 * Open the bargain drawer directly from recovery links with `?cg_bargain=open` on product and cart pages.
