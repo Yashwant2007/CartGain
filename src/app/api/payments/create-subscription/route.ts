@@ -171,12 +171,10 @@ async function startShopifySubscription(params: StartShopifyParams): Promise<Nex
     )
   }
 
-  // When switching plans (e.g. monthly -> annual) on an already-active Shopify
-  // subscription, appSubscriptionCreate with replacementBehavior: STANDARD can
-  // fail with an opaque error. Cancel the existing subscription first, then
-  // create the new one (no replacementBehavior needed) so Shopify never has to
-  // reconcile two overlapping subscriptions. Only do this for an active Shopify
-  // subscription owned by this store; never for pending/other-gateway rows.
+  // Existing Shopify subscriptions are replaced by Shopify as part of
+  // appSubscriptionCreate (replacementBehavior: STANDARD). Do not cancel
+  // first: a cancel/create two-step can strand a merchant without a plan, and
+  // Shopify owns the authoritative active-subscription state.
 
   // Migration path: a merchant on the Razorpay / direct track who now bills via
   // Shopify must have the old gateway subscription cancelled too — otherwise
@@ -190,23 +188,6 @@ async function startShopifySubscription(params: StartShopifyParams): Promise<Nex
     if (!cancelled) {
       return NextResponse.json(
         { error: "We couldn't cancel your existing Razorpay subscription. Please contact support." },
-        { status: 502 },
-      )
-    }
-  }
-
-  // Cancel an existing active Shopify subscription before creating the new one
-  // (plan change). Prevents overlapping-subscription errors from Shopify.
-  if (
-    existingSub?.provider === 'shopify' &&
-    existingSub?.subscriptionId &&
-    existingSub.status === 'active'
-  ) {
-    const { cancelShopifySubscription } = await import('@/lib/shopify-billing/subscriptions')
-    const cancelled = await cancelShopifySubscription(store, existingSub.subscriptionId)
-    if (!cancelled) {
-      return NextResponse.json(
-        { error: "We couldn't cancel your existing Shopify subscription. Please try again." },
         { status: 502 },
       )
     }
