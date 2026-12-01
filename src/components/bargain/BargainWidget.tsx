@@ -907,7 +907,7 @@ export default function BargainWidget({
           const assistMsg: BargainMessage = {
             id: 'not-bargainable',
             role: 'ai',
-            content: "I can't negotiate on this one, but I'm happy to help - ask me about fit, fabric, sizing, delivery, or anything else.",
+            content: t('notBargainableAssist'),
             createdAt: new Date().toISOString(),
           }
           setMessages([assistMsg])

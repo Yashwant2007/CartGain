@@ -185,7 +185,8 @@ export type UiKey =
   | 'dealAccepted'
   | 'offerSessionExpired'
   | 'checkingOffer'
-  | 'openingFallback'
+   | 'openingFallback'
+   | 'notBargainableAssist'
   | 'typeAMessage'
   | 'copiedCheck'
   | 'planSessionLimitTitle'
@@ -393,6 +394,7 @@ const EN: Record<UiKey, string> = {
     offerSessionExpired: 'Offer session expired',
     checkingOffer: 'Checking your offer',
     openingFallback: 'Welcome! What price were you thinking?',
+    notBargainableAssist: "I can't negotiate the price on this one, but I'm happy to help - ask me about fit, fabric, sizing, delivery, or anything else.",
     typeAMessage: 'Type a message',
     copiedCheck: '✓ Copied',
     planSessionLimitTitle: 'This month’s bargain sessions are used up',
