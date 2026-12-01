@@ -74,16 +74,30 @@ function lineItems(items: unknown): Array<Record<string, unknown>> {
   return items.filter((entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === 'object')
 }
 
-/** Shopify cart permalink rebuilt from the saved items (never a token guess). */
+/**
+ * Shopify cart permalink rebuilt from the saved items (never a token guess).
+ *
+ * Returns an empty string unless EVERY saved line can be represented by a
+ * variant. A partial permalink is worse than no permalink: Shopify rebuilds the
+ * cart from only the listed variants and silently drops the rest, so the
+ * shopper checks out for a different (usually cheaper) subset than the reminder
+ * or the negotiation window showed. When we cannot faithfully rebuild the whole
+ * cart we return '' so the caller falls back to the resumable cart token or the
+ * storefront cart instead.
+ */
 function buildShopifyCartPermalink(items: unknown): string {
+  const entries = lineItems(items)
+  if (entries.length === 0) return ''
   const lines: string[] = []
-  for (const item of lineItems(items)) {
+  for (const item of entries) {
     const variant = numericId(item.variantId ?? item.variant_id ?? item.shopifyVariantId)
-    if (!variant) continue
+    if (!variant) return ''
     lines.push(`${variant}:${itemQty(item.quantity)}`)
-    if (lines.length >= 5) break
+    // Shopify permalinks are bounded; a cart with more lines than this cannot be
+    // fully represented, so treat it as incomplete rather than truncate.
+    if (lines.length > 5) return ''
   }
-  return lines.length ? `/cart/${lines.join(',')}` : ''
+  return `/cart/${lines.join(',')}`
 }
 
 /**

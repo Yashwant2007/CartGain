@@ -232,4 +232,83 @@ describe('recovery links', () => {
       })
     ).toBe('https://shop.example.com/cart/?product_id=43&cg_bargain=open')
   })
+
+  it('never emits a partial permalink that would drop a variant-less item', () => {
+    // One line has a real variant, the other does not (a captured item whose
+    // variant never resolved). A partial `/cart/12345:1` permalink would rebuild
+    // only the first line and silently check out a different, cheaper subset.
+    const items = [
+      { variantId: 'gid://shopify/ProductVariant/12345', quantity: 1 },
+      { productId: 'sonicbeat-pro-x', variantId: null, quantity: 1 },
+    ]
+    expect(
+      buildStoreCheckoutLink({
+        domain: 'shop.myshopify.com',
+        shopifyCartId: 'abc123',
+        recoveryUrlStatus: 'AVAILABLE',
+        items,
+      })
+    ).toBe('https://shop.myshopify.com/cart/abc123')
+  })
+
+  it('holds the discount redirect to the full cart when the permalink is incomplete', () => {
+    const items = [
+      { variantId: 'gid://shopify/ProductVariant/12345', quantity: 1 },
+      { productId: 'sonicbeat-pro-x', variantId: null, quantity: 1 },
+    ]
+    expect(
+      buildStoreCheckoutLink({
+        domain: 'shop.myshopify.com',
+        shopifyCartId: 'abc123',
+        recoveryUrlStatus: 'AVAILABLE',
+        discountCode: 'GAINABC123',
+        items,
+      })
+    ).toBe(
+      'https://shop.myshopify.com/discount/GAINABC123?redirect=%2Fcart%2Fabc123'
+    )
+  })
+
+  it('falls back to the store root for an incomplete permalink with no resumable token', () => {
+    expect(
+      buildStoreCheckoutLink({
+        domain: 'shop.myshopify.com',
+        shopifyCartId: 'cart_token_abc123',
+        recoveryUrlStatus: 'ACCESS_DENIED',
+        items: [
+          { variantId: 'gid://shopify/ProductVariant/12345', quantity: 1 },
+          { productId: 'sonicbeat-pro-x', variantId: null, quantity: 1 },
+        ],
+      })
+    ).toBe('https://shop.myshopify.com')
+  })
+
+  it('rebuilds every line when all items have resolvable variants', () => {
+    expect(
+      buildStoreCheckoutLink({
+        domain: 'shop.myshopify.com',
+        shopifyCartId: 'cart_token_abc123',
+        recoveryUrlStatus: 'ACCESS_DENIED',
+        items: [
+          { variantId: 'gid://shopify/ProductVariant/12345', quantity: 1 },
+          { variantId: 'gid://shopify/ProductVariant/67890', quantity: 2 },
+        ],
+      })
+    ).toBe('https://shop.myshopify.com/cart/12345:1,67890:2')
+  })
+
+  it('does not truncate a large cart into a partial permalink', () => {
+    const items = Array.from({ length: 6 }, (_, i) => ({
+      variantId: `gid://shopify/ProductVariant/${1000 + i}`,
+      quantity: 1,
+    }))
+    expect(
+      buildStoreCheckoutLink({
+        domain: 'shop.myshopify.com',
+        shopifyCartId: 'abc123',
+        recoveryUrlStatus: 'AVAILABLE',
+        items,
+      })
+    ).toBe('https://shop.myshopify.com/cart/abc123')
+  })
 })

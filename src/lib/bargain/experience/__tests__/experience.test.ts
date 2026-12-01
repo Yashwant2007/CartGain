@@ -1,5 +1,5 @@
 import { applyShopkeeperPersonality, defaultsUpdate, fromDb, publishedPersonality, sanitizeExperience, toDbUpdate } from '../config'
-import { enginePersonaFor, resolveShopkeeperPersonality } from '../personality'
+import { enginePersonaFor, resolveShopkeeperPersonality, SHOPKEEPER_PERSONALITY_GUIDANCE } from '../personality'
 import { expressionForEvent } from '../expressions'
 import { applyInvitationDesignPreset, DEFAULT_BARGAIN_EXPERIENCE } from '../types'
 import { buildSystemPrompt } from '../../../services/bargain'
@@ -215,6 +215,24 @@ describe('avatar expression mapping', () => {
     for (const p of ['friendly_shopkeeper', 'strict_shopkeeper', 'playful_shopkeeper'] as const) {
       expect(expressionForEvent(p, 'OFFER_ACCEPTED')).toBe('celebrating')
       expect(expressionForEvent(p, 'API_ERROR')).toBe('error')
+    }
+  })
+})
+
+describe('shopkeeper objection/humor guidance', () => {
+  const all = Object.values(SHOPKEEPER_PERSONALITY_GUIDANCE)
+
+  it('gives every personality an objection playbook and a humor note', () => {
+    for (const guidance of all) {
+      expect(guidance).toContain('OBJECTION FLOW')
+      expect(guidance.toLowerCase()).toMatch(/humou?r/)
+    }
+  })
+
+  it('never embeds a concrete price, floor, minimum or margin in persona guidance', () => {
+    for (const guidance of all) {
+      expect(guidance).not.toMatch(/[$€£]\s?\d/)
+      expect(guidance).not.toMatch(/\b(floor|minPrice|minimum price|margin)\b/i)
     }
   })
 })

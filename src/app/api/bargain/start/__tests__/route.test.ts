@@ -5,6 +5,7 @@ import { POST } from '@/app/api/bargain/start/route'
 import prisma from '@/lib/db'
 import { signSessionToken } from '@/lib/bargain/session-bind'
 import { track } from '@/lib/analytics/track'
+import { fetchShopifyProductPrice } from '@/lib/shopify'
 
 jest.mock('@/lib/db', () => ({
   __esModule: true,
@@ -233,6 +234,73 @@ describe('/api/bargain/start — ownership-aware rejoin and disclosure', () => {
     expect(body.sessionId).toBe('new-session')
     expect(body.existingSession).toBeFalsy()
     expect(db.bargainSession.findFirst).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('/api/bargain/start — cart mode binds the whole cart', () => {
+  const priceMock = fetchShopifyProductPrice as unknown as jest.Mock
+
+  it('negotiates from the server cart subtotal, not the first item price', async () => {
+    db.cart.findUnique.mockResolvedValue({
+      customerEmail: null,
+      customerName: null,
+      items: [
+        { price: 799, quantity: 1, name: 'Glow Serum' },
+        { price: 3878, quantity: 1, name: 'SonicBeat Pro X' },
+      ],
+      totalValue: 4677,
+      currency: 'USD',
+    })
+    priceMock.mockResolvedValue(799)
+
+    const res = await POST(makeRequest({
+      cartToken: 'cart-1',
+      cartContext: { mode: 'cart_percentage', lines: [] },
+      shopifyProductId: 'glow',
+      originalPrice: 999,
+    }))
+
+    expect(res.status).toBe(201)
+    const created = db.bargainSession.create.mock.calls[0][0].data
+    expect(created.originalPrice).toBe(4677)
+    expect(created.currentOffer).toBe(4677)
+    // A whole-cart negotiation never re-resolves a single product price.
+    expect(priceMock).not.toHaveBeenCalled()
+  })
+
+  it('does not reject a multi-item cart via the single-product ratio guard', async () => {
+    db.cart.findUnique.mockResolvedValue({
+      customerEmail: null,
+      customerName: null,
+      items: [
+        { price: 999, quantity: 1 },
+        { price: 4999, quantity: 1 },
+      ],
+      totalValue: 5998,
+      currency: 'USD',
+    })
+    priceMock.mockResolvedValue(999)
+
+    const res = await POST(makeRequest({
+      cartToken: 'cart-1',
+      cartContext: { mode: 'cart_percentage' },
+      shopifyProductId: 'first-item',
+      originalPrice: 5998,
+    }))
+
+    expect(res.status).toBe(201)
+    expect(db.bargainSession.create.mock.calls[0][0].data.originalPrice).toBe(5998)
+  })
+
+  it('keeps single-product price verification when no cart context is present', async () => {
+    db.cart.findUnique.mockResolvedValue(null)
+    priceMock.mockResolvedValue(1000)
+
+    const res = await POST(makeRequest({ cartToken: 'cart-1' }))
+
+    expect(res.status).toBe(201)
+    expect(priceMock).toHaveBeenCalled()
+    expect(db.bargainSession.create.mock.calls[0][0].data.originalPrice).toBe(1000)
   })
 })
 

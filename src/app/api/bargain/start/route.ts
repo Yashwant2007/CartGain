@@ -160,6 +160,46 @@ export async function POST(request: NextRequest) {
       })
     }
 
+    // ── Cart mode ────────────────────────────────────────────────────────────
+    // A recovery cart page opens the widget against the WHOLE cart, not a single
+    // product. It sends a signed `cartContext` plus the Shopify cart token. In
+    // that mode the negotiation base is the server cart subtotal, never the
+    // price of `items[0]`. Treating a multi-item cart as a single product either
+    // overwrites the subtotal with one line's price or trips the price-mismatch
+    // guard below — a real "window shows one total, reminder shows another" bug.
+    // Load the cart row once here and reuse it for buyer binding below.
+    let cart: any = null
+    if (data.cartToken) {
+      cart = await prisma.cart.findUnique({
+        where: { storeId_cartId: { storeId: data.storeId, cartId: data.cartToken } },
+        select: {
+          customerEmail: true,
+          customerName: true,
+          items: true,
+          totalValue: true,
+          currency: true,
+        },
+      })
+    }
+    const cartLineItems = Array.isArray(cart?.items) ? cart!.items : []
+    const cartPricedLines = cartLineItems.flatMap((item: any) => {
+      const unit = Number(item?.price ?? item?.finalPrice ?? item?.unitPrice ?? 0)
+      if (!(unit > 0)) return []
+      const qty = Math.max(1, Math.floor(Number(item?.quantity) || 1))
+      return [{ unit, qty }]
+    })
+    const serverCartSubtotal = Math.round(
+      cartPricedLines.reduce((sum: number, line: { unit: number; qty: number }) => sum + line.unit * line.qty, 0) * 100,
+    ) / 100
+    const cartTotalValue = Number(cart?.totalValue) || 0
+    // Only a signed cart context (the recovery cart page) earns cart mode. A bare
+    // cart token is used by the embed for buyer identity and must keep the
+    // single-product coupling exact. Accept a total even when individual WooCommerce
+    // lines do not expose a unit price — `totalValue` is still the cart truth.
+    const isCartMode = Boolean(
+      data.cartContext && data.cartToken && (cartPricedLines.length > 0 || cartTotalValue > 0),
+    )
+
     // Verify originalPrice matches Shopify (prevents price manipulation).
     // The browser-controlled URL never dictates the price: when Shopify returns an
     // authoritative price we use THAT as the negotiation base and only proceed if
@@ -168,23 +208,29 @@ export async function POST(request: NextRequest) {
     // to the URL price — displayed price verification is best-effort, but the floor
     // is ALWAYS derived server-side from the merchant's config, never from the URL.
     let originalPrice = data.originalPrice
-    const actualPrice = platform === 'woocommerce'
-      ? (await getWooCommerceProductFacts({
-          store,
-          productId: data.shopifyProductId,
-          variantId: data.variantId,
-          fallbackPrice: data.originalPrice,
-        }))?.price ?? null
-      : await fetchShopifyProductPrice(store, data.shopifyProductId, data.variantId)
-    if (actualPrice != null) {
-      const ratio = data.originalPrice / actualPrice
-      if (ratio < 0.5 || ratio > 2) {
-        return NextResponse.json({
-          message: `Price mismatch — the actual price is ${formatMoney(actualPrice, store.currency)}. Please refresh and try again.`,
-        }, { status: 400 })
+    if (isCartMode) {
+      // The DB cart is authoritative for the negotiation base. Never re-resolve a
+      // single product here (that would fork the total from the line items).
+      originalPrice = serverCartSubtotal > 0 ? serverCartSubtotal : (Number(cart?.totalValue) || data.originalPrice)
+    } else {
+      const actualPrice = platform === 'woocommerce'
+        ? (await getWooCommerceProductFacts({
+            store,
+            productId: data.shopifyProductId,
+            variantId: data.variantId,
+            fallbackPrice: data.originalPrice,
+          }))?.price ?? null
+        : await fetchShopifyProductPrice(store, data.shopifyProductId, data.variantId)
+      if (actualPrice != null) {
+        const ratio = data.originalPrice / actualPrice
+        if (ratio < 0.5 || ratio > 2) {
+          return NextResponse.json({
+            message: `Price mismatch — the actual price is ${formatMoney(actualPrice, store.currency)}. Please refresh and try again.`,
+          }, { status: 400 })
+        }
+        // Trust the backend, not the URL: negotiate from the real listed price.
+        originalPrice = actualPrice
       }
-      // Trust the backend, not the URL: negotiate from the real listed price.
-      originalPrice = actualPrice
     }
 
     // Load config — auto-create on first contact with bargaining ON, but NEVER
@@ -254,14 +300,9 @@ export async function POST(request: NextRequest) {
     // purchase attribution — without putting PII in the public embed URL.
     let customerEmail = data.customerEmail || null
     let customerName = data.customerName || null
-    let cart: any = null
-    if (!customerEmail && data.cartToken) {
-      cart = await prisma.cart.findUnique({
-        where: { storeId_cartId: { storeId: data.storeId, cartId: data.cartToken } },
-        select: { customerEmail: true, customerName: true },
-      })
-      customerEmail = cart?.customerEmail ?? null
-      customerName = customerName ?? (cart?.customerName ?? null)
+    if (cart) {
+      customerEmail = customerEmail || cart.customerEmail || null
+      customerName = customerName ?? (cart.customerName ?? null)
     }
 
     // Daily-goal context is shared by EVERY success shape this route returns
@@ -475,10 +516,20 @@ export async function POST(request: NextRequest) {
     }
 
     // Optional product title from override
-    const product = await findBargainProductOverride(store.id, data.shopifyProductId, platform)
-    if (product?.productTitle) ctx.productTitle = product.productTitle
-    if (!ctx.productTitle && boundedDescription) {
-      ctx.productTitle = boundedDescription.split(':')[0]?.slice(0, 120) || ctx.productTitle
+    if (isCartMode) {
+      // Negotiating the whole cart, so the opening must reference the cart, not
+      // the first line's product (which the shopper may not even be discussing).
+      const lineCount = cartLineItems.length
+      const firstTitle = String(cartLineItems[0]?.name ?? cartLineItems[0]?.title ?? '').trim()
+      ctx.productTitle = lineCount > 1
+        ? `Your cart (${lineCount} items)`
+        : (firstTitle || 'Your cart')
+    } else {
+      const product = await findBargainProductOverride(store.id, data.shopifyProductId, platform)
+      if (product?.productTitle) ctx.productTitle = product.productTitle
+      if (!ctx.productTitle && boundedDescription) {
+        ctx.productTitle = boundedDescription.split(':')[0]?.slice(0, 120) || ctx.productTitle
+      }
     }
 
     // Attach the daily-goal context so the OPENING message is also strategy-aware
