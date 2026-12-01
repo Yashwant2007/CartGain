@@ -292,7 +292,7 @@ export async function POST(request: NextRequest) {
       sendWhatsAppMessage({
         to: identityPhone,
         templateName,
-        templateParams: { body: [confirmName, confirmProduct] },
+        templateParams: { body: [confirmName] },
         templateLanguage: process.env.WHATSAPP_TEMPLATE_LANG || 'en',
       }).catch((err) => console.error('[RECOVERY_OPT_IN] whatsapp confirm failed', err?.message || err))
     }
