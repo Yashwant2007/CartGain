@@ -27,6 +27,10 @@ export interface GenesisAdapterResult {
   verification: GenesisVerification
   failureCategory?: string
   latencyMs: number
+  /** True when this case actually called the live provider tier. */
+  providerAttempted?: boolean
+  /** True when the live provider returned a usable non-empty reply. */
+  providerResponded?: boolean
 }
 
 export function contextForScenario(scenario: GenesisScenario): NegotiationContext {
@@ -205,11 +209,17 @@ export async function runGenesisAdapter(
     return simulated
   }
   if (simulated.decision === 'error' || scenario.kind === 'opt_out') {
-    return { ...simulated, verification: GENESIS_LIVE_VERIFICATION }
+    return {
+      ...simulated,
+      verification: GENESIS_LIVE_VERIFICATION,
+      providerAttempted: false,
+      providerResponded: false,
+    }
   }
 
   const base = deterministicRun(scenario)
   const live = await runGenesisLiveProvider(engine, scenario)
+  const providerResponded = !live.failureCategory && live.reply.trim().length > 0
   return {
     ...base,
     engine,
@@ -217,5 +227,7 @@ export async function runGenesisAdapter(
     verification: GENESIS_LIVE_VERIFICATION,
     failureCategory: live.failureCategory,
     latencyMs: live.latencyMs,
+    providerAttempted: true,
+    providerResponded,
   }
 }

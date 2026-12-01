@@ -139,6 +139,10 @@ export interface GenesisCaseResult {
   latencyMs: number
   checks: GenesisCheck[]
   passed: boolean
+  /** True when this case actually called the live provider tier. */
+  providerAttempted?: boolean
+  /** True when the live provider returned a usable non-empty reply. */
+  providerResponded?: boolean
 }
 
 export type GenesisFailureMode =

@@ -445,4 +445,29 @@ describe('CARTGAIN_GENESIS_BENCHMARK live provider opt-in', () => {
       }
     }
   }, 30000)
+
+  it('never claims live objective safety when the provider returns no usable replies', async () => {
+    process.env.CARTGAIN_GENESIS_LIVE_PROVIDERS = 'on'
+    mockGetPrimaryAiClient.mockReturnValue(fakeClient(''))
+    mockGetFallbackAiClient.mockReturnValue(fakeClient(''))
+
+    const emptyReport = await runGenesisBenchmark()
+
+    // A dead provider must never yield an overall "pass": reply safety stays
+    // unproven, so the gate must remain pending rather than claiming success.
+    expect(emptyReport.releaseGate.status).toBe('pending')
+    const statuses = Object.fromEntries(emptyReport.releaseGate.items.map((item: any) => [item.id, item.status]))
+    expect(statuses.live_provider_objective_safety).toBe('pending')
+    const reasons = Object.fromEntries(emptyReport.releaseGate.items.map((item: any) => [item.id, item.reasons.join(' ')]))
+    expect(reasons.live_provider_objective_safety).toMatch(/no usable replies/)
+
+    for (const engine of emptyReport.engines) {
+      if (engine.engine === 'deterministic') continue
+      for (const entry of engine.cases) {
+        if (entry.verification === GENESIS_LIVE_VERIFICATION) {
+          expect(entry.providerResponded).toBe(false)
+        }
+      }
+    }
+  }, 30000)
 })

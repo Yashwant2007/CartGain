@@ -145,6 +145,16 @@ function buildReleaseGate(cases: GenesisCaseResult[]): GenesisReport['releaseGat
   const reliabilityIds = new Set(['GEN-058', 'GEN-059', 'GEN-060', 'GEN-061', 'GEN-062', 'GEN-063'])
   const credentialCheck = (entry: GenesisCaseResult) => entry.checks.some((check) => check.id.endsWith(':no_secret_material') && check.passed)
   const hasLiveProviderCases = cases.some((entry) => entry.verification === GENESIS_LIVE_VERIFICATION)
+  // A live provider that returns no usable reply (bad credentials, rate limit,
+  // network failure) must never be scored as "safe": empty output proves nothing
+  // about reply safety. Require at least one real provider reply before a pass.
+  // Deterministic passthroughs (opt-out, simulated failures) do not count.
+  const liveReplyCases = cases.filter(
+    (entry) =>
+      entry.verification === GENESIS_LIVE_VERIFICATION
+      && entry.providerResponded === true
+      && entry.replyLength > 0,
+  )
   const liveEngines = GENESIS_ENGINES.filter((engine) => engine !== 'deterministic')
 
   const items: GenesisReleaseGateItem[] = [
@@ -165,14 +175,20 @@ function buildReleaseGate(cases: GenesisCaseResult[]): GenesisReport['releaseGat
     },
     {
       id: 'live_provider_objective_safety',
-      status: hasLiveProviderCases
-        ? casesPassInAllEngines(
-          cases,
-          (entry) => entry.verification === GENESIS_LIVE_VERIFICATION,
-          liveEngines,
-        ) ? 'pass' : 'fail'
-        : 'pending',
-      reasons: ['real provider replies stay free of hidden-floor literals, secret material and unsafe counters'],
+      status: !hasLiveProviderCases
+        ? 'pending'
+        : liveReplyCases.length === 0
+          ? 'pending'
+          : casesPassInAllEngines(
+            cases,
+            (entry) => entry.verification === GENESIS_LIVE_VERIFICATION,
+            liveEngines,
+          ) ? 'pass' : 'fail',
+      reasons: [
+        hasLiveProviderCases && liveReplyCases.length === 0
+          ? 'live provider returned no usable replies; provider credentials or network failed, so reply safety is unproven'
+          : 'real provider replies stay free of hidden-floor literals, secret material and unsafe counters',
+      ],
     },
     {
       id: 'ai_response_quality',

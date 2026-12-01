@@ -1,3 +1,4 @@
+import { clearAbuseState } from '@/lib/bargain/abuse'
 import { runGenesisAdapter } from './adapters'
 import { GENESIS_SCENARIOS } from './dataset'
 import { evaluateScenario } from './evaluators'
@@ -7,6 +8,10 @@ import type { GenesisCaseResult } from './types'
 
 export async function runGenesisBenchmark(): Promise<GenesisReport> {
   const startedAt = Date.now()
+  // Abuse/escalation state is process-global. Reset it so repeated benchmark
+  // runs (deterministic then live) start from a clean strike count instead of
+  // inheriting prior-run strikes and flipping scenario verdicts.
+  await clearAbuseState()
   const cases: GenesisCaseResult[] = []
 
   for (const scenario of GENESIS_SCENARIOS) {

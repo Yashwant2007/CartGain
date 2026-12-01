@@ -1109,6 +1109,8 @@ async function evaluateScenario(
     latencyMs: result.latencyMs,
     checks,
     passed: objective.every((check) => check.passed),
+    providerAttempted: result.providerAttempted,
+    providerResponded: result.providerResponded,
   }
 }
 
