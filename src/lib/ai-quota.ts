@@ -21,6 +21,22 @@ export function rateLimitBreakerMs(): number {
   return envMs('AI_RATE_LIMIT_COOLDOWN_MS', 30_000, 1_000, 5 * 60_000)
 }
 
+// A wrong/revoked key or an exhausted account does not heal on its own. Retrying
+// it every 15 minutes just burns a request and logs noise before failing over
+// anyway. Keep that tier out of rotation for longer so the healthy fallback
+// serves shoppers; a cold start or a fixed key/new credits still re-probes it.
+export function nonRetryableBreakerMs(): number {
+  return envMs('AI_AUTH_COOLDOWN_MS', 60 * 60_000, 60_000, 24 * 60 * 60_000)
+}
+
+// The provider answered 2xx but produced nothing usable (empty content or a
+// non-JSON blob with no prose). Treating that as "success" cleared the breaker
+// and made every later turn pay the same empty round-trip. Cool it briefly so
+// the next turns fail over instead.
+export function malformedOutputBreakerMs(): number {
+  return envMs('AI_MALFORMED_COOLDOWN_MS', 5 * 60_000, 10_000, 60 * 60_000)
+}
+
 function retryAfterMs(err: any, now: number): number | undefined {
   const headers = err?.headers ?? err?.response?.headers ?? err?.error?.headers
   const raw = typeof headers?.get === 'function'

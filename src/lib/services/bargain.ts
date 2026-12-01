@@ -11,6 +11,7 @@ import {
   bargainTotalTimeoutMs,
   handleAiFailure,
   reportAiSuccess,
+  reportAiUnusable,
   classifyAiFailure,
   type AiFailureCategory,
   type AiTier,
@@ -3504,7 +3505,10 @@ export async function negotiateStep(
       if (prose) {
         parsed = { reply: prose, decision: customerOffer != null ? 'counter' : 'chat' }
       } else {
-        reportAiSuccess(tier)
+        // The tier returned 200 but nothing usable. Mark it unhealthy so the
+        // next turn goes straight to the other tier instead of repeating this
+        // empty call, then fail over this turn as well.
+        reportAiUnusable(tier)
         const attempted = trace?.attempted ?? []
         if (tier === 'primary' && !attempted.includes('fallback')) {
           const fallback = getFallbackAiClient({ force: true })

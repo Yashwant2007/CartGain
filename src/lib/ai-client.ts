@@ -8,6 +8,8 @@ import {
   shouldLogQuota,
   isInsufficientQuotaError,
   rateLimitCooldownMs,
+  nonRetryableBreakerMs,
+  malformedOutputBreakerMs,
 } from '@/lib/ai-quota'
 
 export type { AiTier }
@@ -312,12 +314,16 @@ export function handleAiFailure(
   // timeout would push every shopper onto the fallback, so timeouts stay local.
   if (classification.tripBreaker) {
     // A 429 is transient. Honour the provider's Retry-After when present, then
-    // fall back to a short cooldown instead of a 15-minute outage.
-    tripTierBreaker(
-      tier,
-      Date.now(),
-      classification.category === 'rate_limit' ? rateLimitCooldownMs(err) : undefined,
-    )
+    // fall back to a short cooldown instead of a 15-minute outage. A bad key or
+    // an exhausted account will not recover by itself, so keep that tier out of
+    // rotation for much longer and let the fallback carry every turn.
+    const breakerMs =
+      classification.category === 'rate_limit'
+        ? rateLimitCooldownMs(err)
+        : classification.category === 'invalid_credentials' || classification.category === 'quota_exhausted'
+          ? nonRetryableBreakerMs()
+          : undefined
+    tripTierBreaker(tier, Date.now(), breakerMs)
     if (tier === 'fallback' && userKey) applyUserCooldown(userKey, MAX_COOLDOWN_MS)
     if (shouldLogQuota()) {
       const reason =
@@ -348,6 +354,18 @@ export function handleAiFailure(
 
 export function reportAiSuccess(tier: AiTier): void {
   finishTierProbe(tier, true)
+}
+
+/**
+ * The provider returned a 2xx but no usable reply (empty content, or a non-JSON
+ * blob with no salvageable prose). That is a real fault for the next turns too,
+ * so mark the tier unhealthy instead of clearing its breaker: the next request
+ * must fail over to the healthy fallback rather than paying the same empty
+ * round-trip again and again. Never exposes provider internals to the shopper.
+ */
+export function reportAiUnusable(tier: AiTier): void {
+  finishTierProbe(tier, false)
+  tripTierBreaker(tier, Date.now(), malformedOutputBreakerMs())
 }
 
 export function getAiHealth() {

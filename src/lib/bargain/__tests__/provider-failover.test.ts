@@ -378,6 +378,31 @@ describe('primary outage is absorbed inside the same request', () => {
     expect((res.metadata as any)?.aiFallbackReason).toBe('malformed_output')
   })
 
+  it('goes straight to the fallback on the next turn after an empty primary reply', async () => {
+    // A primary that answers 200 with no content is not "healthy": it must be
+    // cooled so every following turn keeps using the fallback instead of paying
+    // another empty round-trip to the same broken tier.
+    let primaryCalls = 0
+    ;(globalThis as any).__nextCreate = jest.fn(async (req: any) => {
+      if (req.model === 'gpt-4o') {
+        primaryCalls++
+        return { choices: [{ message: { content: '' } }], usage: {} }
+      }
+      return modelReply(90)
+    })
+
+    const first = await negotiateStep(ctx(), [], 'can you do 90?', 90, 'sess-empty-turn-1')
+    expect((first.metadata as any)?.aiSource).toBe('fallback')
+    sentModels = []
+
+    const second = await negotiateStep(ctx(), [], 'how about 90?', 90, 'sess-empty-turn-2')
+
+    expect(primaryCalls).toBe(1)
+    expect(sentModels).toEqual(['openai/gpt-oss-120b'])
+    expect((second.metadata as any)?.aiSource).toBe('fallback')
+    expect((second.metadata as any)?.aiModel).toBe('openai/gpt-oss-120b')
+  })
+
   it('clears half-open probes when both providers return empty content', async () => {
     quota.tripTierBreaker('primary')
     quota.tripTierBreaker('fallback')

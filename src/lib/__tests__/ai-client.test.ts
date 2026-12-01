@@ -214,6 +214,64 @@ describe('handleAiFailure trips the tier on provider failures', () => {
   })
 })
 
+describe('unusable primary keeps the fallback serving', () => {
+  const ORIGINAL = { ...process.env }
+
+  afterEach(() => {
+    process.env = { ...ORIGINAL }
+    jest.resetModules()
+    jest.useRealTimers()
+  })
+
+  it('keeps a revoked-key primary out of rotation well past the rate-limit window', async () => {
+    jest.useFakeTimers()
+    jest.setSystemTime(new Date('2026-12-01T10:00:00Z'))
+    process.env.OPENAI_API_KEY = 'sk-revoked'
+    process.env.AI_FALLBACK_API_KEY = 'fb-key'
+
+    const { handleAiFailure, getAiClient } = await import('../ai-client')
+    const { isTierTripped, resetQuotaBreakForTests } = await import('../ai-quota')
+    resetQuotaBreakForTests()
+
+    handleAiFailure({ status: 401 }, 'test', undefined, 'primary')
+
+    jest.setSystemTime(Date.now() + 16 * 60_000)
+    expect(isTierTripped('primary')).toBe(true)
+    expect(getAiClient()?.tier).toBe('fallback')
+  })
+
+  it('also lengthens the exhausted-quota cooldown so the fallback stays primary', async () => {
+    jest.useFakeTimers()
+    jest.setSystemTime(new Date('2026-12-01T10:00:00Z'))
+    process.env.OPENAI_API_KEY = 'sk-nocredits'
+    process.env.AI_FALLBACK_API_KEY = 'fb-key'
+
+    const { handleAiFailure, getAiClient } = await import('../ai-client')
+    const { isTierTripped, resetQuotaBreakForTests } = await import('../ai-quota')
+    resetQuotaBreakForTests()
+
+    handleAiFailure({ status: 429, error: { code: 'insufficient_quota' } }, 'test', undefined, 'primary')
+
+    jest.setSystemTime(Date.now() + 16 * 60_000)
+    expect(isTierTripped('primary')).toBe(true)
+    expect(getAiClient()?.tier).toBe('fallback')
+  })
+
+  it('reportAiUnusable cools a tier so the next call resolves the other tier', async () => {
+    process.env.OPENAI_API_KEY = 'sk-primary'
+    process.env.AI_FALLBACK_API_KEY = 'fb-key'
+
+    const { reportAiUnusable, getAiClient } = await import('../ai-client')
+    const { isTierTripped, resetQuotaBreakForTests } = await import('../ai-quota')
+    resetQuotaBreakForTests()
+
+    reportAiUnusable('primary')
+
+    expect(isTierTripped('primary')).toBe(true)
+    expect(getAiClient()?.tier).toBe('fallback')
+  })
+})
+
 describe('provider env parsing (getAiHealth)', () => {
   const ORIGINAL = { ...process.env }
 
