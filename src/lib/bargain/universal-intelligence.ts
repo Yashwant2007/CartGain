@@ -498,6 +498,10 @@ export function composeUniversalDeterministicReply(
   state: UniversalConversationState,
   ctx: UniversalReplyContext = {},
 ): UniversalDeterministicReply | null {
+  // A plain greeting ("how are you", "hi friend") should never be answered with
+  // the social-reference bridge ("family noted — I'll use it as a bridge").
+  // Let the regular chat fallback handle greetings naturally.
+  if (/^\s*(?:hi+|hello|hey|how\s+are\s+you|how'?s\s+it\s+going|what'?s\s+up|good\s+(?:morning|afternoon|evening)|namaste|namaskar)\b/i.test(state.message) && state.intents.every((i) => i.name === 'social_reference' || i.name === 'emotion')) return null
   if (!canHandleDeterministically(state)) return null
   const persona = ctx.persona ?? null
   const names = new Set(state.intents.map((intent) => intent.name))

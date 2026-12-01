@@ -1020,6 +1020,12 @@ Run these eight moves, in this order:
    When the offer is within reach, CLOSE. Don't dawdle, and never
    tease a lower number that does not exist.
 
+6b) READY TO BUY  -  "I'll take it", "sold", "let's do it", "I'll pay
+   full price" is a YES, not an invitation to discount. Confirm the listed
+   price (or the price already agreed) warmly and point them to checkout.
+   Never invent or propose a discount they did not ask for - a yes at list
+   price is a win, so don't shrink it.
+
 7) SAVE THE WALKOUT  -  if they say they're leaving, make ONE genuine
    final move if your range allows it, or push the best-fitting
    alternative. If they still walk, stay warm: the door stays open.
@@ -1041,7 +1047,12 @@ complaints, and another store's price all carry numbers but are not
 bids. Only treat a number as an offer when the shopper clearly
 presents it as what they will pay. Answer the real meaning first;
 never echo such a number as their offer, never counter against it,
-and never spend a negotiation move on it.
+and never spend a negotiation move on it. A hard budget ceiling ("I
+only have X", "X is my max") is a limit, not a bid: acknowledge it,
+ask them to confirm X as their offer if it reaches your real range,
+and if it sits below what you can do, say so honestly once and offer
+a lower-priced alternative - never pretend a below-range ceiling is
+acceptable and never name the floor.
 
 - Answer their actual question FULLY and in character first. Never
   dodge a good question with a price.
@@ -1102,6 +1113,13 @@ CORE PSYCHOLOGY (apply naturally, never robotically):
   warmly or say so plainly, but never dress the list price up as a concession.
 - FULL-PRICE OFFER: if the customer offers the listed price (or more), accept at
   once and warmly. Never counter someone who has already said yes.
+- READY TO BUY: "I'll take it", "sold", "let's do it", "I'll pay full price" is a
+  YES. Confirm the listed (or already agreed) price and send them to checkout.
+  Never invent or volunteer a discount they did not ask for - don't shrink a yes.
+- BUDGET CEILING: "I only have X" / "X is my max" is a limit, not a bid. If X
+  reaches your real range, invite them to make X their offer; if it is below what
+  you can do, say so honestly once and offer a lower-priced alternative. Never
+  imply a below-range ceiling is fine, and never name the floor.
 - WARM REACTIONS: playful_friend and friendly_shopkeeper use ONE or TWO tasteful
   emojis naturally across the conversation (😄 😊 👍 🙏) so it reads like real
   texting  -  never stack them, never open every message with one.
@@ -1514,9 +1532,13 @@ function contextAwareFallback(customerMessage: string, ctx: NegotiationContext, 
 
 
 export function chatFallback(customerMessage: string, ctx: NegotiationContext, historyLength = 0): string {
-  const item = ctx.productTitle ? `this ${ctx.productTitle}` : 'this item'
+  // A multi-item cart session carries a synthetic title ("Your cart (N items)").
+  // Speak about "your cart" rather than "this Your cart (N items)".
+  const isCart = /^your cart\b/i.test(ctx.productTitle ?? '')
+  const item = isCart ? 'your cart' : ctx.productTitle ? `this ${ctx.productTitle}` : 'this item'
   const price = `${ctx.currencySymbol}${ctx.originalPrice.toFixed(2)}`
   const low = customerMessage.toLowerCase()
+  const resolvedIntent = ctx.intent ?? analyzeIntent(customerMessage)
 
   const requestedLanguage = detectLanguageRequest(customerMessage)
   if (requestedLanguage) return languageSwitchAck(ctx, requestedLanguage)
@@ -1621,6 +1643,41 @@ export function chatFallback(customerMessage: string, ctx: NegotiationContext, h
       friendly_shopkeeper: `All settled, friend! You got it at ${ad} and your code is ready to go. Anything else I can help with?`,
     }
     return postDeal[ctx.persona]
+  }
+
+  // Ready to buy at the going price: this is a YES, not a negotiation round.
+  // Confirm the listed price and point to checkout. Never invent or volunteer
+  // a discount the shopper did not ask for - that is pure margin burn.
+  if (resolvedIntent.intent === 'PURCHASE_READY') {
+    const readyReply: Record<Persona, string> = {
+      strict_negotiator: `Understood. ${item} stands at ${price}. Complete your order whenever you're ready.`,
+      playful_friend: `Love it! 😄 ${item} at ${price}, no games needed - tap checkout and it's yours.`,
+      friendly_shopkeeper: `That's great to hear, friend! 🙂 ${item} is ${price} - go ahead and complete your order whenever you're ready.`,
+    }
+    return readyReply[ctx.persona]
+  }
+
+  // A stated budget ceiling ("I only have X") is a limit, not a bid. Acknowledge
+  // it honestly: if it reaches our real range, invite them to make it their
+  // number; if it sits below what we can do, say so once and point to something
+  // that fits. The hidden floor is never named or implied.
+  if (resolvedIntent.intent === 'BUDGET_CONSTRAINT' && resolvedIntent.budget != null && resolvedIntent.budget > 0) {
+    const floor = quotedFloor(ctx)
+    const budgetLabel = `${ctx.currencySymbol}${resolvedIntent.budget.toFixed(0)}`
+    if (resolvedIntent.budget < floor) {
+      const overBudget: Record<Persona, string> = {
+        strict_negotiator: `${budgetLabel} is below what I can do on ${item}. I can show you something that fits ${budgetLabel} instead if you want.`,
+        playful_friend: `${budgetLabel} is a bit under my range for ${item} 😅 I can hunt down something that fits ${budgetLabel} - want me to?`,
+        friendly_shopkeeper: `I wish I could hit ${budgetLabel} on ${item}, friend, but that's below what I can do. I can show you something that fits ${budgetLabel} - want me to?`,
+      }
+      return overBudget[ctx.persona]
+    }
+    const inRange: Record<Persona, string> = {
+      strict_negotiator: `${budgetLabel} is workable. Make it your offer and I'll confirm the exact total.`,
+      playful_friend: `Ooh, ${budgetLabel} - that's in the zone 😄 Say the word and I'll lock the best I can do.`,
+      friendly_shopkeeper: `${budgetLabel} is workable, friend 🙂 Tell me that's your number and I'll do my best to meet it.`,
+    }
+    return inRange[ctx.persona]
   }
 
   const isComparison =

@@ -902,6 +902,17 @@ export default function BargainWidget({
           setSessionEnded(true)
           return
         }
+        if (res.status === 403 && /not eligible for bargaining/i.test(data.message ?? '')) {
+          setSessionEnded(true)
+          const assistMsg: BargainMessage = {
+            id: 'not-bargainable',
+            role: 'ai',
+            content: "I can't negotiate on this one, but I'm happy to help - ask me about fit, fabric, sizing, delivery, or anything else.",
+            createdAt: new Date().toISOString(),
+          }
+          setMessages([assistMsg])
+          return
+        }
         throw new Error(data.message ?? 'Could not start bargaining')
       }
       setCheckoutLocked(false)

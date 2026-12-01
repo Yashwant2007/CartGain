@@ -84,6 +84,18 @@ export function detectWalkout(text: string): boolean {
     /(?:buy|purchase|get|shop)\s+(?:it\s+)?(?:from|at)\s+another/i,
     /not\s+(?:interested|buying)\s+anymore/i,
     /(?:no|skip|drop|dropping)\s+the\s+deal/i,
+    // "40% off or I walk" / "…or I'll leave" - a conditional walkout with no
+    // explicit "leaving" verb the other patterns catch.
+    /\bor\s+i(?:'?ll|\s+will)?\s+(?:walk|leave)\b/i,
+    /\bi(?:'?ll|\s+will)\s+walk\b/i,
+    // Hinglish "main chalta hoon / ab ja raha hoon" exit intent.
+    /\b(?:chalta|chalti)\s+hoon\b/i,
+    /\b(?:main|mai|mein)\s+(?:ab\s+)?ja\s+rah[aai]\b/i,
+    // Hinglish ultimatums: "800 deal vrna nhi" / "deal nahi toh no deal"
+    /\bvrna\s+nhi\b/i,
+    /\bdeal\s+(?:vrna|nahi|nhi)\b/i,
+    /\bnahi\s+to\s+(?:no\s+deal|chhodo)\b/i,
+    /\b(?:warna|vrna)\s+(?:no\s+deal|leave|jaana)\b/i,
     /\b(?:bye|goodbye|good\s+bye)\b/i,
     /(?:eff|screw)\s+this|give\s+up/i,
     /too\s+expensive,?\s+(?:i'?m|i)\s+(?:leaving|going|out)/i,

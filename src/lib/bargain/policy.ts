@@ -77,6 +77,10 @@ const MULTI_PRODUCT_PATTERNS = [
   /\b(?:and|&)\b.{0,20}\b(?:also|another|other)\b/i,
   /\b(?:give|get|take|add|buy|price|deal|offer)\b.{0,6}\b(?:both|bundle|combo|together)\b/i,
   /\b(?:together|as\s+a\s+set|as\s+a\s+package)\b/i,
+  // "headphones, serum, sneakers and wallet" - a comma-separated list of three
+  // or more items behind a buying verb. The single-product engine must never
+  // invent a combined price, so steer this to the deterministic bundle reply.
+  /\b(?:want|need|take|buy|get|add|order|interested)\b[^.?!]*\b\w+\s*,\s*\w+[^.?!]*\band\b\s+\w+/i,
 ] as const
 
 // Group words are ambiguous: "bundle of serum and cream" is a distinct-product
