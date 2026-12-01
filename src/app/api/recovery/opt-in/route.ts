@@ -11,6 +11,8 @@ import {
 } from '@/lib/recovery/recipients'
 import { createOrUpdateJourney } from '@/lib/recovery/journeys/service'
 import { buildProductContext } from '@/lib/bargain/product-fetcher'
+import { sendWhatsAppMessage } from '@/lib/services/whatsapp'
+import { sendEmail } from '@/lib/services/email'
 
 export const dynamic = 'force-dynamic'
 
@@ -276,6 +278,31 @@ export async function POST(request: NextRequest) {
         })
         reminderScheduled = true
       }
+    }
+
+    // Immediate confirmation so the shopper (and the reviewer) sees proof that
+    // the reminder was saved. WhatsApp uses the approved UTILITY template (not
+    // marketing, so it is not subject to the per-user marketing limit) and email
+    // sends a plain receipt. Marketing reminders still follow via the sweep job.
+    const confirmName = name || 'there'
+    const confirmProduct = productTitle || 'your item'
+    const optOutUrl = `https://${shop}/?cg_optout=1`
+    if (whatsappApplied && identityPhone) {
+      const templateName = process.env.WHATSAPP_TEMPLATE_UTILITY || 'reminder_confirmed'
+      sendWhatsAppMessage({
+        to: identityPhone,
+        templateName,
+        templateParams: { body: [confirmName, confirmProduct] },
+        templateLanguage: process.env.WHATSAPP_TEMPLATE_LANG || 'en',
+      }).catch((err) => console.error('[RECOVERY_OPT_IN] whatsapp confirm failed', err?.message || err))
+    }
+    if (emailApplied && identityEmail) {
+      sendEmail({
+        to: identityEmail,
+        subject: `Your reminder is set, ${confirmName}`,
+        html: `<p>Hi ${confirmName},</p><p>Your reminder for <strong>${confirmProduct}</strong> is saved. We'll email you before your cart expires.</p><p><a href="${optOutUrl}">Unsubscribe</a></p>`,
+        text: `Hi ${confirmName}, your reminder for ${confirmProduct} is saved. We'll email you before your cart expires. Unsubscribe: ${optOutUrl}`,
+      }).catch((err) => console.error('[RECOVERY_OPT_IN] email confirm failed', err?.message || err))
     }
 
     return json({
