@@ -283,12 +283,10 @@ export async function POST(request: NextRequest) {
       platformProductId: data.shopifyProductId,
     })
 
-    if (!isBargainable) {
-      return NextResponse.json(
-        { message: 'This product is not eligible for bargaining', reason },
-        { status: 403 }
-      )
-    }
+    // A non-bargainable product still gets a session, but in SALES-ONLY mode:
+    // the shopkeeper assists, answers questions and guides to checkout at the
+    // listed price. No negotiation, no counter offers, no discount minting.
+    const salesOnly = !isBargainable
 
     const now = new Date()
     const expiredAt = new Date(now.getTime() + config.sessionTimeout * 1000)
@@ -540,7 +538,9 @@ export async function POST(request: NextRequest) {
     // The opening is deterministic on purpose: it is a welcome, not a priced
     // negotiation turn. Asking a model here made the widget wait on provider
     // quota/retries before it could paint, with no benefit to the shopper.
-    const openingReply = buildOpeningMessage(ctx)
+    const openingReply = salesOnly
+      ? `Hi! I'm here to help with ${ctx.productTitle ?? 'this item'} at ${ctx.currencySymbol}${ctx.originalPrice.toFixed(2)}. I can't offer a discount on this one, but I can answer questions about fit, fabric, sizing, delivery or anything else - and help you check out when you're ready.`
+      : buildOpeningMessage(ctx)
     const openingMeta: any = {
       source: 'deterministic',
       ...(verifiedCartContext ? { cartContext: publicCartContext(verifiedCartContext) } : {}),
@@ -566,9 +566,10 @@ export async function POST(request: NextRequest) {
           originalPrice,
           currentOffer: originalPrice,
           attemptsUsed: 0,
-          status: 'active',
-          language,
-          claimToken: generateClaimToken(),
+           status: 'active',
+           language,
+           salesOnly: salesOnly as any,
+           claimToken: generateClaimToken(),
           experienceDesign: hasPublishedExperience ? experience.designVariant : null,
           experiencePersonality: hasPublishedExperience ? experience.personality : null,
           experienceVersion: hasPublishedExperience ? experience.publishedVersion : null,

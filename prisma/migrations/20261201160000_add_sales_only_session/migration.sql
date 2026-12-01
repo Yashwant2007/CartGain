@@ -1,0 +1,1 @@
+ALTER TABLE "BargainSession" ADD COLUMN "salesOnly" BOOLEAN NOT NULL DEFAULT false;

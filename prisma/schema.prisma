@@ -765,8 +765,9 @@ model BargainSession {
   purchaseRefundedAmount    Float     @default(0)
   purchaseRefundStatus      String? // partially_refunded | fully_refunded
   purchaseRefundEventIds    String[]  @default([]) // idempotency ledger for refund/cancel webhooks
-  attemptsUsed              Int       @default(0)
-  status                    String    @default("active") // active, accepting, accepted, rejected, expired, abandoned
+   attemptsUsed              Int       @default(0)
+   salesOnly                 Boolean   @default(false) // true when the product is not bargainable: shopkeeper assists but never negotiates or mints a discount
+   status                    String    @default("active") // active, accepting, accepted, rejected, expired, abandoned
   language                  String    @default("auto") // auto, en, hinglish, hi, ta, te, bn, mr, gu, kn, ml, pa, or
   environment               String    @default("production") // production, demo
   learningStrategy          String?

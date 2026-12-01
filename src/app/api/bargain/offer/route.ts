@@ -1651,6 +1651,9 @@ export async function POST(request: NextRequest) {
           cartToken: bargainSession.cartToken,
         }),
         cartContextPrompt,
+        (bargainSession as any).salesOnly
+          ? 'SALES-ONLY MODE: this product is NOT bargainable. You are a salesperson, not a negotiator. Never offer, counter, or accept any price below the listed price; never mint or promise a discount code. Answer questions about fit, fabric, sizing, delivery, features and availability honestly from verified facts, recommend complementary items when asked, and guide the shopper to checkout at the listed price. Be warm, helpful and conversion-focused.'
+          : null,
       ].filter(Boolean).join('. ') || undefined,
       customerOfferTrend,
       goal: goalCtx,
@@ -1894,6 +1897,11 @@ export async function POST(request: NextRequest) {
 
     // ── NORMAL NEGOTIATION (incl. bulk) ──
     const result = await runNegotiationStep(ctx, history, interpretedMessage, customerOffer ?? undefined)
+    if ((bargainSession as any).salesOnly) {
+      result.decision = 'chat'
+      result.counterOffer = null as any
+      result.tactic = 'chat'
+    }
     const resultMeta = (result.metadata ?? {}) as Record<string, any>
     const aiSource =
       typeof resultMeta.aiSource === 'string' && resultMeta.aiSource

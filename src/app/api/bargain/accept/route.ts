@@ -469,9 +469,16 @@ export async function POST(request: NextRequest) {
     }
 
     if (bargainSession.status !== 'active' && bargainSession.status !== 'accepted') {
-      return NextResponse.json({
-        message: `Cannot accept — session is ${bargainSession.status}`,
-      }, { status: 409 })
+      return NextResponse.json(
+        { message: `Cannot accept — session is ${bargainSession.status}`, code: 'SESSION_NOT_ACTIVE' },
+        { status: 409 }
+      )
+    }
+    if ((bargainSession as any).salesOnly) {
+      return NextResponse.json(
+        { message: 'This product is not eligible for a negotiated deal.', code: 'NOT_BARGAINABLE' },
+        { status: 409 }
+      )
     }
 
     const config = await prisma.bargainConfig.findUnique({
