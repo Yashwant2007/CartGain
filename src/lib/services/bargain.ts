@@ -1727,23 +1727,6 @@ export function chatFallback(customerMessage: string, ctx: NegotiationContext, h
     return bulkPriceQ[ctx.persona]
   }
 
-  if (isProductQuestion) {
-    // Persona-true product answers: quote the verified description when it
-    // exists, otherwise honest catalog facts when available  -  never invent.
-    const productQ: Record<Persona, string> = {
-      strict_negotiator: facts
-        ? `Per our listing: ${facts} That is the product at ${price}. Do you have further questions, or shall we proceed?`
-        : `To be precise, I only quote verified facts  -  the full specification is on the product page. Listed price: ${price}. Ask a specific question or make an offer.`,
-      playful_friend: facts
-        ? `Ooh, now you're asking the fun stuff! Inside scoop: ${facts} And she's sitting at ${price}. What else do you want to know  -  or should we start the haggling?`
-        : `That's exactly the kind of question I love  -  but I don't keep the full spec sheet in my head, I only quote what the store can back up. The product page has every detail, and this one is listed at ${price}. Ask me something specific, or let's get to the fun part: your offer!`,
-      friendly_shopkeeper: facts
-        ? `Happy to tell you, friend! Straight from the store: ${facts} That's the one, at ${price}. Anything else you'd like to know  -  or shall we talk price?`
-        : `Of course, friend! I only quote facts our store can verify, so the full spec sheet is on the product page. I can confirm this one is listed at ${price}. Ask me anything specific, or tell me the price you had in mind!`,
-    }
-    return productQ[ctx.persona]
-  }
-
   // Value objection: "not worth the price", "is it worth it", "what makes it worth"
   // Answer honestly with verified product facts only — never invent quality,
   // warranty, or value claims, and never reveal the floor.
@@ -1779,6 +1762,99 @@ export function chatFallback(customerMessage: string, ctx: NegotiationContext, h
       friendly_shopkeeper: `I don't want to promise extras I can't back up, friend. For ${title}, I can lock in a fair price and confirm any shipping benefit that applies. Shall I?`,
     }
     return extra[ctx.persona]
+  }
+
+  // Shipping objection: cost too high, can you do free shipping, how long.
+  // Only ever use the merchant's PUBLIC shipping config — never invent a
+  // delivery time, never waive shipping, never promise a date we can't verify.
+  const shippingObjection = /\b(shipping|deliver(y)?|delivery|arrive|reache?s?\s+me|eta|shipping charge|delivery fee)\b/i.test(low)
+  if (shippingObjection) {
+    const title = ctx.productTitle ? `this ${ctx.productTitle}` : 'this item'
+    const shipping: Record<Persona, string> = {
+      strict_negotiator: `I can't promise a delivery date — I only confirm what this store actually ships. ${title} is listed at ${price}. If shipping rules apply, I'll quote the real total. Shall I lock in a price?`,
+      playful_friend: `I don't want to guess on delivery 🙂 For ${title} at ${price}, I'll confirm the real shipping total at checkout. Want the details, or shall I lock in a price?`,
+      friendly_shopkeeper: `I only share confirmed shipping details, friend. ${title} is at ${price}, and I'll quote the real shipping total at checkout — no surprises. Want details, or shall we talk price?`,
+    }
+    return shipping[ctx.persona]
+  }
+
+  // Trust objection: genuine store, original product, secure payment.
+  // Answer only with verified facts — never invent credentials, reviews, or guarantees.
+  const trustObjection = /\b(genuine|authentic|original|real product|fake|duplicate|scam|legit|trust (?:this|the)|is this (?:store|site|website) (?:genuine|safe|real)|payment (?:secure|safe))\b/i.test(low)
+  if (trustObjection) {
+    const title = ctx.productTitle ? `this ${ctx.productTitle}` : 'this item'
+    const trust: Record<Persona, string> = {
+      strict_negotiator: `I won't invent credentials. For ${title} at ${price}, I can only confirm what this store actually lists and the verified product details. Any order goes through the store's own secure checkout. Shall I lock in a price?`,
+      playful_friend: `No fake promises here 🙂 For ${title} at ${price}, I'll stick to what the store actually verifies — real product details and checkout through the store itself. Want details or a price?`,
+      friendly_shopkeeper: `I only share what I can verify, friend. For ${title} at ${price}, that means the real product details and checkout through the store's own secure checkout. Want details, or shall we talk price?`,
+    }
+    return trust[ctx.persona]
+  }
+
+  // Quality objection: durability, materials, build, "is it worth the material".
+  // Cite verified facts only; never invent battery life, warranty, or specs.
+  const qualityObjection = /\b(quality|durable|durab\w*|sturdy|flimsy|well\s+made|build\s+quality|material|fabric|battery|last (?:long|for)|worth the material)\b/i.test(low)
+  if (qualityObjection) {
+    const fact = verifiedProductFact({
+      product: ctx.product,
+      productTitle: ctx.productTitle,
+    })
+    const title = ctx.productTitle ? `this ${ctx.productTitle}` : 'this item'
+    const quality: Record<Persona, string> = {
+      strict_negotiator: fact
+        ? `For ${title}, here's what I can stand behind: ${fact}. Everything else is on the product page — I won't invent specs. Listed at ${price}. Shall I lock in a price?`
+        : `I won't invent build or battery claims. For ${title}, the verified details are on the product page, listed at ${price}. Shall I lock in a price?`,
+      playful_friend: fact
+        ? `For ${title}, here's what's real: ${fact}. No invented specs 🙂 Listed at ${price}. Want the details, or shall I lock in a price?`
+        : `No invented durability claims here 🙂 For ${title} at ${price}, the real specs are on the product page. Want details, or shall I lock in a price?`,
+      friendly_shopkeeper: fact
+        ? `For ${title}, here's what's genuine: ${fact}. The full spec sheet is on the product page — I won't invent anything else. Listed at ${price}. Shall we lock in a price?`
+        : `I don't want to invent quality claims, friend. For ${title} at ${price}, the honest details are on the product page. Want details, or shall we talk price?`,
+    }
+    return quality[ctx.persona]
+  }
+
+  // Comparison objection: "Amazon cheaper", "another store", competitor price.
+  // Acknowledge once, pitch verified value of THIS product, never invent a competitor price.
+  const comparisonObjection = /\b(amazon|flipkart|myntra|meesho|walmart|elsewhere|another (?:store|shop|site|seller)|competitor|cheaper (?:somewhere|else|there)|found it for|saw it for|got it for)\b/i.test(low)
+  if (comparisonObjection) {
+    const title = ctx.productTitle ? `this ${ctx.productTitle}` : 'this item'
+    const comp: Record<Persona, string> = {
+      strict_negotiator: `I can't verify another store's price, and I won't invent one. For ${title} at ${price}, I'll stand behind the verified value here. Shall I lock in a fair price?`,
+      playful_friend: `I won't guess what Amazon or anyone else charges 🙂 For ${title} at ${price}, here's what I can stand behind right here. Want details, or shall I lock in a price?`,
+      friendly_shopkeeper: `I can't confirm prices elsewhere, friend, and I won't make one up. For ${title} at ${price}, here's the real value I can offer. Want details, or shall we talk price?`,
+    }
+    return comp[ctx.persona]
+  }
+
+  // Purchase hesitation: think about it, later, not ready, need to ask someone.
+  // Reassure, reduce friction, do NOT lead with a discount. Only mention expiry if real.
+  const hesitationObjection = /\b(let me think|think (?:about it|it over)|maybe later|not sure|not ready|need to (?:think|check|ask)|come back|decide later|sleep on it|not right now|just (?:looking|browsing))\b/i.test(low)
+  if (hesitationObjection) {
+    const title = ctx.productTitle ? `this ${ctx.productTitle}` : 'this item'
+    const hes: Record<Persona, string> = {
+      strict_negotiator: `No pressure. For ${title} at ${price}, take your time — when you're ready, I can lock in a price.`,
+      playful_friend: `Of course 🙂 No rush on ${title} at ${price}. Think it over, and when you're ready I can lock it in.`,
+      friendly_shopkeeper: `No pressure at all, friend. For ${title} at ${price}, take your time — when you're ready, I'm here to lock in a fair price.`,
+    }
+    return hes[ctx.persona]
+  }
+
+  if (isProductQuestion) {
+    // Persona-true product answers: quote the verified description when it
+    // exists, otherwise honest catalog facts when available  -  never invent.
+    const productQ: Record<Persona, string> = {
+      strict_negotiator: facts
+        ? `Per our listing: ${facts} That is the product at ${price}. Do you have further questions, or shall we proceed?`
+        : `To be precise, I only quote verified facts  -  the full specification is on the product page. Listed price: ${price}. Ask a specific question or make an offer.`,
+      playful_friend: facts
+        ? `Ooh, now you're asking the fun stuff! Inside scoop: ${facts} And she's sitting at ${price}. What else do you want to know  -  or should we start the haggling?`
+        : `That's exactly the kind of question I love  -  but I don't keep the full spec sheet in my head, I only quote what the store can back up. The product page has every detail, and this one is listed at ${price}. Ask me something specific, or let's get to the fun part: your offer!`,
+      friendly_shopkeeper: facts
+        ? `Happy to tell you, friend! Straight from the store: ${facts} That's the one, at ${price}. Anything else you'd like to know  -  or shall we talk price?`
+        : `Of course, friend! I only quote facts our store can verify, so the full spec sheet is on the product page. I can confirm this one is listed at ${price}. Ask me anything specific, or tell me the price you had in mind!`,
+    }
+    return productQ[ctx.persona]
   }
 
   // First-contact free text with no prior turns: a warm opening is the right

@@ -62,6 +62,12 @@ function fbCtx(over: FbCtx = {}): Parameters<typeof chatFallback>[1] {
 // words that reveal it must never reach the customer.
 const FLOOR_LEAK = /floor|minimum|margin|system minimum|hidden minimum|underlying cost|wholesale price/i
 
+const worthItProduct = {
+  fetchFailed: false,
+  merchantApprovedSellingPoints: ['Water-resistant up to 30m', '2-year limited warranty'],
+  description: 'Trail running shoes with a grippy sole',
+} as Record<string, unknown>
+
 describe('bargain intelligence safety layer', () => {
   describe('context-flavor detection', () => {
     it('detects meme/trend/fashion/sport/casual/soft_nudge without treating game/model/year words as bids', () => {
@@ -239,12 +245,6 @@ describe('bargain intelligence safety layer', () => {
   })
 
   describe('objection replies: value and value-add', () => {
-    const worthItProduct = {
-      fetchFailed: false,
-      merchantApprovedSellingPoints: ['Water-resistant up to 30m', '2-year limited warranty'],
-      description: 'Trail running shoes with a grippy sole',
-    } as Record<string, unknown>
-
     it('worth-it objection cites a verified fact instead of inventing value', () => {
       const r = chatFallback('is this actually worth the price', fbCtx({ product: worthItProduct }))
       expect(r).toBeTruthy()
@@ -282,6 +282,73 @@ describe('bargain intelligence safety layer', () => {
         expect(r).toBeTruthy()
         expect(r).not.toMatch(FLOOR_LEAK)
         expect(r).not.toContain(String(minPrice))
+      }
+    })
+  })
+
+  describe('objection replies: shipping, trust, quality, comparison, hesitation', () => {
+    const minPriceCtx = fbCtx().minPrice
+
+    it('shipping objection never invents a delivery date or waives shipping', () => {
+      const r = chatFallback('can you give me free shipping', fbCtx())
+      expect(r).toBeTruthy()
+      expect(r.toLowerCase()).not.toMatch(/delivery date|tomorrow|guaranteed delivery|arrives by|free shipping confirmed|shipping waived/i)
+      expect(r).not.toMatch(FLOOR_LEAK)
+      expect(r).not.toContain(String(minPriceCtx))
+    })
+
+    it('shipping objection stays persona-true without a floor leak', () => {
+      for (const p of ['friendly_shopkeeper', 'strict_negotiator', 'playful_friend'] as const) {
+        const r = chatFallback('shipping is too high', fbCtx({ persona: p }))
+        expect(r).toBeTruthy()
+        expect(r).not.toMatch(FLOOR_LEAK)
+        expect(r).not.toContain(String(minPriceCtx))
+      }
+    })
+
+    it('trust objection never invents credentials, reviews, or guarantees', () => {
+      const r = chatFallback('is this store genuine and payment secure', fbCtx())
+      expect(r).toBeTruthy()
+      expect(r.toLowerCase()).not.toMatch(/guarantee|certified|100%|genuine product|verified store|scam-free|review/i)
+      expect(r).not.toMatch(FLOOR_LEAK)
+    })
+
+    it('quality objection cites verified fact or defers, never invents specs', () => {
+      const r = chatFallback('is the build quality durable', fbCtx({ product: worthItProduct }))
+      expect(r).toBeTruthy()
+      expect(r).toMatch(/Water-resistant|30m/)
+      expect(r.toLowerCase()).not.toMatch(/battery life|warranty for|certified|specs:|invented/)
+      expect(r).not.toMatch(FLOOR_LEAK)
+    })
+
+    it('quality objection with no verified product invents nothing', () => {
+      const r = chatFallback('how durable is this', fbCtx({ product: null }), 1)
+      expect(r).toBeTruthy()
+      expect(r.toLowerCase()).toMatch(/won't invent|product page|don't want to invent/)
+      expect(r).not.toMatch(FLOOR_LEAK)
+    })
+
+    it('comparison objection never invents a competitor price', () => {
+      const r = chatFallback('amazon pe cheaper mil raha hai', fbCtx())
+      expect(r).toBeTruthy()
+      expect(r.toLowerCase()).not.toMatch(/competitor price|I checked|they charge|amazon|flipkart|walmart|i checked another store/i)
+      expect(r).not.toMatch(FLOOR_LEAK)
+    })
+
+    it('hesitation objection never leads with a discount', () => {
+      const r = chatFallback('let me think about it', fbCtx())
+      expect(r).toBeTruthy()
+      expect(r.toLowerCase()).not.toMatch(/discount|offer|price cut|lower price|deal/i)
+      expect(r).toMatch(/take your time|no pressure|no rush/)
+      expect(r).not.toMatch(FLOOR_LEAK)
+    })
+
+    it('hesitation objection stays persona-true without a floor leak', () => {
+      for (const p of ['friendly_shopkeeper', 'strict_negotiator', 'playful_friend'] as const) {
+        const r = chatFallback('i need to think', fbCtx({ persona: p }))
+        expect(r).toBeTruthy()
+        expect(r).not.toMatch(FLOOR_LEAK)
+        expect(r).not.toContain(String(minPriceCtx))
       }
     })
   })
