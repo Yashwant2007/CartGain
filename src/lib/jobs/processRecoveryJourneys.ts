@@ -350,6 +350,7 @@ export async function processRecoveryJourneys(limit = 50) {
       }
 
       let didSend = false
+      const utilityTemplateName = resolveWhatsAppUtilityTemplateName()
       const whatsappGate = await canSendToIdentity(identity, 'whatsapp')
       if (phone && whatsappGate.ok) {
         try {
@@ -363,88 +364,101 @@ export async function processRecoveryJourneys(limit = 50) {
             step: 0,
             maxRounds: 1,
             cartActivityAt: journey.createdAt,
-            utilityTemplateName: resolveWhatsAppUtilityTemplateName(),
+            utilityTemplateName,
           })
 
           if (decision.action.kind === 'skip') {
             console.warn(`journey whatsapp skipped: ${decision.reason}`)
-          } else if (!cart && decision.action.kind === 'send_template') {
-            // A browse-only visit has no Cart row, so we cannot mint the short
-            // link the approved MARKETING template's dynamic button requires.
-            // Sending it without that button is rejected by Meta, so let email
-            // deliver this reminder. Utility templates and the 24h free-form
-            // window can still carry the product link directly.
-            console.warn('journey whatsapp skipped: product_browse_no_cart_link')
           } else {
-            const whatsappCheckoutLink = cart
-              ? await trackedLink({ cartId: cart.id, channel: 'whatsapp', kind: 'checkout', appUrl, discountCode })
-              : null
-            const whatsappBargainLink = cart
-              ? await trackedLink({ cartId: cart.id, channel: 'whatsapp', kind: 'bargain', appUrl })
-              : null
-            const whatsappCheckoutUrl = cart
-              ? whatsappCheckoutLink?.url || checkoutUrl
-              : productUrl || undefined
-            const whatsappBargainUrl = cart ? whatsappBargainLink?.url || null : productBargainUrl
-            const composed = await composeRecoveryMessage({
-              ...sharedFacts,
-              channel: 'whatsapp',
-            }).catch(() => null)
-            const body = composed?.body ||
-              `Your ${productSummary} from ${store.name} is still available.`
-            const offerLine = buildRecoveryOfferLine({
-              firstName,
-              storeName: store.name,
-              productSummary,
-              productPrice: items[0]?.price || null,
-              productQty: items[0]?.quantity || null,
-              currencySymbol,
-              code: discountCode,
-              linkType: 'checkout',
-              linkUrl: whatsappCheckoutUrl,
-              bargainUrl: whatsappBargainUrl,
-              includeLink: true,
-            })
-            const result = decision.action.kind === 'send_free_form'
-              ? await sendWhatsAppMessage({
-                  to: phone,
-                  content: [
-                    singleLineMessage(stripLeadingGreeting(body, firstName)),
-                    offerLine,
-                  ]
-                    .filter(Boolean)
-                    .join('\n\n'),
-                })
-              : await sendWhatsAppMessage({
-                  to: phone,
-                  templateName:
-                    decision.action.kind === 'send_utility_template'
-                      ? decision.action.templateName
-                      : WhatsAppTemplates.abandoned_cart.name,
-                  templateParams: WhatsAppTemplates.abandoned_cart.generateParams(
-                    firstName,
-                    singleLineMessage(stripLeadingGreeting(body, firstName)),
-                    offerLine,
-                    headerImage,
-                    {
-                      buttonUrlSuffix: whatsappCheckoutLink?.code || undefined,
-                      buttonText: 'Complete Your Order',
-                    },
-                  ),
-                })
-            if (result.success || result.messageId) {
-              didSend = true
-              await prisma.recoveryReminder.create({
-                data: {
-                  journeyId: journey.id,
-                  storeId: store.id,
-                  channel: 'whatsapp',
-                  status: 'sent',
-                  scheduledFor: now,
-                  sentAt: new Date(),
-                  providerId: result.messageId || null,
-                },
+            // Browse-only reminders have no Cart row, so the marketing
+            // template's dynamic button link cannot be minted and Meta
+            // rejects the whole message without it. Fall back to the
+            // approved utility template (no cart link needed) if one is
+            // configured; otherwise skip WhatsApp and let email deliver.
+            if (!cart && decision.action.kind === 'send_template') {
+              if (utilityTemplateName) {
+                decision.action = { kind: 'send_utility_template', templateName: utilityTemplateName }
+                decision.reason = 'Browse-only reminder via utility template (no cart link needed)'
+              } else {
+                console.warn('journey whatsapp skipped: product_browse_no_cart_link')
+              }
+            }
+
+            if (
+              decision.action.kind === 'send_utility_template' ||
+              decision.action.kind === 'send_template' ||
+              decision.action.kind === 'send_free_form'
+            ) {
+              const whatsappCheckoutLink = cart
+                ? await trackedLink({ cartId: cart.id, channel: 'whatsapp', kind: 'checkout', appUrl, discountCode })
+                : null
+              const whatsappBargainLink = cart
+                ? await trackedLink({ cartId: cart.id, channel: 'whatsapp', kind: 'bargain', appUrl })
+                : null
+              const whatsappCheckoutUrl = cart
+                ? whatsappCheckoutLink?.url || checkoutUrl
+                : productUrl || undefined
+              const whatsappBargainUrl = cart ? whatsappBargainLink?.url || null : productBargainUrl
+              const composed = await composeRecoveryMessage({
+                ...sharedFacts,
+                channel: 'whatsapp',
+              }).catch(() => null)
+              const body = composed?.body ||
+                `Your ${productSummary} from ${store.name} is still available.`
+              const offerLine = buildRecoveryOfferLine({
+                firstName,
+                storeName: store.name,
+                productSummary,
+                productPrice: items[0]?.price || null,
+                productQty: items[0]?.quantity || null,
+                currencySymbol,
+                code: discountCode,
+                linkType: 'checkout',
+                linkUrl: whatsappCheckoutUrl,
+                bargainUrl: whatsappBargainUrl,
+                includeLink: true,
               })
+              const result = decision.action.kind === 'send_free_form'
+                ? await sendWhatsAppMessage({
+                    to: phone,
+                    content: [
+                      singleLineMessage(stripLeadingGreeting(body, firstName)),
+                      offerLine,
+                    ]
+                      .filter(Boolean)
+                      .join('\n\n'),
+                  })
+                : await sendWhatsAppMessage({
+                    to: phone,
+                    templateName:
+                      decision.action.kind === 'send_utility_template'
+                        ? decision.action.templateName
+                        : WhatsAppTemplates.abandoned_cart.name,
+                    templateParams: WhatsAppTemplates.abandoned_cart.generateParams(
+                      firstName,
+                      singleLineMessage(stripLeadingGreeting(body, firstName)),
+                      offerLine,
+                      headerImage,
+                      {
+                        buttonUrlSuffix: whatsappCheckoutLink?.code || undefined,
+                        buttonText: 'Complete Your Order',
+                      },
+                    ),
+                  })
+              if (result.success || result.messageId) {
+                didSend = true
+                await prisma.recoveryReminder.create({
+                  data: {
+                    journeyId: journey.id,
+                    storeId: store.id,
+                    channel: 'whatsapp',
+                    status: 'sent',
+                    scheduledFor: now,
+                    sentAt: new Date(),
+                    providerId: result.messageId || null,
+                  },
+                })
+              }
             }
           }
         } catch (e) {

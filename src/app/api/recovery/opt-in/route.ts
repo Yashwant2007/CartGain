@@ -15,6 +15,7 @@ import { buildOptOutUrl } from '@/lib/opt-out'
 import { buildProductContext } from '@/lib/bargain/product-fetcher'
 import { sendWhatsAppMessage } from '@/lib/services/whatsapp'
 import { sendEmail } from '@/lib/services/email'
+import { resolveWhatsAppUtilityTemplateName, isWhatsAppConfigured } from '@/lib/whatsapp/config'
 
 export const dynamic = 'force-dynamic'
 
@@ -333,13 +334,19 @@ export async function POST(request: NextRequest) {
       optOutUrl = null
     }
     if (whatsappApplied && identityPhone) {
-      const templateName = process.env.WHATSAPP_TEMPLATE_UTILITY || 'reminder_set'
-      sendWhatsAppMessage({
-        to: identityPhone,
-        templateName,
-        templateParams: { body: [confirmName] },
-        templateLanguage: process.env.WHATSAPP_TEMPLATE_LANG || 'en',
-      }).catch((err) => console.error('[RECOVERY_OPT_IN] whatsapp confirm failed', err?.message || err))
+      const templateName = resolveWhatsAppUtilityTemplateName()
+      if (!isWhatsAppConfigured() || !templateName) {
+        console.warn('[RECOVERY_OPT_IN] WhatsApp not configured or no utility template; skipping confirmation')
+      } else {
+        sendWhatsAppMessage({
+          to: identityPhone,
+          templateName,
+          templateParams: { body: [confirmName] },
+          templateLanguage: process.env.WHATSAPP_TEMPLATE_LANG || 'en',
+        }).catch((err) =>
+          console.error('[RECOVERY_OPT_IN] WhatsApp confirm failed:', err?.message || err)
+        )
+      }
     }
     if (emailApplied && identityEmail) {
       const safeName = escapeHtml(confirmName)
