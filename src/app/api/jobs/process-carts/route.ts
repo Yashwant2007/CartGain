@@ -79,10 +79,29 @@ export async function POST(request: NextRequest) {
     if (result.nextCursor) {
       await saveStoreCursor(result.nextCursor)
     }
+
+    // Keep the manual/POST trigger at parity with the GET sweep: opted-in
+    // browse reminders and accepted-deal follow-ups must not depend on which
+    // trigger happened to claim the slot.
+    let dealFollowups: Awaited<ReturnType<typeof processBargainDealFollowups>> | null = null
+    try {
+      dealFollowups = await processBargainDealFollowups(25)
+    } catch (err) {
+      console.error('Bargain deal follow-up error:', err)
+    }
+    let journeys: Awaited<ReturnType<typeof processRecoveryJourneys>> | null = null
+    try {
+      journeys = await processRecoveryJourneys(25)
+    } catch (err) {
+      console.error('Recovery journey error:', err)
+    }
+
     return NextResponse.json({
       message: 'Carts processed',
       status: 'processed',
       result,
+      dealFollowups,
+      journeys,
     })
   } catch (error) {
     console.error('Process carts job error:', error)

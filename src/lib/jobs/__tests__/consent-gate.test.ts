@@ -248,6 +248,28 @@ describe('recovery send-time consent gate', () => {
     expect(result.messagesSent).toBe(1)
   })
 
+  it('uses the consented identity phone when the cart phone differs but the email matches', async () => {
+    prime({ customerPhone: '+918888888888' })
+    prismaMock.customerIdentity.findMany.mockImplementation(async ({ where }: any) => {
+      const rows = [identity({ email: 'buyer@example.com', phone: PHONE })]
+      const ors = where?.OR || []
+      return rows.filter((row: any) =>
+        ors.some(
+          (o: any) =>
+            (o.phone && o.phone === row.phone) ||
+            (o.email && o.email === row.email) ||
+            (o.shopifyCustomerId && o.shopifyCustomerId === row.shopifyCustomerId),
+        ),
+      )
+    })
+
+    const result = await processAbandonedCarts(25)
+
+    expect(whatsappMock).toHaveBeenCalledTimes(1)
+    expect(whatsappMock.mock.calls[0][0].to).toBe('919999999999')
+    expect(result.messagesSent).toBe(1)
+  })
+
   it('ignores unsupported legacy channels instead of disabling supported ones', async () => {
     prime()
     prismaMock.campaign.findMany.mockResolvedValue([

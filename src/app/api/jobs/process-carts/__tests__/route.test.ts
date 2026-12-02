@@ -1,5 +1,7 @@
-import { GET } from '@/app/api/jobs/process-carts/route'
+import { GET, POST } from '@/app/api/jobs/process-carts/route'
 import prisma from '@/lib/db'
+import { processBargainDealFollowups } from '@/lib/jobs/processBargainDealFollowups'
+import { processRecoveryJourneys } from '@/lib/jobs/processRecoveryJourneys'
 import { NextRequest } from 'next/server'
 
 jest.mock('@/lib/job-auth', () => ({ requireJobAuth: jest.fn(async () => null) }))

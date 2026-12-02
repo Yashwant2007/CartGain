@@ -183,20 +183,25 @@ function normalizeRecipientEmailKey(email: string | null | undefined): string | 
   return normalized || null
 }
 
-function findRecipientForCart(recipients: Map<string, any>, cart: any): any | null {
+type RecipientMatch = {
+  recipient: any
+  matchedBy: 'phone' | 'email' | 'customer'
+}
+
+function findRecipientForCart(recipients: Map<string, any>, cart: any): RecipientMatch | null {
   const phone = normalizeWhatsAppPhone(cart.customerPhone)
   if (phone) {
     const match = recipients.get(recipientKey('phone', phone))
-    if (match) return match
+    if (match) return { recipient: match, matchedBy: 'phone' }
   }
   const email = normalizeRecipientEmailKey(cart.customerEmail)
   if (email) {
     const match = recipients.get(recipientKey('email', email))
-    if (match) return match
+    if (match) return { recipient: match, matchedBy: 'email' }
   }
   if (cart.customerId) {
     const match = recipients.get(recipientKey('customer', String(cart.customerId)))
-    if (match) return match
+    if (match) return { recipient: match, matchedBy: 'customer' }
   }
   return null
 }
@@ -604,7 +609,8 @@ async function getCustomerMessageCounts(storeId: string, carts: any[]): Promise<
     const completedMessages = cart.messages.filter((m: any) =>
       isRecoveryTerminalStatus(m.status),
     )
-    const recipient = findRecipientForCart(recipients, cart)
+    const recipientMatch = findRecipientForCart(recipients, cart)
+    const recipient = recipientMatch?.recipient || null
     const contactEmail = cart.customerEmail || recipient?.email || null
     // An email address is not a name. Older captures sometimes stored the
     // shopper's email in customerName, which produced "Hey, shopper@..." in
@@ -630,11 +636,26 @@ async function getCustomerMessageCounts(storeId: string, carts: any[]): Promise<
         .update({ where: { id: cart.id }, data: { customerName: resolvedName } })
         .catch(() => {})
     }
-    // Shopify checkouts often omit the phone. Prefer the recipient registry,
-    // then the authoritative Shopify customer profile, and backfill the cart so
-    // later rounds and the dashboard show the same number.
+    // Shopify checkouts often omit the phone, and a saved checkout can carry a
+    // different number than the one the shopper used to opt in. Prefer the
+    // explicitly consented identity phone when the cart matched that identity
+    // by email/customer id, so a stale cart phone cannot block a safe reminder.
+    // A phone-matched cart still wins, and an identity that only matches by a
+    // different cart phone is never accepted (see the consent-gate tests).
+    const cartPhone = normalizeWhatsAppPhone(cart.customerPhone)
+    const recipientPhone = normalizeWhatsAppPhone(recipient?.phone)
+    const consentedAlternativePhone =
+      recipient &&
+      recipient.consentWhatsApp === true &&
+      !recipient.suppressed &&
+      !recipient.optedOutAt &&
+      recipientMatch?.matchedBy !== 'phone' &&
+      recipientPhone &&
+      recipientPhone !== cartPhone
+        ? recipientPhone
+        : null
     const whatsappPhone =
-      cart.customerPhone || recipient?.phone || contact?.phone || null
+      consentedAlternativePhone || cartPhone || recipientPhone || contact?.phone || null
     if (whatsappPhone && !cart.customerPhone) {
       cart.customerPhone = whatsappPhone
       prisma.cart
@@ -1338,7 +1359,7 @@ async function getCustomerMessageCounts(storeId: string, carts: any[]): Promise<
     await markRecipientContacted({
       storeId: store.id,
       email: cart.customerEmail,
-      phone: cart.customerPhone,
+      phone: ch === 'whatsapp' ? whatsappPhone : cart.customerPhone,
       channel: ch as 'email' | 'whatsapp',
     }).catch(() => {})
 
