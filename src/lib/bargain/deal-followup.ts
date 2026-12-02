@@ -45,6 +45,8 @@ export interface DealFollowupContext {
   price?: number | null
   url: string
   expiresAt?: Date | null
+  /** Signed one-click unsubscribe bound to this customer's email/phone. */
+  optOutUrl?: string | null
 }
 
 function greeting(ctx: DealFollowupContext): string {
@@ -77,16 +79,18 @@ export function expiryIsNear(ctx: DealFollowupContext, now: Date = new Date()): 
 export function dealFollowupText(stage: number, ctx: DealFollowupContext, now: Date = new Date()): string {
   const deal = priceLine(ctx)
   const expiry = expiryLine(ctx)
+  let body: string
   if (stage <= 0) {
-    return `${greeting(ctx)} Your special deal is still waiting — ${deal} is saved for you${expiry}. Ready to complete your order?\n\n${ctx.url}`
+    body = `${greeting(ctx)} Your special deal is still waiting — ${deal} is saved for you${expiry}. Ready to complete your order?\n\n${ctx.url}`
+  } else if (stage === 1) {
+    body = `Still thinking it over? No pressure at all. ${deal ? `${deal.charAt(0).toUpperCase()}${deal.slice(1)} is` : 'Your negotiated offer is'} still available${expiry}.\n\n${ctx.url}`
+  } else if (expiryIsNear(ctx, now)) {
+    body = `A quick heads-up: ${deal || 'your negotiated price'} is about to expire${expiry}. If you're still interested, you can finish your order here:\n\n${ctx.url}`
+  } else {
+    body = `${greeting(ctx)} ${deal ? `${deal.charAt(0).toUpperCase()}${deal.slice(1)} is` : 'Your negotiated price is'} still saved for you${expiry}. Finish checkout whenever you're ready:\n\n${ctx.url}`
   }
-  if (stage === 1) {
-    return `Still thinking it over? No pressure at all. ${deal ? `${deal.charAt(0).toUpperCase()}${deal.slice(1)} is` : 'Your negotiated offer is'} still available${expiry}.\n\n${ctx.url}`
-  }
-  if (expiryIsNear(ctx, now)) {
-    return `A quick heads-up: ${deal || 'your negotiated price'} is about to expire${expiry}. If you're still interested, you can finish your order here:\n\n${ctx.url}`
-  }
-  return `${greeting(ctx)} ${deal ? `${deal.charAt(0).toUpperCase()}${deal.slice(1)} is` : 'Your negotiated price is'} still saved for you${expiry}. Finish checkout whenever you're ready:\n\n${ctx.url}`
+  const optOut = safeHttpUrl(ctx.optOutUrl)
+  return optOut ? `${body}\n\nReply STOP or unsubscribe: ${optOut}` : body
 }
 
 export function dealFollowupSubject(stage: number, ctx: DealFollowupContext, now: Date = new Date()): string {
@@ -120,6 +124,10 @@ export function dealFollowupHtml(stage: number, ctx: DealFollowupContext, now: D
   const store = ctx.storeName?.trim() || 'Your store'
   const deal = priceLine(ctx)
   const url = safeHttpUrl(ctx.url)
+  const optOut = safeHttpUrl(ctx.optOutUrl)
+  const footer = optOut
+    ? `<a href="${escapeHtml(optOut)}" style="color:#9ca3af;text-decoration:underline">Unsubscribe</a>`
+    : `If you'd rather not receive these, just reply STOP.`
   const cta = stage <= 0 ? 'Complete my order' : stage === 1 ? 'Return to my offer' : 'Finish my order'
   const heading = stage <= 0
     ? 'Your special deal is still waiting'
@@ -137,6 +145,6 @@ export function dealFollowupHtml(stage: number, ctx: DealFollowupContext, now: D
       <p style="font-size:15px;line-height:1.55;color:#374151;margin:0 0 18px">${escapeHtml(body)}</p>
       ${url ? `<a href="${escapeHtml(url)}" style="display:inline-block;background:#111;color:#fff;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:10px">${escapeHtml(cta)}</a>` : ''}
     </div>
-    <p style="font-size:12px;color:#9ca3af;margin:16px 0 0">If you'd rather not receive these, just reply STOP.</p>
+    <p style="font-size:12px;color:#9ca3af;margin:16px 0 0">${footer}</p>
   </div></body></html>`
 }

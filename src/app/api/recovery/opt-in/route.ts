@@ -10,6 +10,8 @@ import {
   recordRecipientConsent,
 } from '@/lib/recovery/recipients'
 import { createOrUpdateJourney } from '@/lib/recovery/journeys/service'
+import { recoveryAppBase } from '@/lib/recovery/links'
+import { buildOptOutUrl } from '@/lib/opt-out'
 import { buildProductContext } from '@/lib/bargain/product-fetcher'
 import { sendWhatsAppMessage } from '@/lib/services/whatsapp'
 import { sendEmail } from '@/lib/services/email'
@@ -37,6 +39,18 @@ function text(value: unknown, max: number): string | null {
 
 function json(body: unknown, status = 200) {
   return NextResponse.json(body, { status, headers: CORS_HEADERS })
+}
+
+// The confirmation email interpolates the shopper name and the verified product
+// title. A name is customer-supplied and a product title is merchant-supplied,
+// so both must be escaped before they reach the HTML body.
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
 }
 
 export async function OPTIONS() {
@@ -286,7 +300,22 @@ export async function POST(request: NextRequest) {
     // sends a plain receipt. Marketing reminders still follow via the sweep job.
     const confirmName = name || 'there'
     const confirmProduct = productTitle || 'your item'
-    const optOutUrl = `https://${shop}/?cg_optout=1`
+    // One signed link that suppresses every contact we just stored. Binding it
+    // to email and/or phone means the exact channels the customer opted into
+    // can be unsubscribed with one click; it points at our real opt-out route,
+    // never a dead `?cg_optout=1` on the merchant storefront. Consent is already
+    // saved, so a missing link secret must not turn a successful opt-in into a
+    // 500 — fall back to a plain "reply STOP" email without the link.
+    let optOutUrl: string | null = null
+    try {
+      optOutUrl = buildOptOutUrl(recoveryAppBase(), {
+        storeId,
+        email: emailApplied ? identityEmail : null,
+        phone: whatsappApplied ? identityPhone : null,
+      })
+    } catch {
+      optOutUrl = null
+    }
     if (whatsappApplied && identityPhone) {
       const templateName = process.env.WHATSAPP_TEMPLATE_UTILITY || 'reminder_set'
       sendWhatsAppMessage({
@@ -297,11 +326,19 @@ export async function POST(request: NextRequest) {
       }).catch((err) => console.error('[RECOVERY_OPT_IN] whatsapp confirm failed', err?.message || err))
     }
     if (emailApplied && identityEmail) {
+      const safeName = escapeHtml(confirmName)
+      const safeProduct = escapeHtml(confirmProduct)
+      const unsubHtml = optOutUrl
+        ? `<p><a href="${escapeHtml(optOutUrl)}">Unsubscribe</a></p>`
+        : `<p>Reply STOP to stop these reminders.</p>`
+      const unsubText = optOutUrl
+        ? ` Unsubscribe: ${optOutUrl}`
+        : ' Reply STOP to stop these reminders.'
       sendEmail({
         to: identityEmail,
         subject: `Your reminder is set, ${confirmName}`,
-        html: `<p>Hi ${confirmName},</p><p>Your reminder for <strong>${confirmProduct}</strong> is saved. We'll email you before your cart expires.</p><p><a href="${optOutUrl}">Unsubscribe</a></p>`,
-        text: `Hi ${confirmName}, your reminder for ${confirmProduct} is saved. We'll email you before your cart expires. Unsubscribe: ${optOutUrl}`,
+        html: `<p>Hi ${safeName},</p><p>Your reminder for <strong>${safeProduct}</strong> is saved. We'll email you before your cart expires.</p>${unsubHtml}`,
+        text: `Hi ${confirmName}, your reminder for ${confirmProduct} is saved. We'll email you before your cart expires.${unsubText}`,
       }).catch((err) => console.error('[RECOVERY_OPT_IN] email confirm failed', err?.message || err))
     }
 

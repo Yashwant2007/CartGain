@@ -2,6 +2,8 @@ import prisma from '@/lib/db'
 import { sendEmail } from '@/lib/services/email'
 import { sendWhatsAppMessage } from '@/lib/services/whatsapp'
 import { canSendToIdentity } from '@/lib/recovery/journeys/service'
+import { recoveryAppBase } from '@/lib/recovery/links'
+import { buildOptOutUrl } from '@/lib/opt-out'
 import { currencySymbolFor } from '@/lib/bargain/i18n'
 import {
   normalizeDelays,
@@ -80,6 +82,21 @@ export async function processBargainDealFollowups(limitStores = 50) {
       })
 
       const name = await resolveName(session.storeId, fresh.cartToken, email)
+      // A working one-click unsubscribe, bound to the contact we are about to
+      // message, so this recurring reminder is opt-out compliant on both
+      // channels (email footer link; WhatsApp text also carries it). Signing
+      // must never throw and block a legitimate reminder, so fail closed to a
+      // "reply STOP" fallback if the link secret is somehow unavailable.
+      let optOutUrl: string | null = null
+      try {
+        optOutUrl = buildOptOutUrl(recoveryAppBase(), {
+          storeId: session.storeId,
+          email: email || null,
+          phone: phone || null,
+        })
+      } catch {
+        optOutUrl = null
+      }
       const ctx = {
         name,
         productTitle: null,
@@ -88,6 +105,7 @@ export async function processBargainDealFollowups(limitStores = 50) {
         price: fresh.finalPrice,
         url: fresh.purchaseUrl,
         expiresAt: fresh.expiredAt,
+        optOutUrl,
       }
 
       let channel: 'email' | 'whatsapp' | null = null
