@@ -1744,6 +1744,43 @@ export function chatFallback(customerMessage: string, ctx: NegotiationContext, h
     return productQ[ctx.persona]
   }
 
+  // Value objection: "not worth the price", "is it worth it", "what makes it worth"
+  // Answer honestly with verified product facts only — never invent quality,
+  // warranty, or value claims, and never reveal the floor.
+  const isWorthItObjection = /\b(not\s+worth|worth\s+(?:the\s+)?(?:price|money|it)|is\s+it\s+worth)\b/i.test(low)
+  if (isWorthItObjection) {
+    const fact = verifiedProductFact({
+      product: ctx.product,
+      productTitle: ctx.productTitle,
+    })
+    const title = ctx.productTitle ? `this ${ctx.productTitle}` : 'this item'
+    const worthIt: Record<Persona, string> = {
+      strict_negotiator: fact
+        ? `I can't verify value claims for you, but here's what I can stand behind for ${title}: ${fact}. Decide if that fits your need.`
+        : `I won't invent reasons to buy ${title}. The verified details are on the product page. What matters most to you — quality, price, or delivery?`,
+      playful_friend: fact
+        ? `Honest answer: I can't promise it's "worth it" for everyone. But for ${title}, here's what's real: ${fact}. Is that the kind of value you're after?`
+        : `No invented promises here 🙂 For ${title}, the real specs are on the product page. What matters most to you — quality, price, or delivery?`,
+      friendly_shopkeeper: fact
+        ? `I hear you, friend. I can't claim it's "worth it" for everyone, but here's what's genuine about ${title}: ${fact}. Does that sound like what you need?`
+        : `I don't want to invent reasons, friend. For ${title}, the honest details are on the product page. What matters most to you — quality, price, or delivery?`,
+    }
+    return worthIt[ctx.persona]
+  }
+
+  // Value-add instead of a price cut: "something extra", "throw in", "include something"
+  // Offer to confirm a real shipping benefit only — never promise an unadvertised extra.
+  const wantsSomethingExtra = /\b(something\s+extra|throw\s+(?:in|something)|include\s+(?:something|an?\s+extra|a\s+(?:freebie|gift|bonus))|freebie|extra\s+item|add\s+something\b|instead\s+of\s+(?:reducing|lowering|cutting)\s+(?:the\s+)?price)\b/i.test(low)
+  if (wantsSomethingExtra) {
+    const title = ctx.productTitle ? `this ${ctx.productTitle}` : 'this item'
+    const extra: Record<Persona, string> = {
+      strict_negotiator: `I don't add unadvertised extras — that's not a concession I can make. For ${title}, I can confirm the listed price and any shipping incentive that applies. Shall I lock in a fair price?`,
+      playful_friend: `I'd rather not promise a freebie I can't deliver 🙂 For ${title}, what I can do is lock in a fair price — shall I?`,
+      friendly_shopkeeper: `I don't want to promise extras I can't back up, friend. For ${title}, I can lock in a fair price and confirm any shipping benefit that applies. Shall I?`,
+    }
+    return extra[ctx.persona]
+  }
+
   // First-contact free text with no prior turns: a warm opening is the right
   // reply. Re-greeting mid-conversation is what made the bot feel canned  - 
   // that risk only exists once the exchange is already underway.

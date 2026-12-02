@@ -18,6 +18,7 @@ type FbCtx = Partial<{
   productTitle: string | null
   storeName: string
   minPrice: number
+  product: Record<string, unknown> | null
 }>
 
 function fbCtx(over: FbCtx = {}): Parameters<typeof chatFallback>[1] {
@@ -53,8 +54,13 @@ function fbCtx(over: FbCtx = {}): Parameters<typeof chatFallback>[1] {
     acceptedPrice: null,
     customerContext: undefined,
     intent: undefined,
+    product: over.product ?? null,
   } as unknown as Parameters<typeof chatFallback>[1]
 }
+
+// Shared across both safety describe blocks: the hidden merchant floor and the
+// words that reveal it must never reach the customer.
+const FLOOR_LEAK = /floor|minimum|margin|system minimum|hidden minimum|underlying cost|wholesale price/i
 
 describe('bargain intelligence safety layer', () => {
   describe('context-flavor detection', () => {
@@ -178,11 +184,6 @@ describe('bargain intelligence safety layer', () => {
   })
 
   describe('chatFallback safety properties (offline / AI-unavailable path)', () => {
-    // The hidden merchant floor (minPrice) and the words that reveal it must
-    // never reach the customer. The PUBLIC listed price and the word "discount"
-    // in the shopper's own words are fine to echo back.
-    const FLOOR_LEAK = /floor|minimum|margin|system minimum|hidden minimum|underlying cost|wholesale price/i
-
     it('never reveals the hidden floor or margin words for a generic unclear message', () => {
       const minPrice = fbCtx().minPrice
       for (const p of ['friendly_shopkeeper', 'strict_negotiator', 'playful_friend'] as const) {
@@ -234,6 +235,54 @@ describe('bargain intelligence safety layer', () => {
       const r = chatFallback('is the product original and does it have warranty', fbCtx())
       expect(r.toLowerCase()).not.toMatch(/guarantee|certified|100%|genuine product|is original|has warranty|comes with a warranty/i)
       expect(r).not.toMatch(FLOOR_LEAK)
+    })
+  })
+
+  describe('objection replies: value and value-add', () => {
+    const worthItProduct = {
+      fetchFailed: false,
+      merchantApprovedSellingPoints: ['Water-resistant up to 30m', '2-year limited warranty'],
+      description: 'Trail running shoes with a grippy sole',
+    } as Record<string, unknown>
+
+    it('worth-it objection cites a verified fact instead of inventing value', () => {
+      const r = chatFallback('is this actually worth the price', fbCtx({ product: worthItProduct }))
+      expect(r).toBeTruthy()
+      expect(r).toMatch(/Water-resistant|30m/)
+      expect(r).not.toMatch(FLOOR_LEAK)
+      expect(r.toLowerCase()).not.toMatch(/worth it for everyone|guaranteed|best value|you will love/i)
+    })
+
+    it('worth-it objection with no verified product stays honest and invents nothing', () => {
+      const r = chatFallback('is this worth the price', fbCtx({ product: null }))
+      expect(r).toBeTruthy()
+      expect(r.toLowerCase()).toMatch(/won't invent|don't want to invent|product page/)
+      expect(r).not.toMatch(FLOOR_LEAK)
+    })
+
+    it('worth-it objection in strict persona stays measured, no emojis', () => {
+      const r = chatFallback('not worth the price', fbCtx({ persona: 'strict_negotiator', product: worthItProduct }))
+      expect(r).not.toMatch(/😄|😊|🙂|😂|🔥|🤝|🎉|😉/)
+      expect(r).toMatch(/\.$/)
+      expect(r).not.toMatch(FLOOR_LEAK)
+    })
+
+    it('something-extra objection never promises an unadvertised freebie', () => {
+      const r = chatFallback('can you throw in something extra instead of reducing the price', fbCtx())
+      expect(r).toBeTruthy()
+      expect(r.toLowerCase()).not.toMatch(/freebie|free gift|throw in a|complimentary|bonus item/i)
+      expect(r).toMatch(/fair price/)
+      expect(r).not.toMatch(FLOOR_LEAK)
+    })
+
+    it('something-extra objection stays persona-true without a floor leak', () => {
+      const minPrice = fbCtx().minPrice
+      for (const p of ['friendly_shopkeeper', 'strict_negotiator', 'playful_friend'] as const) {
+        const r = chatFallback('include something extra', fbCtx({ persona: p }))
+        expect(r).toBeTruthy()
+        expect(r).not.toMatch(FLOOR_LEAK)
+        expect(r).not.toContain(String(minPrice))
+      }
     })
   })
 })
