@@ -1774,7 +1774,11 @@ export default function BargainWidget({
             background: 'linear-gradient(180deg, #ffffff, #fafbff)',
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-              {renderHeaderAvatar(40)}
+              {avatarEnabled && compactChat ? (
+                renderHeaderAvatar(40)
+              ) : (
+                <ProductThumb image={productCtx.image} title={productCtx.title} size={40} />
+              )}
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
                   <span style={{ fontWeight: 800, fontSize: 15.5, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>

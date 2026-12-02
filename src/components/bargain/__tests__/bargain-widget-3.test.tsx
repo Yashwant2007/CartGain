@@ -104,6 +104,20 @@ beforeEach(() => {
 
 describe('BargainWidget conversation-first layout', () => {
   it('shows the configured shopkeeper avatar in the chat header', async () => {
+    Object.defineProperty(window, 'matchMedia', {
+      writable: true,
+      configurable: true,
+      value: (query: string) => ({
+        matches: true,
+        media: query,
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => false,
+      }),
+    })
     const { container } = render(
       <BargainWidget
         {...baseProps}
