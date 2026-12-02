@@ -162,7 +162,7 @@ describe('POST /api/payments/create-subscription', () => {
     }))
   })
 
-  it('lets Shopify replace an existing Shopify plan during subscription creation', async () => {
+  it('cancels the existing active Shopify plan before creating the replacement', async () => {
     storeMock.mockResolvedValue({ ...STORE, isActive: true })
     availabilityMock.mockReturnValue({ available: true, currency: 'INR', tokenState: 'ok' })
     ;(resolveBillingPrice as jest.Mock).mockReturnValue({ amount: 1499, currency: 'INR' })
@@ -172,6 +172,7 @@ describe('POST /api/payments/create-subscription', () => {
       status: 'active',
       shopifySubscriptionId: 'gid://shopify/AppSubscription/old',
     })
+    cancelShopifyMock.mockResolvedValue(true)
     createShopifyMock.mockResolvedValue({
       shopifySubscriptionId: 'gid://shopify/AppSubscription/new',
       confirmationUrl: 'https://test.myshopify.com/approve',
@@ -180,7 +181,10 @@ describe('POST /api/payments/create-subscription', () => {
     const res = await POST(makeRequest())
 
     expect(res.status).toBe(200)
-    expect(cancelShopifyMock).not.toHaveBeenCalled()
+    expect(cancelShopifyMock).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'store-1' }),
+      'gid://shopify/AppSubscription/old',
+    )
     expect(createShopifyMock).toHaveBeenCalledWith(expect.objectContaining({ store: expect.objectContaining({ id: 'store-1' }) }))
     expect(storeMock).toHaveBeenCalledWith('user-1', 'store-1')
     expect(prismaMock.subscription.upsert).toHaveBeenCalledWith(expect.objectContaining({
