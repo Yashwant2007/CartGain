@@ -39,20 +39,33 @@ async function loadOverrides(storeId: string, shopifyProductId: string): Promise
     }),
     prisma.bargainProduct.findUnique({
       where: { storeId_shopifyProductId: { storeId, shopifyProductId } },
-      select: { approvedSellingPoints: true, disallowedClaims: true },
+      select: { approvedSellingPoints: true, disallowedClaims: true, merchantFaq: true },
     }),
   ])
   const disallowedClaims = dedupe([
     ...(configRow?.disallowedClaims ?? []),
     ...(productRow?.disallowedClaims ?? []),
   ])
+  // Merge store-level FAQ with per-product FAQ. Per-product entries are more
+  // specific and take precedence for duplicate questions; store-level entries
+  // fill in the rest.
+  const storeFaq = sanitizeMerchantFaq(configRow?.merchantFaq, disallowedClaims)
+  const productFaq = sanitizeMerchantFaq(productRow?.merchantFaq, disallowedClaims)
+  const mergedFaq = [...productFaq]
+  const seen = new Set(mergedFaq.map(f => f.question.toLowerCase()))
+  for (const f of storeFaq) {
+    if (!seen.has(f.question.toLowerCase())) {
+      mergedFaq.push(f)
+      seen.add(f.question.toLowerCase())
+    }
+  }
   return {
     approvedSellingPoints: dedupe([
       ...(configRow?.approvedSellingPoints ?? []),
       ...(productRow?.approvedSellingPoints ?? []),
     ]),
     disallowedClaims,
-    merchantFaq: sanitizeMerchantFaq(configRow?.merchantFaq, disallowedClaims),
+    merchantFaq: mergedFaq,
   }
 }
 

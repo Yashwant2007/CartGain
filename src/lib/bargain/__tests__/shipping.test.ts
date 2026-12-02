@@ -6,14 +6,19 @@ import {
 } from '../shipping'
 
 describe('normalizeShippingConfig', () => {
-  it('is disabled unless explicitly enabled', () => {
+  it('is disabled unless explicitly enabled with a real charge or threshold', () => {
     expect(normalizeShippingConfig({}).enabled).toBe(false)
     expect(normalizeShippingConfig({ shippingAwareEnabled: false }).enabled).toBe(false)
-    expect(normalizeShippingConfig({ shippingAwareEnabled: true }).enabled).toBe(true)
+    // Toggle on but no cost/threshold → stays off (no silent free shipping)
+    expect(normalizeShippingConfig({ shippingAwareEnabled: true }).enabled).toBe(false)
+    // With a real flat cost → on
+    expect(normalizeShippingConfig({ shippingAwareEnabled: true, shippingFlatCost: 49 }).enabled).toBe(true)
+    // With a free-shipping threshold → on
+    expect(normalizeShippingConfig({ shippingAwareEnabled: true, freeShippingThreshold: 1000 }).enabled).toBe(true)
   })
   it('rejects negative / non-finite costs and non-positive thresholds', () => {
-    expect(normalizeShippingConfig({ shippingFlatCost: -5 }).flatCost).toBe(0)
-    expect(normalizeShippingConfig({ shippingFlatCost: NaN }).flatCost).toBe(0)
+    expect(normalizeShippingConfig({ shippingFlatCost: -5 }).flatCost).toBeNull()
+    expect(normalizeShippingConfig({ shippingFlatCost: NaN }).flatCost).toBeNull()
     expect(normalizeShippingConfig({ freeShippingThreshold: 0 }).freeThreshold).toBeNull()
     expect(normalizeShippingConfig({ freeShippingThreshold: -100 }).freeThreshold).toBeNull()
     expect(normalizeShippingConfig({ freeShippingThreshold: 999 }).freeThreshold).toBe(999)

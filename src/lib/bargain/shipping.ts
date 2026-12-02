@@ -10,8 +10,8 @@
 
 export interface ShippingConfig {
   enabled: boolean
-  /** Flat shipping charge the merchant applies below the free threshold. */
-  flatCost: number
+  /** Flat shipping charge the merchant applies below the free threshold. Null when not configured. */
+  flatCost: number | null
   /** Order subtotal at/above which shipping is free; null = no free shipping. */
   freeThreshold: number | null
 }
@@ -33,11 +33,17 @@ function positiveOrNull(n: number | null | undefined): number | null {
 /** Coerce stored columns into a clean, safe shipping config. */
 export function normalizeShippingConfig(input: ShippingInput): ShippingConfig {
   const flatRaw = input.shippingFlatCost
-  const flatCost = typeof flatRaw === 'number' && Number.isFinite(flatRaw) && flatRaw >= 0 ? round2(flatRaw) : 0
+  const flatCost = typeof flatRaw === 'number' && Number.isFinite(flatRaw) && flatRaw >= 0 ? round2(flatRaw) : null
+  const threshold = positiveOrNull(input.freeShippingThreshold)
+  // Shipping is only active when the merchant has explicitly configured a real
+  // charge or a free-shipping threshold. A bare toggle with no cost/threshold
+  // must not silently default to free shipping — that misleads shoppers at
+  // checkout when the store actually charges for delivery.
+  const enabled = input.shippingAwareEnabled === true && (flatCost != null || threshold != null)
   return {
-    enabled: input.shippingAwareEnabled === true,
+    enabled,
     flatCost,
-    freeThreshold: positiveOrNull(input.freeShippingThreshold),
+    freeThreshold: threshold,
   }
 }
 
@@ -76,7 +82,7 @@ export function computeShipping(opts: {
   }
 
   const meetsThreshold = config.freeThreshold != null && subtotal >= config.freeThreshold
-  const shippingCost = meetsThreshold ? 0 : config.flatCost
+  const shippingCost = meetsThreshold ? 0 : config.flatCost ?? 0
   const remainingForFreeShipping =
     !meetsThreshold && config.freeThreshold != null ? round2(config.freeThreshold - subtotal) : 0
 
@@ -107,14 +113,23 @@ function formatMoney(value: number, symbol: string): string {
  */
 export function shippingPromptBlock(config: ShippingConfig, currencySymbol: string): string | null {
   if (!config.enabled) return null
-  const parts: string[] = [
-    `SHIPPING TRANSPARENCY: This store charges ${formatMoney(config.flatCost, currencySymbol)} flat shipping` +
-      (config.freeThreshold != null
-        ? `, and orders at or above ${formatMoney(config.freeThreshold, currencySymbol)} ship FREE.`
-        : `.`) +
-      ` When you state a price, you may honestly show the TOTAL (item + shipping) so the shopper is never surprised at checkout.`,
-  ]
-  if (config.freeThreshold != null && config.flatCost > 0) {
+  const parts: string[] = []
+  if (config.flatCost != null) {
+    parts.push(
+      `SHIPPING TRANSPARENCY: This store charges ${formatMoney(config.flatCost, currencySymbol)} flat shipping` +
+        (config.freeThreshold != null
+          ? `, and orders at or above ${formatMoney(config.freeThreshold, currencySymbol)} ship FREE.`
+          : `.`) +
+        ` When you state a price, you may honestly show the TOTAL (item + shipping) so the shopper is never surprised at checkout.`
+    )
+  } else {
+    parts.push(
+      `SHIPPING TRANSPARENCY: Orders at or above ${formatMoney(config.freeThreshold!, currencySymbol)} ship FREE. ` +
+        `Below that, shipping applies at the store's checkout. When you state a price, you may honestly show the TOTAL ` +
+        `(item + shipping) so the shopper is never surprised at checkout.`
+    )
+  }
+  if (config.freeThreshold != null && config.flatCost != null && config.flatCost > 0) {
     parts.push(
       `FREE-SHIPPING THRESHOLD: If the shopper is below ${formatMoney(config.freeThreshold, currencySymbol)}, you MAY point out — truthfully — that a little more gets them free shipping, and prefer that as a value-add over giving a deeper discount. Only state the real threshold above; never invent a different number.`,
     )

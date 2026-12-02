@@ -720,6 +720,7 @@ model BargainProduct {
   platformStatus        String? // active | archived | missing
   approvedSellingPoints String[] @default([]) // per-product merchant-vetted selling points
   disallowedClaims      String[] @default([]) // per-product claims never passed to the AI
+  merchantFaq           Json     @default("[]") // per-product merchant-approved Q&A ([{question, answer}]) the AI may answer truthfully
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
 
