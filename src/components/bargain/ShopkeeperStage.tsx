@@ -68,14 +68,15 @@ const STAGE_CSS = `
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
-  padding: 16px 10px 18px;
+  gap: 8px;
+  padding: 16px 10px;
   overflow: visible;
   flex-shrink: 0;
   width: 100%;
   height: auto;
-  min-height: 240px;
+  min-height: 220px;
   border-right: 1px solid #eef2f7;
+  pointer-events: auto;
   background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%);
 }
 .cg-stage-spot {
@@ -226,8 +227,8 @@ const STAGE_CSS = `
 .cg-stage.cg-stage--side .cg-stage-halo,
 .cg-stage.cg-stage--side .cg-stage-spot { display: none; }
 .cg-stage.cg-stage--side .cg-stage-avatar {
-  width: 110px;
-  height: 110px;
+  width: 106px;
+  height: 106px;
   align-items: center;
   justify-content: center;
   margin: 0 auto 8px;
@@ -274,8 +275,8 @@ const STAGE_CSS = `
   .cg-stage.cg-stage--compact .cg-stage-avatar > * { transform: scale(.85); transform-origin: 50% 100%; }
   .cg-stage.cg-stage--side { width: 100px; padding: 6px 4px 8px; }
   .cg-stage.cg-stage--side .cg-stage-avatar {
-    width: 88px;
-    height: 88px;
+    width: 94px;
+    height: 94px;
     transform: none;
     transform-origin: center;
     margin: 0 auto 5px;

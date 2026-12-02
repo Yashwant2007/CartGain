@@ -269,7 +269,7 @@ describe('living shopkeeper stage', () => {
       />,
     )
     const css = Array.from(container.querySelectorAll('style')).map((n) => n.textContent ?? '').join('\n')
-    expect(css).toMatch(/\.cg-stage \{[^}]*pointer-events: none;/)
+    expect(css).toMatch(/\.cg-stage \{[^}]*pointer-events: auto;/)
   })
 
   it('renders a larger side-rail avatar on desktop and touch layouts', () => {

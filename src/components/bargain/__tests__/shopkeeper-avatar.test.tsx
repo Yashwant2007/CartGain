@@ -119,6 +119,7 @@ describe('ShopkeeperAvatar reactions', () => {
     expect(stageCss).not.toContain('[data-expression="error"] .cg-stage-halo')
     expect(stageCss).not.toContain('cgStageHalo 2.8s')
     expect(stageCss).toContain('min-height: 240px;')
-    expect(stageCss).toContain('height: auto; min-height: 64px;')
+    expect(stageCss).toContain('height: 56px;')
+    expect(stageCss).toContain('min-height: 56px;')
   })
 })
