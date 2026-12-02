@@ -269,6 +269,17 @@ export function validateMessage(
     }
   }
 
+  // A browse-only visit has no cart, so any claim that the item is sitting in
+  // one is false. Allow "add it to your cart", block claims that a cart exists.
+  if (
+    facts.hasCart === false &&
+    /\b((still |already )?(saved |waiting |ready )?in (your|the) cart|your cart (is|has|will|might|total)|cart (is|has been) (still )?(saved|waiting|ready|expiring))\b/i.test(
+      body,
+    )
+  ) {
+    issues.push({ code: 'unverified_claim', severity: 'block', detail: 'browse-only message claims a cart exists' })
+  }
+
   const allowed = allowedAmounts(facts)
   for (const amount of moneyAmounts(body)) {
     const normalized = Math.round(amount * 100) / 100

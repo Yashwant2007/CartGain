@@ -24,6 +24,8 @@ export type RecoveryCartInput = {
   items: ConversationFacts['items']
   total: number
   cartUrl: string
+  /** False for a browse-only reminder (the shopper never added the item). */
+  hasCart?: boolean
   discount?: ConversationDiscount | null
   channel: 'email' | 'whatsapp'
   /** 0-based sequence step. */
@@ -51,6 +53,7 @@ export function buildRecoveryFacts(input: RecoveryCartInput): ConversationFacts 
     items: input.items,
     total: input.total,
     cartUrl: input.cartUrl,
+    hasCart: input.hasCart ?? true,
     customerName: input.customerName ?? undefined,
     discount: input.discount ?? null,
     channel: input.channel,

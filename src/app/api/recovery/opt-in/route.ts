@@ -193,6 +193,9 @@ export async function POST(request: NextRequest) {
     let productTitle: string | null = null
     let productUrl: string | null = null
     let productImage: string | null = null
+    let productPrice: number | null = null
+    let productVariantId: string | null = null
+    let productCurrency: string | null = null
     if (!linkedCart && productId) {
       const store = await prisma.store.findFirst({
         where: { id: storeId },
@@ -221,6 +224,9 @@ export async function POST(request: NextRequest) {
           productTitle = context.title || null
           productUrl = context.productUrl || null
           productImage = context.imageUrl || null
+          productPrice = Number.isFinite(context.price) && context.price > 0 ? context.price : null
+          productVariantId = context.variantId || null
+          productCurrency = context.currency || null
         }
       }
     }
@@ -246,19 +252,29 @@ export async function POST(request: NextRequest) {
           sessionId,
           productId,
           priority: 3,
-          delayMinutes: 60,
+          // Send the reminder as soon as the sweep next runs, not an hour
+          // later. The shopper explicitly asked for a reminder just now, so a
+          // 60-minute wait made opt-ins look broken.
+          delayMinutes: 0,
           metadata: {
             source,
             productTitle,
             productUrl,
             productImage,
+            productId,
+            productPrice,
+            variantId: productVariantId,
+            currency: productCurrency,
           },
         })
         reminderScheduled = true
       }
     }
 
-    if (whatsappApplied && linkedCartId && linkedCartPending) {
+    // Any channel the shopper just opted into should fire the immediate
+    // checkout reminder. Previously only WhatsApp did, so an "Email me my
+    // cart" opt-in from the checkout extension scheduled nothing at all.
+    if ((emailApplied || whatsappApplied) && linkedCartId && linkedCartPending) {
       const recent = await prisma.recoveryJourney.findFirst({
         where: {
           storeId,
@@ -337,8 +353,8 @@ export async function POST(request: NextRequest) {
       sendEmail({
         to: identityEmail,
         subject: `Your reminder is set, ${confirmName}`,
-        html: `<p>Hi ${safeName},</p><p>Your reminder for <strong>${safeProduct}</strong> is saved. We'll email you before your cart expires.</p>${unsubHtml}`,
-        text: `Hi ${confirmName}, your reminder for ${confirmProduct} is saved. We'll email you before your cart expires.${unsubText}`,
+        html: `<p>Hi ${safeName},</p><p>Your reminder for <strong>${safeProduct}</strong> is saved. We'll email you a reminder shortly.</p>${unsubHtml}`,
+        text: `Hi ${confirmName}, your reminder for ${confirmProduct} is saved. We'll email you a reminder shortly.${unsubText}`,
       }).catch((err) => console.error('[RECOVERY_OPT_IN] email confirm failed', err?.message || err))
     }
 

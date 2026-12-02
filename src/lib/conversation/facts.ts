@@ -31,6 +31,12 @@ export type ConversationFacts = {
   items: ConversationItem[]
   total: number
   cartUrl: string
+  /**
+   * Whether the shopper actually has a cart. `false` means this is a
+   * browse-only reminder: there is no cart and no cart total, so the copy must
+   * never say the item is "in your cart" or that a cart is saved/expiring.
+   */
+  hasCart?: boolean
   customerName?: string
   /** The offer the merchant actually authorised, if any. */
   discount?: ConversationDiscount | null
@@ -65,7 +71,12 @@ export function allowedAmounts(facts: ConversationFacts): number[] {
   const amounts = new Set<number>()
   const add = (value: number) => {
     if (!Number.isFinite(value)) return
-    amounts.add(normalizeAmount(value))
+    const normalized = normalizeAmount(value)
+    // A missing/zero price (for example a product-browse visit with no cart)
+    // is not a real amount. Allowing 0 would let the copy state "₹0.00" as if
+    // it were a genuine cart total.
+    if (normalized <= 0) return
+    amounts.add(normalized)
   }
   add(facts.total)
   for (const item of facts.items) {

@@ -307,11 +307,65 @@ export function buildFallbackMessage(
   const offer = facts.discount ? ` Use ${facts.discount.code} for ${offerValue}.` : ''
   const stage = opts?.stage || 'reminder_1'
   const channel = facts.channel
+  const browseOnly = facts.hasCart === false
   // Fallback copy still reads the merchant's own store data — a shopper must
   // never receive generic "some online store" wording.
   const storeLabel = (facts.storeName || '').replace(/\s+/g, ' ').trim().slice(0, 30)
   const atStore = storeLabel ? ` at ${storeLabel}` : ''
   const place = atStore || ' at your store'
+
+  const browseBodies: Record<ConversationStage, string[]> = channel === 'whatsapp'
+    ? {
+        reminder_1: [
+          `the ${firstItemName}${detailBit}${atStore} you were looking at is still available — take another look when ready.`,
+          `still thinking about the ${firstItemName}${detailBit}${atStore}? it's here when you are.`,
+          `the ${firstItemName}${detailBit}${atStore} is still there if you want another look.`,
+        ],
+        reminder_2: [
+          `no rush — the ${firstItemName}${detailBit}${place} is still available.`,
+          `the ${firstItemName}${detailBit} you viewed${atStore} is still here.`,
+          `if price was the sticking point, you can name your price on the ${firstItemName}${detailBit}.`,
+        ],
+        reminder_3: [
+          `last note${place} about the ${firstItemName}${detailBit} — it's still available.`,
+          `we'll stop nudging after this — the ${firstItemName}${detailBit} is here if you want it.`,
+          `one last note${atStore} about the ${firstItemName}${detailBit} — no pressure.`,
+        ],
+      }
+    : {
+        reminder_1: [
+          `${greeting}
+At ${storeLabel || 'your store'}, the ${firstItemName}${detailBit} you were looking at is still available.${offer}
+
+Take another look whenever you are ready.`,
+          `${greeting}
+The ${firstItemName}${detailBit} you viewed${atStore} is still there.${offer}
+
+Have another look when it suits you.`,
+          `${greeting}
+Still thinking about the ${firstItemName}${detailBit}${atStore}? It is here when you are.${offer}`,
+        ],
+        reminder_2: [
+          `${greeting}
+No rush — the ${firstItemName}${detailBit}${atStore} is still available.${offer}
+
+Take another look whenever you are ready.`,
+          `${greeting}
+The ${firstItemName}${detailBit} you were looking at${atStore} is still here.${offer}`,
+          `${greeting}
+If the price was the sticking point, you can name your price on the ${firstItemName}${detailBit}.${offer}`,
+        ],
+        reminder_3: [
+          `${greeting}
+This is our last note about the ${firstItemName}${detailBit}${atStore}.${offer}
+
+It is here if you want another look.`,
+          `${greeting}
+We will stop nudging after this — the ${firstItemName}${detailBit}${atStore} is still available.${offer}`,
+          `${greeting}
+One last note about the ${firstItemName}${detailBit}${atStore}. No pressure.${offer}`,
+        ],
+      }
 
   const bodies: Record<ConversationStage, string[]> = channel === 'whatsapp'
     ? {
@@ -376,7 +430,7 @@ No pressure — finish checkout when you are ready.`,
         ],
       }
 
-  const candidates = bodies[stage]
+  const candidates = (browseOnly ? browseBodies : bodies)[stage]
   const seed = opts?.seed || `${facts.storeName}:${facts.cartUrl}:${stage}:${channel}`
   const start = pickIndex(seed, candidates.length)
   let body = candidates[start]
@@ -390,11 +444,18 @@ No pressure — finish checkout when you are ready.`,
     }
   }
 
-  const subjectByStage: Record<ConversationStage, string> = {
-    reminder_1: `Your ${storeLabel} order is ready`,
-    reminder_2: `Still thinking over your ${firstItemName}?`,
-    reminder_3: `One last note from ${storeLabel}`,
-  }
+  const shortItemName = firstItemName.slice(0, 28)
+  const subjectByStage: Record<ConversationStage, string> = browseOnly
+    ? {
+        reminder_1: `Still thinking about the ${shortItemName}?`,
+        reminder_2: `The ${shortItemName} you viewed${atStore}`,
+        reminder_3: `One last note about the ${shortItemName}`,
+      }
+    : {
+        reminder_1: `Your ${storeLabel} order is ready`,
+        reminder_2: `Still thinking over your ${firstItemName}?`,
+        reminder_3: `One last note from ${storeLabel}`,
+      }
   const prefix = opts?.subjectPrefix
   const subject = prefix
     ? prefix.endsWith('?')
@@ -402,11 +463,17 @@ No pressure — finish checkout when you are ready.`,
       : `${prefix}${firstName ? `, ${firstName}` : ''}`
     : subjectByStage[stage]
 
-  const headlineByStage: Record<ConversationStage, string> = {
-    reminder_1: `Your ${firstItemName}${place} is ready`,
-    reminder_2: `Still deciding on your ${firstItemName}${place}?`,
-    reminder_3: `One last note from ${storeLabel || 'your store'}`,
-  }
+  const headlineByStage: Record<ConversationStage, string> = browseOnly
+    ? {
+        reminder_1: `The ${firstItemName} you were looking at`,
+        reminder_2: `Still deciding on the ${firstItemName}?`,
+        reminder_3: `One last look at the ${firstItemName}`,
+      }
+    : {
+        reminder_1: `Your ${firstItemName}${place} is ready`,
+        reminder_2: `Still deciding on your ${firstItemName}${place}?`,
+        reminder_3: `One last note from ${storeLabel || 'your store'}`,
+      }
   const ctaVariants: Record<ConversationStage, string[]> = {
     reminder_1: ['Complete Your Order'],
     reminder_2: ['Complete Your Order'],

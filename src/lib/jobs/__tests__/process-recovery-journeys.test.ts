@@ -203,6 +203,73 @@ describe('processRecoveryJourneys', () => {
     expect(html).toContain('src="https://cdn.shopify.com/sneaker.jpg"')
   })
 
+  it('builds a direct bargain link and product CTA for a browse-only journey', async () => {
+    prismaMock.recoveryJourney.findMany.mockResolvedValue([
+      journey({
+        productId: 'gid://shopify/Product/1',
+        metadata: {
+          productTitle: 'Sneaker',
+          productUrl: 'https://test-store.myshopify.com/products/sneaker',
+          productImage: 'https://cdn.shopify.com/sneaker.jpg',
+          productPrice: 1499,
+          variantId: 'gid://shopify/ProductVariant/2',
+          currency: 'INR',
+        },
+      }),
+    ])
+
+    const result = await processRecoveryJourneys()
+
+    expect(result.sent).toBe(1)
+    const html = emailMock.mock.calls[0][0].html
+    expect(html).toContain('/bargain/embed?mode=item')
+    expect(html).toContain('price=1499')
+    expect(html).toContain('currency=INR')
+    expect(html).toContain('shop=test-store.myshopify.com')
+    expect(html).toContain('variant=gid%3A%2F%2Fshopify%2FProductVariant%2F2')
+    expect(html).toContain('>Complete Your Order →</a>')
+    expect(html).toContain('asked us to remind you')
+    expect(html).not.toContain('left items in your cart')
+    expect(html).not.toContain('0.00')
+  })
+
+  it('renders a WooCommerce item image stored as imageUrl', async () => {
+    prismaMock.recoveryJourney.findMany.mockResolvedValue([
+      journey({
+        cartId: 'cart-1',
+        store: {
+          id: 'store-1',
+          name: 'Woo Store',
+          domain: 'woo-test.cart-gain.com',
+          isActive: true,
+          platform: 'woocommerce',
+        },
+      }),
+    ])
+    prismaMock.cart.findUnique.mockResolvedValue({
+      id: 'cart-1',
+      cartId: 'woo-cart-token',
+      items: [
+        { name: 'StreetMode oversized t-shirt', price: 499, quantity: 1, imageUrl: 'https://woo.example/tee.jpg' },
+      ],
+      totalValue: 499,
+      currency: 'INR',
+      platform: 'woocommerce',
+      recoveryUrlStatus: 'AVAILABLE',
+      isRecovered: false,
+      convertedAt: null,
+      platformStatus: 'abandoned',
+      recoveredCart: null,
+    })
+
+    const result = await processRecoveryJourneys()
+
+    expect(result.sent).toBe(1)
+    const html = emailMock.mock.calls[0][0].html
+    expect(html).toContain('src="https://woo.example/tee.jpg"')
+    expect(html).toContain('left items in your cart')
+  })
+
   it('falls back to the storefront cart instead of a broken platform link', async () => {
     const result = await processRecoveryJourneys()
 

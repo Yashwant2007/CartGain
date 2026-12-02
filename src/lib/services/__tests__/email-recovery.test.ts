@@ -147,4 +147,32 @@ describe('EmailTemplates.abandoned — layout', () => {
     expect(html).toContain('class="cg-cta cg-cta-primary"')
     expect(html).toContain('class="cg-cta cg-cta-secondary"')
   })
+
+  it('renders a browse-only reminder without a cart total or cart claims', () => {
+    const html = EmailTemplates.abandoned(
+      'Priya',
+      items,
+      0,
+      'https://test-store.myshopify.com/products/sneaker',
+      'Acme',
+      '₹',
+      'Hi Priya, the Sneaker you were looking at is still available.',
+      'https://cart-gain.com/opt-out?x=1',
+      {
+        cartContext: false,
+        checkoutUrl: 'https://test-store.myshopify.com/products/sneaker',
+        cta: 'Complete Your Order',
+      },
+    )
+
+    expect(html).toContain('Here is the item you were looking at.')
+    expect(html).toContain('The item you were looking at')
+    expect(html).toContain('you asked us to remind you')
+    expect(html).toContain('Opens Acme.')
+    expect(html).toContain('class="cg-item-cell"')
+    expect(html).not.toContain('left items in your cart')
+    expect(html).not.toContain('Your cart')
+    expect(html).not.toContain('₹0.00')
+    expect(html).not.toContain('Subtotal')
+  })
 })

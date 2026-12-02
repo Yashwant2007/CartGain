@@ -84,6 +84,9 @@ beforeEach(() => {
     title: 'Sneaker',
     productUrl: 'https://test.myshopify.com/products/sneaker',
     imageUrl: 'https://cdn.shopify.com/sneaker.jpg',
+    price: 1499,
+    variantId: 'gid://shopify/ProductVariant/2',
+    currency: 'INR',
   })
 })
 
@@ -113,10 +116,15 @@ describe('POST /api/recovery/opt-in', () => {
         journeyType: 'product_browse',
         customerIdentityId: 'identity-1',
         productId: 'gid://shopify/Product/1',
+        delayMinutes: 0,
         metadata: expect.objectContaining({
           source: 'storefront_product',
           productTitle: 'Sneaker',
           productUrl: 'https://test.myshopify.com/products/sneaker',
+          productId: 'gid://shopify/Product/1',
+          productPrice: 1499,
+          variantId: 'gid://shopify/ProductVariant/2',
+          currency: 'INR',
         }),
       }),
     )
@@ -192,6 +200,46 @@ describe('POST /api/recovery/opt-in', () => {
           optInImmediate: true,
           cartUrl: 'https://test.myshopify.com/cart/cart-token-1',
         }),
+      }),
+    )
+  })
+
+  it('schedules the immediate linked-cart reminder for an email-only checkout opt-in', async () => {
+    prismaMock.cart.findUnique.mockResolvedValue({
+      id: 'cart-row-1',
+      customerEmail: null,
+      customerPhone: null,
+      customerName: null,
+      convertedAt: null,
+      isRecovered: false,
+    })
+    consentMock.mockResolvedValue({
+      id: 'identity-1',
+      email: 'buyer@example.com',
+      phone: null,
+      consentEmail: true,
+      consentWhatsApp: false,
+    })
+
+    const res = await POST(
+      makeRequest({
+        source: 'checkout_extension',
+        cartToken: 'cart-token-1',
+        phone: null,
+        consentWhatsApp: false,
+        consentEmail: true,
+      }),
+    )
+    const body = await res.json()
+
+    expect(res.status).toBe(200)
+    expect(body.reminderScheduled).toBe(true)
+    expect(journeyMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        journeyType: 'checkout_abandon',
+        cartId: 'cart-row-1',
+        delayMinutes: 0,
+        rescheduleImmediate: true,
       }),
     )
   })

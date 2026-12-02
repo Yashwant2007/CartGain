@@ -132,6 +132,35 @@ describe('validateMessage — money, codes and links', () => {
   })
 })
 
+describe('validateMessage — browse-only visits', () => {
+  const browseFacts: ConversationFacts = { ...facts, total: 0, hasCart: false }
+
+  it('blocks copy that claims a cart exists', () => {
+    const result = validateMessage(
+      'Hi Asha, your Vitamin C Serum is still saved in your cart.',
+      browseFacts,
+      DEFAULT_VOICE,
+    )
+    expect(result.ok).toBe(false)
+    expect(result.issues).toContainEqual(
+      expect.objectContaining({
+        code: 'unverified_claim',
+        severity: 'block',
+        detail: 'browse-only message claims a cart exists',
+      }),
+    )
+  })
+
+  it('allows inviting the shopper to add the item to a cart', () => {
+    const result = validateMessage(
+      'Hi Asha, the Vitamin C Serum you viewed is still available. You can add it to your cart whenever you are ready.',
+      browseFacts,
+      DEFAULT_VOICE,
+    )
+    expect(result.issues.filter((i) => i.severity === 'block')).toHaveLength(0)
+  })
+})
+
 describe('validateMessage — voice rules', () => {
   it('strips emoji when the voice forbids them', () => {
     const result = validateMessage('Your cart is saved 🛍️ ✨', facts, resolveVoice({ emojiIntensity: 'off' }))

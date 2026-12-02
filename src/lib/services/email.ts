@@ -199,11 +199,15 @@ export const EmailTemplates = {
       bargainUrl?: string
       headline?: string
       cta?: string
+      /** False for a browse-only reminder: no cart and no cart total exist. */
+      cartContext?: boolean
     }
   ) => {
     const firstName = (customerName || '').trim().split(/\s+/)[0] || ''
     const greetingName = firstName || 'there'
-    const hero = opts?.headline?.trim() || 'Your picks are ready when you are'
+    const hasCartContext = opts?.cartContext !== false
+    const hero = opts?.headline?.trim() ||
+      (hasCartContext ? 'Your picks are ready when you are' : 'Still thinking about your pick?')
     const requestedCta = opts?.cta?.trim() || ''
     const ctaLabel = /name your price|negotiat|offer your price/i.test(requestedCta)
       ? 'Complete Your Order'
@@ -212,6 +216,9 @@ export const EmailTemplates = {
     const itemCount = items?.length || 0
     const hasCartTotal = Number.isFinite(Number(cartTotal)) && Number(cartTotal) > 0
     const cartTotalText = hasCartTotal ? Number(cartTotal).toFixed(2) : ''
+    const hasItemPrice = (items || []).some(
+      (item: any) => Number.isFinite(Number(item.price)) && Number(item.price) > 0,
+    )
     const itemsHtml = (items || [])
       .map((item: any) => {
         const img = safeImageSrc(item.image)
@@ -224,20 +231,22 @@ export const EmailTemplates = {
           <td style="padding: 16px 0; border-bottom: 1px solid #f1f5f9;">
             <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
               <tr>
-                <td width="92" valign="top">
+                <td width="92" valign="top" class="cg-item-cell">
                   ${
                     img
-                      ? `<img src="${img}" alt="${escapeHtml(item.name)}" width="80" height="80" style="width: 80px; height: 80px; object-fit: cover; border-radius: 14px; display: block; border: 1px solid #eef2ff;">`
-                      : `<div style="width: 80px; height: 80px; border-radius: 14px; background: linear-gradient(135deg, #f8fafc 0%, #eef2ff 100%); display: flex; align-items: center; justify-content: center; font-size: 28px;">${showEmoji ? '🛍️' : ''}</div>`
+                      ? `<img class="cg-item-img" src="${img}" alt="${escapeHtml(item.name)}" width="80" height="80" style="width: 80px; height: 80px; object-fit: cover; border-radius: 14px; display: block; border: 1px solid #eef2ff;">`
+                      : `<div class="cg-item-img" style="width: 80px; height: 80px; border-radius: 14px; background: linear-gradient(135deg, #f8fafc 0%, #eef2ff 100%); display: flex; align-items: center; justify-content: center; font-size: 28px;">${showEmoji ? '🛍️' : ''}</div>`
                   }
                 </td>
                 <td valign="top" style="padding-left: 16px;">
                   <div style="font-weight: 600; font-size: 16px; color: #0f172a; line-height: 1.4;">${escapeHtml(item.name)}</div>
                   ${item.description ? `<div style="font-size: 13px; color: #64748b; margin-top: 4px;">${escapeHtml(item.description)}</div>` : ''}
-                  <div style="margin-top: 10px; display: flex; align-items: center; justify-content: space-between;">
-                    <div style="font-size: 13px; color: #475569;">Qty: <strong style="color: #0f172a;">${qty}</strong></div>
-                    ${hasPrice ? `<div style="font-size: 16px; font-weight: 700; color: #4f46e5;">${escapeHtml(currencySymbol)}${price}</div>` : ''}
-                  </div>
+                  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-top: 10px;">
+                    <tr>
+                      <td style="font-size: 13px; color: #475569; vertical-align: middle;">Qty: <strong style="color: #0f172a;">${qty}</strong></td>
+                      ${hasPrice ? `<td align="right" style="font-size: 16px; font-weight: 700; color: #4f46e5; vertical-align: middle; white-space: nowrap;">${escapeHtml(currencySymbol)}${price}</td>` : ''}
+                    </tr>
+                  </table>
                 </td>
               </tr>
             </table>
@@ -260,6 +269,14 @@ export const EmailTemplates = {
   <title>${escapeHtml(hero)} at ${escapeHtml(storeName)}</title>
   <style>
     @media only screen and (max-width: 480px) {
+      .cg-shell { padding: 12px 8px !important; }
+      .cg-card { border-radius: 16px !important; }
+      .cg-header { padding: 24px 20px 4px !important; }
+      .cg-body { padding: 20px !important; }
+      .cg-hero { font-size: 22px !important; line-height: 1.25 !important; }
+      .cg-item-cell { width: 72px !important; }
+      .cg-item-img { width: 64px !important; height: 64px !important; }
+      .cg-code { padding: 12px 18px !important; font-size: 18px !important; letter-spacing: 0.2em !important; }
       .cg-cta { display: block !important; width: 100% !important; box-sizing: border-box !important; text-align: center !important; }
       .cg-cta-primary { padding: 18px 20px !important; font-size: 17px !important; }
       .cg-cta-secondary { padding: 16px 20px !important; font-size: 16px !important; margin-top: 12px !important; }
@@ -269,24 +286,32 @@ export const EmailTemplates = {
 <body style="margin: 0; padding: 0; background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Inter', Roboto, Helvetica, Arial, sans-serif;">
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color: #f8fafc;">
     <tr>
-      <td align="center" style="padding: 24px 16px;">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width: 600px; background-color: #ffffff; border-radius: 20px; overflow: hidden; box-shadow: 0 20px 60px -30px rgba(79, 70, 229, 0.5);">
+      <td align="center" class="cg-shell" style="padding: 24px 16px;">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" class="cg-card" style="max-width: 600px; background-color: #ffffff; border-radius: 20px; overflow: hidden; box-shadow: 0 20px 60px -30px rgba(79, 70, 229, 0.5);">
           <tr>
-            <td style="padding: 32px 32px 8px; text-align: left;">
+            <td class="cg-header" style="padding: 32px 32px 8px; text-align: left;">
               <div style="font-size: 11px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: #64748b;">A note from ${escapeHtml(storeName)}</div>
-              <h1 style="margin: 12px 0 0; color: #0f172a; font-size: 26px; font-weight: 700; letter-spacing: -0.01em;">${escapeHtml(hero)}</h1>
-              <p style="margin: 10px 0 0; color: #64748b; font-size: 14px;">Your ${itemCount > 1 ? 'picks are' : 'pick is'} saved & ready when you are.</p>
+              <h1 class="cg-hero" style="margin: 12px 0 0; color: #0f172a; font-size: 26px; font-weight: 700; letter-spacing: -0.01em;">${escapeHtml(hero)}</h1>
+              <p style="margin: 10px 0 0; color: #64748b; font-size: 14px;">${
+                hasCartContext
+                  ? `Your ${itemCount > 1 ? 'picks are' : 'pick is'} saved & ready when you are.`
+                  : 'Here is the item you were looking at.'
+              }</p>
             </td>
           </tr>
 
           <tr>
-            <td style="padding: 32px;">
+            <td class="cg-body" style="padding: 32px;">
               <div style="font-size: 15px; line-height: 1.9; color: #334155; margin-bottom: 28px;">
                 ${textBody}
               </div>
 
               <div style="margin-bottom: 20px;">
-                <h2 style="margin: 0; font-size: 18px; font-weight: 700; color: #0f172a;">Your selected ${itemCount > 1 ? 'items' : 'item'}</h2>
+                <h2 style="margin: 0; font-size: 18px; font-weight: 700; color: #0f172a;">${
+                  hasCartContext
+                    ? `Your selected ${itemCount > 1 ? 'items' : 'item'}`
+                    : 'The item you were looking at'
+                }</h2>
                 <p style="margin: 6px 0 0; font-size: 14px; color: #64748b;">Taken straight from your visit to <strong>${escapeHtml(storeName)}</strong></p>
               </div>
 
@@ -316,7 +341,11 @@ export const EmailTemplates = {
                   : ''
               }
 
-              <p style="margin: 16px 0 0; font-size: 12px; line-height: 1.5; color: #64748b;">Shipping and taxes are calculated at checkout and may add to the total.</p>
+              ${
+                hasCartTotal || hasItemPrice
+                  ? '<p style="margin: 16px 0 0; font-size: 12px; line-height: 1.5; color: #64748b;">Shipping and taxes are calculated at checkout and may add to the total.</p>'
+                  : ''
+              }
 
               ${
                 opts?.offer
@@ -326,7 +355,7 @@ export const EmailTemplates = {
                   <td style="background: linear-gradient(135deg, #f8f7ff 0%, #eef2ff 100%); border: 1px solid #c7d2fe; border-radius: 16px; padding: 26px; text-align: center;">
                     <div style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.18em; color: #4338ca; font-weight: 700;">Your offer from ${escapeHtml(storeName)}</div>
                     <div style="margin-top: 10px; font-size: 14px; color: #475569;">Use this code at checkout</div>
-                    <div style="margin: 16px auto 0; display: inline-block; padding: 14px 36px; border-radius: 999px; background: #ffffff; border: 2px dashed #6366f1; font-size: 22px; font-weight: 800; letter-spacing: 0.4em; color: #312e81;">${escapeHtml(opts.offer.code)}</div>
+                    <div class="cg-code" style="margin: 16px auto 0; display: inline-block; padding: 14px 36px; border-radius: 999px; background: #ffffff; border: 2px dashed #6366f1; font-size: 22px; font-weight: 800; letter-spacing: 0.4em; color: #312e81; word-break: break-all;">${escapeHtml(opts.offer.code)}</div>
                     <div style="margin-top: 14px; font-size: 15px; color: #475569;">
                       ${
                         opts.offer.type === 'percentage'
@@ -347,7 +376,11 @@ export const EmailTemplates = {
                 <tr>
                   <td align="center">
                     <a class="cg-cta cg-cta-primary" href="${safeHref(opts?.checkoutUrl || cartUrl)}" style="display: inline-block; background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%); color: #ffffff; text-decoration: none; padding: 16px 56px; border-radius: 999px; font-weight: 700; font-size: 16px; box-shadow: 0 18px 40px -20px rgba(79, 70, 229, 0.9);">${escapeHtml(ctaLabel)} ${showEmoji ? '→' : ''}</a>
-                    <div style="margin-top: 10px; font-size: 13px; color: #94a3b8;">Opens checkout at ${escapeHtml(storeName)}.</div>
+                    <div style="margin-top: 10px; font-size: 13px; color: #94a3b8;">${
+                      hasCartContext
+                        ? `Opens checkout at ${escapeHtml(storeName)}.`
+                        : `Opens ${escapeHtml(storeName)}.`
+                    }</div>
                   </td>
                 </tr>
                 ${
@@ -367,7 +400,11 @@ export const EmailTemplates = {
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-top: 36px;">
                 <tr>
                   <td align="center" style="border-top: 1px solid #f1f5f9; padding-top: 24px;">
-                    <div style="font-size: 12px; color: #94a3b8; line-height: 1.8;">You're receiving this because you left items in your cart at <strong>${escapeHtml(storeName)}</strong>.<br><a href="${safeHref(unsubscribeUrl || `${cartUrl}?unsubscribe=true`)}" style="color: #94a3b8;">Unsubscribe from these reminders</a><br>© ${new Date().getFullYear()} ${escapeHtml(storeName)}. All rights reserved.</div>
+                    <div style="font-size: 12px; color: #94a3b8; line-height: 1.8;">${
+                      hasCartContext
+                        ? `You're receiving this because you left items in your cart at <strong>${escapeHtml(storeName)}</strong>.`
+                        : `You're receiving this because you asked us to remind you about an item at <strong>${escapeHtml(storeName)}</strong>.`
+                    }<br><a href="${safeHref(unsubscribeUrl || `${cartUrl}?unsubscribe=true`)}" style="color: #94a3b8;">Unsubscribe from these reminders</a><br>© ${new Date().getFullYear()} ${escapeHtml(storeName)}. All rights reserved.</div>
                   </td>
                 </tr>
               </table>

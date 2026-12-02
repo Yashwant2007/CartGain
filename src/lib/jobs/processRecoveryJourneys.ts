@@ -57,7 +57,7 @@ function journeyItems(raw: unknown, productTitle: string | null, productImage: s
           const price = Number(entry.finalPrice ?? entry.final_price ?? entry.price ?? entry.linePrice ?? entry.line_price ?? 0)
           const qty = Number(entry.quantity ?? 1)
           const description = String(entry.variantTitle ?? entry.variant_title ?? entry.description ?? '').trim().slice(0, 140)
-          const image = itemImage(entry.image ?? entry.featured_image ?? entry.image_url)
+          const image = itemImage(entry.image ?? entry.featured_image ?? entry.image_url ?? entry.imageUrl)
           return {
             name,
             price: Number.isFinite(price) && price > 0 ? price : 0,
@@ -72,6 +72,49 @@ function journeyItems(raw: unknown, productTitle: string | null, productImage: s
   return productTitle
     ? [{ name: productTitle.slice(0, 120), price: 0, quantity: 1, description: '', image: productImage }]
     : []
+}
+
+/**
+ * Direct bargain link for a product-browse journey (no captured cart).
+ *
+ * The normal recovery links are keyed to a `Cart` row, so a browse-only visit
+ * has none. The storefront embed accepts verified product params directly, so
+ * we can still give the shopper a "name your price" entry point. Only built
+ * when we have a product id and a positive price, because the embed rejects
+ * anything else and would render an invisible frame.
+ */
+function productBargainLink(opts: {
+  appUrl: string
+  platform: string | null
+  storeId: string
+  storeDomain: string | null
+  productId: string | null
+  variantId: string | null
+  title: string | null
+  price: number
+  currency: string
+  image: string | null
+}): string | null {
+  if (!opts.productId || !(opts.price > 0)) return null
+  const params = new URLSearchParams({
+    mode: 'item',
+    product: opts.productId,
+    price: String(opts.price),
+    currency: opts.currency,
+  })
+  if (opts.platform === 'woocommerce') {
+    params.set('platform', 'woocommerce')
+    params.set('storeId', opts.storeId)
+    params.set('productId', opts.productId)
+    if (opts.variantId) params.set('variationId', opts.variantId)
+  } else {
+    if (!opts.storeDomain) return null
+    params.set('shop', opts.storeDomain)
+    if (opts.variantId) params.set('variant', opts.variantId)
+  }
+  if (opts.title) params.set('title', opts.title)
+  if (opts.image) params.set('image', opts.image)
+  return `${opts.appUrl}/bargain/embed?${params.toString()}`
 }
 
 async function trackedLink(opts: {
@@ -134,7 +177,7 @@ export async function processRecoveryJourneys(limit = 50) {
 
       const store = await prisma.store.findUnique({
         where: { id: journey.storeId },
-        select: { id: true, name: true, domain: true, currency: true, isActive: true },
+        select: { id: true, name: true, domain: true, currency: true, platform: true, isActive: true },
       })
       if (!store?.isActive) {
         await prisma.recoveryJourney.update({
@@ -234,12 +277,29 @@ export async function processRecoveryJourneys(limit = 50) {
         : null
       const productUrl = safeHttpUrl(meta.productUrl)
       const productImage = safeHttpUrl(meta.productImage) || safeHttpUrl(meta.image)
+      const productId = typeof journey.productId === 'string' && journey.productId.trim()
+        ? journey.productId.trim()
+        : null
+      const productVariantId = typeof meta.variantId === 'string' && meta.variantId.trim()
+        ? meta.variantId.trim()
+        : null
+      const productPrice = Number(meta.productPrice ?? meta.price)
       const fallbackCartUrl = `${storefrontBase(store)}/cart`
       const firstName = trustedFirstName(identity?.name) ||
         trustedFirstName(email ? String(email).split('@')[0] : null) ||
         'there'
-      const currencySymbol = currencySymbolFor(store.currency || cart?.currency || 'USD')
+      const displayCurrency =
+        (typeof meta.currency === 'string' && meta.currency.trim()) ||
+        cart?.currency ||
+        store.currency ||
+        'USD'
+      const currencySymbol = currencySymbolFor(displayCurrency)
       const items = journeyItems(cart?.items, productTitle, productImage)
+      if (!cart && items.length === 1 && Number.isFinite(productPrice) && productPrice > 0) {
+        // A browse-only reminder has no cart total, but the verified product
+        // price is a real fact and belongs on the item row.
+        items[0].price = productPrice
+      }
       const cartTotal = Number(cart?.totalValue) || 0
       const productSummary = items.map((item) => item.name).join(', ').slice(0, 140) || productTitle || 'cart'
       const headerImage = itemImage(items.find((item) => item.image)?.image) ||
@@ -257,9 +317,23 @@ export async function processRecoveryJourneys(limit = 50) {
       const emailBargainLink = cart
         ? await trackedLink({ cartId: cart.id, channel: 'email', kind: 'bargain', appUrl })
         : null
+      const productBargainUrl = cart
+        ? null
+        : productBargainLink({
+            appUrl,
+            platform: store.platform,
+            storeId: store.id,
+            storeDomain: store.domain || null,
+            productId,
+            variantId: productVariantId,
+            title: productTitle,
+            price: Number.isFinite(productPrice) ? productPrice : 0,
+            currency: displayCurrency,
+            image: productImage,
+          })
       const cartUrl = emailCartLink?.url || safeHttpUrl(meta.cartUrl) || productUrl || fallbackCartUrl
-      const checkoutUrl = cart ? emailCheckoutLink?.url || cartUrl : undefined
-      const bargainUrl = cart ? emailBargainLink?.url || null : null
+      const checkoutUrl = cart ? emailCheckoutLink?.url || cartUrl : productUrl || undefined
+      const bargainUrl = cart ? emailBargainLink?.url || null : productBargainUrl
 
       const sharedFacts = {
         storeId: store.id,
@@ -269,6 +343,7 @@ export async function processRecoveryJourneys(limit = 50) {
         items,
         total: cartTotal,
         cartUrl,
+        hasCart: Boolean(cart),
         step: 0,
         maxRounds: 1,
         voice,
@@ -293,6 +368,13 @@ export async function processRecoveryJourneys(limit = 50) {
 
           if (decision.action.kind === 'skip') {
             console.warn(`journey whatsapp skipped: ${decision.reason}`)
+          } else if (!cart && decision.action.kind === 'send_template') {
+            // A browse-only visit has no Cart row, so we cannot mint the short
+            // link the approved MARKETING template's dynamic button requires.
+            // Sending it without that button is rejected by Meta, so let email
+            // deliver this reminder. Utility templates and the 24h free-form
+            // window can still carry the product link directly.
+            console.warn('journey whatsapp skipped: product_browse_no_cart_link')
           } else {
             const whatsappCheckoutLink = cart
               ? await trackedLink({ cartId: cart.id, channel: 'whatsapp', kind: 'checkout', appUrl, discountCode })
@@ -300,8 +382,10 @@ export async function processRecoveryJourneys(limit = 50) {
             const whatsappBargainLink = cart
               ? await trackedLink({ cartId: cart.id, channel: 'whatsapp', kind: 'bargain', appUrl })
               : null
-            const whatsappCheckoutUrl = cart ? whatsappCheckoutLink?.url || checkoutUrl : undefined
-            const whatsappBargainUrl = cart ? whatsappBargainLink?.url || null : null
+            const whatsappCheckoutUrl = cart
+              ? whatsappCheckoutLink?.url || checkoutUrl
+              : productUrl || undefined
+            const whatsappBargainUrl = cart ? whatsappBargainLink?.url || null : productBargainUrl
             const composed = await composeRecoveryMessage({
               ...sharedFacts,
               channel: 'whatsapp',
@@ -396,7 +480,8 @@ export async function processRecoveryJourneys(limit = 50) {
               checkoutUrl,
               bargainUrl: bargainUrl || undefined,
               headline: composed?.headline,
-              cta: cart ? 'Complete Your Order' : 'View Your Pick',
+              cta: cart || productUrl ? 'Complete Your Order' : 'View Your Pick',
+              cartContext: Boolean(cart),
             },
           )
           const result = await sendEmail({

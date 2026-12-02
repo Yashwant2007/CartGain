@@ -13,7 +13,7 @@
 import { ConversationFacts, trustedFirstName } from './facts'
 import { BrandVoice, maxEmojis, maxWords, voicePromptBlock } from './voice'
 
-export const CONVERSATION_PROMPT_VERSION = 'recovery-v8'
+export const CONVERSATION_PROMPT_VERSION = 'recovery-v9'
 
 export type ConversationStage = 'reminder_1' | 'reminder_2' | 'reminder_3'
 
@@ -21,6 +21,12 @@ const STAGE_OBJECTIVE: Record<ConversationStage, string> = {
   reminder_1: 'First reminder: remind them by name of the exact item they chose, make finishing feel easy and natural, and give one specific next step. Warm, brief, no pressure.',
   reminder_2: 'Second reminder: acknowledge they may still be deciding, gently remind them the exact item is still in their cart, and (if an authorised offer exists) mention it once with its code. Make the next step feel effortless.',
   reminder_3: 'Final reminder: say plainly that this is the last message about this cart, and stop there. No false urgency, no threats, no invented scarcity.',
+}
+
+const BROWSE_STAGE_OBJECTIVE: Record<ConversationStage, string> = {
+  reminder_1: 'First reminder: remind them by name of the exact item they were looking at, invite them to take another look, and give one specific next step. Warm, brief, no pressure.',
+  reminder_2: 'Second reminder: acknowledge they may still be deciding, gently say the exact item they viewed is still available, and (if an authorised offer exists) mention it once with its code. Make the next step feel effortless.',
+  reminder_3: 'Final reminder: say plainly that this is the last message about this item, and stop there. No false urgency, no threats, no invented scarcity.',
 }
 
 function factsBlock(facts: ConversationFacts): string {
@@ -32,12 +38,22 @@ function factsBlock(facts: ConversationFacts): string {
       ? `Customer first name: ${firstName}`
       : 'Customer first name: NOT PROVIDED — do not invent or use a name.',
   )
-  lines.push(`Items: ${facts.items.map((i) => `${i.name} x${i.quantity} (${facts.currencySymbol}${i.price})`).join('; ') || 'none'}`)
+  const itemLabel = (i: ConversationFacts['items'][number]) =>
+    i.price > 0
+      ? `${i.name} x${i.quantity} (${facts.currencySymbol}${i.price})`
+      : `${i.name} x${i.quantity} (price not provided)`
+  lines.push(`Items: ${facts.items.map(itemLabel).join('; ') || 'none'}`)
   for (const item of facts.items) {
     const detail = typeof item.description === 'string' ? item.description.replace(/\s+/g, ' ').trim() : ''
     if (detail) lines.push(`Item detail for ${item.name}: ${detail.slice(0, 220)}`)
   }
-  lines.push(`Cart total: ${facts.currencySymbol}${facts.total.toFixed(2)}`)
+  lines.push(
+    facts.hasCart === false
+      ? 'Cart: NONE — this is a browse-only visit. The customer viewed the item but did not add it to a cart. Never say the item is "in your cart", "saved in your cart", or that a cart exists or will expire.'
+      : facts.total > 0
+        ? `Cart total: ${facts.currencySymbol}${facts.total.toFixed(2)}`
+        : 'Cart total: NOT AVAILABLE — do not state a cart total or invent a price.',
+  )
   if (facts.discount) {
     const value =
       facts.discount.type === 'percentage'
@@ -65,6 +81,8 @@ export function buildRecoveryPrompt(args: {
 }): { system: string; user: string; version: string } {
   const { facts, voice, stage } = args
   const isEmail = facts.channel === 'email'
+  const browseOnly = facts.hasCart === false
+  const stageObjective = browseOnly ? BROWSE_STAGE_OBJECTIVE[stage] : STAGE_OBJECTIVE[stage]
   const emojiRule =
     voice.emojiIntensity === 'off'
       ? 'Use no emoji.'
@@ -76,7 +94,7 @@ export function buildRecoveryPrompt(args: {
 ${voicePromptBlock(voice)}
 
 TASK
-${STAGE_OBJECTIVE[stage]}
+${stageObjective}
 
 STYLE (how it should read)
 - Make it feel like a real shopkeeper speaking to ONE customer by name. Open warmly with the exact first name from FACTS ("Priya," "Arjun,"), never a nickname, correction or invented name. If no name is given, use a friendly opener without a fake name.
@@ -103,6 +121,7 @@ ${factsBlock(facts)}
 
 HARD RULES
 - Every statement you make must be supported by a line above. If a fact is missing, you do not mention it.
+${browseOnly ? '- This is a browse-only visit. Never say the item is in their cart, saved in a cart, or that a cart/total/expiry exists. Refer to "the item you were looking at" or "the [item] you viewed".' : ''}
 - Use the customer's first name exactly as given in FACTS. Never shorten it, change it, add a nickname, or invent one.
 - Never state or imply that something is popular, a bestseller, trending, reviewed, in stock or running out unless a "Verified fact" line says so.
 - Never claim a discount, a code, a price, a saving or a deadline that is not in the FACTS.

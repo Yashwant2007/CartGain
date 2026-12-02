@@ -213,6 +213,40 @@ describe('generateRecoveryMessage', () => {
   })
 })
 
+describe('browse-only fallbacks', () => {
+  const browseFacts: ConversationFacts = {
+    ...facts,
+    total: 0,
+    hasCart: false,
+    items: [{ name: 'Sneaker', price: 0, quantity: 1 }],
+  }
+
+  it.each(['reminder_1', 'reminder_2', 'reminder_3'] as const)(
+    'never claims a cart exists at %s',
+    (stage) => {
+      const email = buildFallbackMessage(browseFacts, { stage, seed: 'seed-browse' })
+      const whatsapp = buildFallbackMessage(
+        { ...browseFacts, channel: 'whatsapp' },
+        { stage, seed: 'seed-browse' },
+      )
+
+      for (const message of [email, whatsapp]) {
+        expect(message.body.toLowerCase()).not.toMatch(/\bcart\b/)
+        expect(message.headline?.toLowerCase() || '').not.toMatch(/\bcart\b/)
+        expect(message.body).not.toMatch(/0\.00/)
+      }
+      expect(email.subject?.toLowerCase() || '').not.toMatch(/\bcart\b/)
+    },
+  )
+
+  it('describes the visit as a product view, not a saved cart', () => {
+    const result = buildFallbackMessage(browseFacts, { stage: 'reminder_1', seed: 'seed-browse' })
+    expect(result.body.toLowerCase()).toMatch(
+      /looking at|viewed|still there|still available|still thinking|here when you are/,
+    )
+  })
+})
+
 describe('composeRecoveryMessage', () => {
   afterEach(() => {
     mockedGetAiClient.mockReset()
