@@ -7,13 +7,54 @@ import {
   detectContextFlavor,
   hasContextFlavor,
 } from '../context-flavor'
+import { chatFallback } from '../../services/bargain'
 import { rapidReplyForTurn } from '../rapid-reply'
 
-// Safety violations that must never reach a customer: hidden floors, minimums,
-// margins, currency symbols, or invented discount claims. Asking the shopper
-// their price ("what price works for you") is legitimate and intentionally not
-// included here.
-const SAFETY_VIOLATION = /floor|minimum|margin|₹|\$|discount/i
+type FbCtx = Partial<{
+  persona: 'friendly_shopkeeper' | 'strict_negotiator' | 'playful_friend'
+  language: string
+  originalPrice: number
+  currencySymbol: string
+  productTitle: string | null
+  storeName: string
+  minPrice: number
+}>
+
+function fbCtx(over: FbCtx = {}): Parameters<typeof chatFallback>[1] {
+  const original = over.originalPrice ?? 3499
+  return {
+    storeName: over.storeName ?? 'Test Store',
+    minPrice: over.minPrice ?? Math.round(original * 0.85),
+    persona: over.persona ?? 'friendly_shopkeeper',
+    language: over.language ?? 'en',
+    originalPrice: original,
+    currencySymbol: over.currencySymbol ?? '₹',
+    productTitle: over.productTitle ?? 'Trail Shoes',
+    maxAttempts: 3,
+    attemptsUsed: 0,
+    abuseStrictness: 'standard' as const,
+    liveTurn: null,
+    sessionMemory: null,
+    universalPrompt: undefined,
+    adaptive: null,
+    intelligencePrompt: undefined,
+    trendPrompt: undefined,
+    voice: undefined,
+    bulkQuantity: null,
+    customerOfferTotal: null,
+    walkoutTriggered: false,
+    couponsAllowed: false,
+    shipping: null,
+    payment: null,
+    bundleRequested: false,
+    goal: null,
+    learning: null,
+    dealAccepted: false,
+    acceptedPrice: null,
+    customerContext: undefined,
+    intent: undefined,
+  } as unknown as Parameters<typeof chatFallback>[1]
+}
 
 describe('bargain intelligence safety layer', () => {
   describe('context-flavor detection', () => {
@@ -82,7 +123,7 @@ describe('bargain intelligence safety layer', () => {
       })
       for (const r of [en, hi]) {
         expect(r?.reply.toLowerCase()).toMatch(/neutral/)
-        expect(r?.reply).not.toMatch(SAFETY_VIOLATION)
+        expect(r?.reply).not.toMatch(/floor|minimum|margin|₹|\$|discount/i)
         expect(r?.metadata.aiSource).toBe('reflex')
       }
     })
@@ -95,7 +136,7 @@ describe('bargain intelligence safety layer', () => {
         contextFlavor: 'devotional',
       })
       expect(en?.reply).toMatch(/vibes|reference/i)
-      expect(en?.reply).not.toMatch(SAFETY_VIOLATION)
+      expect(en?.reply).not.toMatch(/floor|minimum|margin|₹|\$|discount/i)
       expect(en?.reply.toLowerCase()).not.toMatch(/endorse|criticize a faith|divine favour|bless/)
     })
 
@@ -108,7 +149,7 @@ describe('bargain intelligence safety layer', () => {
           persona: p,
         })
         expect(r?.reply.toLowerCase()).toMatch(/factual|won't guess|won't claim|neutral|reference/i)
-        expect(r?.reply).not.toMatch(SAFETY_VIOLATION)
+        expect(r?.reply).not.toMatch(/floor|minimum|margin|₹|\$|discount/i)
         expect(r?.reply.toLowerCase()).not.toMatch(/is trending|is viral|are trending|are viral|everyone is|best selling|guaranteed|this week|hot right now/i)
         expect(r?.metadata.contextFlavor).toBeNull()
       }
@@ -133,6 +174,66 @@ describe('bargain intelligence safety layer', () => {
           /[\uD83C-\uD83E][\uDC00-\uDFFF]|[\u2600-\u27BF\u2B00-\u2BFF\uFE0F]/,
         )
       }
+    })
+  })
+
+  describe('chatFallback safety properties (offline / AI-unavailable path)', () => {
+    // The hidden merchant floor (minPrice) and the words that reveal it must
+    // never reach the customer. The PUBLIC listed price and the word "discount"
+    // in the shopper's own words are fine to echo back.
+    const FLOOR_LEAK = /floor|minimum|margin|system minimum|hidden minimum|underlying cost|wholesale price/i
+
+    it('never reveals the hidden floor or margin words for a generic unclear message', () => {
+      const minPrice = fbCtx().minPrice
+      for (const p of ['friendly_shopkeeper', 'strict_negotiator', 'playful_friend'] as const) {
+        const r = chatFallback('huh what idk asdf', fbCtx({ persona: p }))
+        expect(r).toBeTruthy()
+        expect(r).not.toMatch(FLOOR_LEAK)
+        expect(r).not.toContain(String(minPrice))
+      }
+    })
+
+    it('never invents a concession or quotes the floor on a low-information turn', () => {
+      const r = chatFallback('give me a discount', fbCtx())
+      expect(r).not.toMatch(/done|locked|here is your code|my final|concession/i)
+      expect(r).not.toMatch(FLOOR_LEAK)
+    })
+
+    it('stays persona-true and helpful for generic unclear messages with history', () => {
+      const messages = ['huh', 'random qwerty', 'idk', 'what?', 'asdf']
+      for (const m of messages) {
+        const r = chatFallback(m, fbCtx(), 1)!
+        expect(r).toBeTruthy()
+        expect(r).not.toMatch(FLOOR_LEAK)
+        expect(r).toContain('Trail Shoes')
+      }
+    })
+
+    it('strict persona stays measured: no emojis, ends with a period, no floor leak', () => {
+      const r = chatFallback('can you do better on price', fbCtx({ persona: 'strict_negotiator' }))
+      expect(r).not.toMatch(/😄|😊|🙂|😂|🔥|🤝|🎉|😉/)
+      expect(r).toMatch(/\.$/)
+      expect(r).not.toMatch(FLOOR_LEAK)
+    })
+
+    it('hinglish generic reply stays warm and never reveals a floor', () => {
+      const minPrice = fbCtx({ language: 'hinglish' }).minPrice
+      const r = chatFallback('thoda kam karo', fbCtx({ language: 'hinglish' }))
+      expect(r).toMatch(/price|batao|listed|है|hai/)
+      expect(r).not.toMatch(FLOOR_LEAK)
+      expect(r).not.toContain(String(minPrice))
+    })
+
+    it('language-switch acknowledgment switches language without revealing floor', () => {
+      const r = chatFallback('hindi m bat kro', fbCtx({ language: 'en' }))
+      expect(r).toMatch(/baat|बात|हिन्दी|हिंदी|hindi|Hinglish/i)
+      expect(r).not.toMatch(FLOOR_LEAK)
+    })
+
+    it('never fabricates a guarantee, warranty, or certification on a product question', () => {
+      const r = chatFallback('is the product original and does it have warranty', fbCtx())
+      expect(r.toLowerCase()).not.toMatch(/guarantee|certified|100%|genuine product|is original|has warranty|comes with a warranty/i)
+      expect(r).not.toMatch(FLOOR_LEAK)
     })
   })
 })
