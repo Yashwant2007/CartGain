@@ -1,35 +1,51 @@
 # Shopify Scopes Analysis for CartGain
 
-## Current Configuration
-**shopify.app.toml access_scopes:**
-- scopes = "read_checkouts,write_checkouts,read_orders,read_customers,read_products,read_discounts,write_discounts"
-- optional_scopes = []
-- OAuth (shopify-oauth.ts) matches exactly
+## Current Configuration (source of truth)
+`shopify.app.toml`, `shopify.app.custom.toml`, and `src/lib/shopify-oauth.ts` all request exactly:
 
-## Required vs Current
+```
+read_orders,read_customers,read_products,write_discounts
+```
 
-| Scope | Status | Purpose | Notes |
-|---|---|---|---|
-| read_products | ✓ | Display products in bargain widget | Present |
-| read_product_listings | ✗ MISSING | Access product listings (for markets, multi-currency contexts) | Often needed if using ProductListing API or certain admin APIs |
-| read_orders | ✓ | Detect purchases and attribute recovery | Present |
-| read_all_orders | ✗ MISSING | Access all orders (including older/completed beyond filtered sets) | Required on some setups; Shopify Plus sometimes needs this. Also for comprehensive order history. |
-| read_customers | ✓ | Link cart abandonment to customer contact info | Present |
-| write_discounts | ✓ | Create bargain discount codes | Present |
-| read_discounts | ✓ | Read/manage discount codes | Present |
-| read_checkouts | ✓ | Detect abandoned checkouts | Present (key for recovery) |
-| write_checkouts | ✓ | Modify/update checkouts via REST | We have this; may be needed for certain flows |
+`optional_scopes = []`. Do not add more without a concrete feature that needs it.
 
-## Webhooks (Current)
-✓ checkouts/create, checkouts/update, carts/update, orders/create, orders/paid, orders/cancelled, refunds/create, app/uninstalled, app_subscriptions/update + compliance webhooks all configured.
+## Why each scope is needed
+| Scope | Why it is required |
+|---|---|
+| read_orders | Detect confirmed purchases to attribute recovery and bargain deals; abandoned-checkout sweep. |
+| read_customers | Identify the buyer contact for consent-gated recovery reminders. |
+| read_products | Render product context/prices for the bargain widget and recommendations. |
+| write_discounts | Mint the single-use retention/bargain discount code the shopper redeems. |
+
+## Scopes deliberately NOT requested (App Store review)
+These were flagged in review and are **not** part of the app:
+
+- `read_all_orders` — App Store requirement 3.2.1. The app only reads recent orders for
+  purchase attribution; it never needs the full historical order database. `read_orders`
+  is sufficient.
+- `write_customer_payment_methods`, `write_own_subscription_contracts` — Requirement 5.4.2.
+  The app does not manage customer payment methods or subscription contracts. Paid plans use
+  Shopify Billing (`appSubscriptionCreate`), which does not require these scopes.
+- `write_payment_mandate` — Requirement 3.2.2. The app uses standard discount codes, not
+  deferred payment mandates.
+- `write_checkout_extensions_apis` — Requirement 3.2.3. The checkout UI extension only
+  renders a consent/reminder block; it does not call checkout extension APIs.
+- `read_checkout_extensions_chat` — Requirement 3.2.5. The app does not run a checkout chat.
+
+If any of these are ever needed for a real feature, add them only then and provide evidence
+to Shopify.
+
+## Webhooks
+checkouts/create, checkouts/update, carts/update, orders/create, orders/paid,
+orders/cancelled, refunds/create, customers/create, customers/update, app/uninstalled,
+app_subscriptions/update + compliance webhooks. Declared in the TOML configs; the runtime
+never creates webhooks.
 
 ## Themes/Script Tags
-- We use Theme App Extensions (extensions/storefront-bargain/) - preferred approach. So we do NOT need write_script_tags.
-- read_themes/write_themes: NOT needed for theme app extensions. Only needed if programmatically injecting via Asset API. Skip.
+Theme App Extensions (`extensions/storefront-bargain/`) are used, so `write_script_tags`
+and `read_themes`/`write_themes` are not needed.
 
-## Recommendation
-Add:
-1. `read_product_listings` - safe, often required by modern Shopify Admin GraphQL/REST patterns for product visibility
-2. `read_all_orders` - ensures we can read all orders for attribution regardless of filters
-
-These are read-only scopes, minimal expansion, won't trigger major review concerns.
+## Note on already-granted scopes
+When access scopes are reduced in the TOML, already-installed stores keep their previously
+granted scopes until the merchant **reinstalls** the app. Release the reduced-scope version,
+then reinstall on the dev/test store so the grant shrinks to the minimal set before review.
