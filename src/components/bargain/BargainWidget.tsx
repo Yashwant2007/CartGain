@@ -1798,33 +1798,19 @@ export default function BargainWidget({
                     {productCtx.title || t('thisItem')}
                   </span>
                 </div>
-                {/* Compact price + shipping line shown below the avatar so it never
-                interrupts the chat flow. Shows the live negotiated price and the
-                store's shipping charge so the shopper knows the real total. */}
+                {/* Compact price pill in header for small screens; the side rail
+                shows the full price beneath the avatar on larger screens. */}
                 {(finalPrice != null || lastCounter != null || shippingInfo) && (
-                  <div style={{ fontSize: 11.5, color: '#475569', marginTop: 4, display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                    {finalPrice != null && (
-                      <>
-                        <span style={{ fontWeight: 800, color: '#059669' }}>{t('yourFinalPrice')}</span>
-                        <span style={{ fontWeight: 800, color: '#0f172a' }}>{currencySymbol}{finalPrice.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span>
-                      </>
-                    )}
-                    {finalPrice != null && lastCounter != null && finalPrice !== lastCounter && <span style={{ color: '#cbd5e1' }}>·</span>}
-                    {lastCounter != null && finalPrice == null && (
-                      <>
-                        <span style={{ fontWeight: 700, color: '#4f46e5' }}>{t('counterOffer')}</span>
-                        <span style={{ fontWeight: 800, color: '#0f172a' }}>{currencySymbol}{lastCounter.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span>
-                      </>
-                    )}
-                    {shippingInfo && (
-                      <>
-                        <span style={{ color: '#cbd5e1' }}>·</span>
-                        <span style={{ fontWeight: 600, color: shippingInfo.freeShipping ? '#15803d' : '#475569' }}>
-                          {shippingInfo.freeShipping ? t('freeShipping') : `${t('shippingCost')} ${currencySymbol}${shippingInfo.shippingCost.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`}
-                        </span>
-                      </>
-                    )}
-                  </div>
+                  <span style={{
+                    display: 'inline-flex', alignItems: 'center', gap: 4, flexShrink: 0,
+                    background: '#eef2ff', color: '#4f46e5', border: '1px solid #e0e7ff',
+                    borderRadius: 999, padding: '3px 10px', fontSize: 11.5, fontWeight: 800, fontVariantNumeric: 'tabular-nums',
+                    whiteSpace: 'nowrap',
+                  }}>
+                    <Zap size={10} />
+                    {finalPrice != null ? `${currencySymbol}${finalPrice.toLocaleString('en-IN', { maximumFractionDigits: 2 })}` : lastCounter != null ? `${currencySymbol}${lastCounter.toLocaleString('en-IN', { maximumFractionDigits: 2 })}` : ''}
+                    {shippingInfo && shippingInfo.shippingCost > 0 && !shippingInfo.freeShipping && ` + ${currencySymbol}${shippingInfo.shippingCost.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`}
+                  </span>
                 )}
               </div>
               <span style={{
@@ -1967,6 +1953,9 @@ export default function BargainWidget({
                 gaze={gaze}
                 targetRef={scrollRef}
                 forbiddenRefs={[composerRef]}
+                price={finalPrice ?? lastCounter ?? null}
+                currencySymbol={currencySymbol}
+                shipping={shippingInfo}
                 enable3D
               />
             )}

@@ -56,6 +56,10 @@ interface Props {
   /** Side-rail rendering used by the bargain chat so the conversation owns the height. */
   side?: boolean
   onUnavailable?: () => void
+  /** Negotiated final price (public) to show beneath the avatar in side-rail mode. */
+  price?: number | null
+  currencySymbol?: string
+  shipping?: { shippingCost: number; freeShipping: boolean } | null
 }
 
 const STAGE_CSS = `
@@ -283,13 +287,24 @@ const STAGE_CSS = `
   gap: 3px;
   padding: 0 10px;
 }
-.cg-stage.cg-stage--side .cg-stage-line {
-  max-width: 100%;
-  font-size: 11px;
-  line-height: 1.35;
-  -webkit-line-clamp: 2;
-}
-@media (max-width: 640px), (pointer: coarse) {
+  .cg-stage.cg-stage--side .cg-stage-line {
+    max-width: 100%;
+    font-size: 11px;
+    line-height: 1.35;
+    -webkit-line-clamp: 2;
+  }
+  .cg-stage.cg-stage--side .cg-stage-price {
+    margin-top: 6px;
+    padding: 0 10px;
+    font-size: 11px;
+    font-weight: 700;
+    color: '#0f172a';
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+  }
+  @media (max-width: 640px), (pointer: coarse) {
   .cg-stage { gap: 6px; padding: 2px 8px; height: 170px; min-height: 170px; }
   .cg-stage-spot, .cg-stage::before { display: none; }
   .cg-stage-name { font-size: 13px; }
@@ -348,6 +363,9 @@ export default function ShopkeeperStage({
   onUnavailable,
   targetRef = null,
   forbiddenRefs = [],
+  price = null,
+  currencySymbol = '₹',
+  shipping = null,
 }: Props) {
   const descriptor = POSITION_DESCRIPTORS[position] ?? POSITION_DESCRIPTORS.conversation
   const [webglAvailable, setWebglAvailable] = useState(true)
@@ -456,6 +474,18 @@ export default function ShopkeeperStage({
           <span className="cg-stage-status">{status}</span>
         </div>
         <span className="cg-stage-line">{line}</span>
+        {side && price != null && (
+          <div className="cg-stage-price">
+            <span style={{ fontWeight: 800, color: '#0f172a' }}>{currencySymbol ?? ''}{price.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span>
+            {shipping && shipping.freeShipping ? (
+              <span style={{ fontSize: 10, color: '#15803d', fontWeight: 600, marginLeft: 6 }}>Free shipping</span>
+            ) : shipping && shipping.shippingCost > 0 ? (
+              <span style={{ fontSize: 10, color: '#64748b', fontWeight: 600, marginLeft: 6 }}>
+                + {currencySymbol ?? ''}{shipping.shippingCost.toLocaleString('en-IN', { maximumFractionDigits: 2 })} shipping
+              </span>
+            ) : null}
+          </div>
+        )}
       </div>
     </div>
   )
