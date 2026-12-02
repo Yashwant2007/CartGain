@@ -288,7 +288,7 @@ export async function POST(request: NextRequest) {
     const confirmProduct = productTitle || 'your item'
     const optOutUrl = `https://${shop}/?cg_optout=1`
     if (whatsappApplied && identityPhone) {
-      const templateName = process.env.WHATSAPP_TEMPLATE_UTILITY || 'reminder_confirmed'
+      const templateName = process.env.WHATSAPP_TEMPLATE_UTILITY || 'reminder_set'
       sendWhatsAppMessage({
         to: identityPhone,
         templateName,

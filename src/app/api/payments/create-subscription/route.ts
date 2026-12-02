@@ -199,11 +199,11 @@ async function startShopifySubscription(params: StartShopifyParams): Promise<Nex
   // (plan change). Prevents overlapping-subscription errors from Shopify.
   if (
     existingSub?.provider === 'shopify' &&
-    existingSub?.subscriptionId &&
+    existingSub?.shopifySubscriptionId &&
     existingSub.status === 'active'
   ) {
     const { cancelShopifySubscription } = await import('@/lib/shopify-billing/subscriptions')
-    const cancelled = await cancelShopifySubscription(store, existingSub.subscriptionId)
+    const cancelled = await cancelShopifySubscription(store, existingSub.shopifySubscriptionId)
     if (!cancelled) {
       return NextResponse.json(
         { error: "We couldn't cancel your existing Shopify subscription. Please try again." },
