@@ -286,6 +286,12 @@ export function classifyNonOfferNumber(message: string): NonOfferNumberContext {
     const context = nonOfferContext(before, after, false, value)
     if (context) return context
   }
+
+  // Word numbers ("two", "five", "three units") indicating how many units the
+  // shopper wants are a quantity context, not a price offer.
+  const wordQty = extractQuantity(normalized)
+  if (wordQty) return 'quantity'
+
   return null
 }
 

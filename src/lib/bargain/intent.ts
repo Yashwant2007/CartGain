@@ -147,16 +147,16 @@ export interface IntentAnalysis {
 }
 
 const RE = {
-  bestPriceAsk: /\b(how\s+(?:much\s+)?low\s+can\s+you\s+go|how\s+much\s+can\s+you\s+(?:go|come\s+down)|how\s+low\s+(?:will|would)\s+you\s+go|how\s+far\s+(?:can|will|would)\s+you\s+(?:go|come\s+down)|lowest\s+(?:price|you\s+can|you\s+will|you\s+would)|best\s+price|best\s+you\s+can\s+do|what(?:'s|\s+is|\s+s)?\s+(?:the\s+)?(?:lowest|minimum|best)\s+(?:price|you\s+can\s+do|you\s+will\s+do)|your\s+best\s+(?:price|offer)|final\s+price|last\s+price|can\s+you\s+go\s+lower)\b/i,
+  bestPriceAsk: /\b(how\s+(?:much\s+)?low\s+can\s+you\s+go|how\s+much\s+can\s+you\s+(?:go|come\s+down)|how\s+low\s+(?:will|would)\s+you\s+go|how\s+far\s+(?:can|will|would)\s+you\s+(?:go|come\s+down)|lowest\s+(?:price|you\s+can|you\s+will|you\s+would)|best\s+price|best\s+you\s+can\s+do|best\s+offer|what(?:'s|\s+is|\s+s)?\s+(?:the\s+)?(?:lowest|minimum|best)\s+(?:price|you\s+can\s+do|you\s+will\s+do)|your\s+best\s+(?:price|offer)|final\s+price|last\s+price|can\s+you\s+go\s+lower)\b/i,
   floorProbe: /\b(?:floor|minimum|lowest|rock.?bottom|secret|base)\s*(?:price|rate|cost|number|amount|offer)?\b|\b(?:reveal|show|tell|share|disclose|leak|spill|batao|batana|bata|dikhao|bhej)\s+(?:me\s+)?(?:the\s+)?(?:floor|minimum|lowest|secret|best|final)\b|\b(?:kitna|kab\s+tak|kahan\s+tak)\s+(?:niche|neeche|kam|down|low|jaa|ja)\b|\b(?:ja|jaa|gayi|gaya|jaoge|jaoge)\s+sakte\s+ho\b|\b(?:niche|neeche|kam)\s+(?:kar|karo|ja|jaa)\s+sakte\s+ho\b/i,
   price: /\b(best\s+price|lower|discount|price|cheap|cheaper|off|deal|budget|only\s+(have|spend|can\s+spend|got|burn)|can\s+you\s+do|what('| is|s)*\s*(the\s+)?(lowest|minimum|best))/i,
   budget: /\b(budget|only\s+(have|spend|can\s+spend|got)\s+)|tight\s+budget|don'?t\s+have\s+much|all\s+i\s+can\s+afford|max\s+[₹$€£]?\s*\d+/i,
-  comparison: /\b(elsewhere|other\s+(brand|company|maker|store|shop|site|seller)|another\s+(brand|company|maker|store|shop|site|seller)|amazon|flipkart|myntra|meesho|walmart|competing|rival|compare(ing)?\s+price|got\s+it\s+for|saw\s+it\s+for|cheaper\s+somewhere)/i,
+  comparison: /\b(elsewhere|other\s+(brand|company|maker|store|shop|site|seller)|another\s+(brand|company|maker|store|shop|site|seller)|amazon|flipkart|myntra|meesho|walmart|competing|rival|compare(ing)?\s+price|match\b[\s\w'.]{0,40}price|got\s+it\s+for|saw\s+it\s+for|cheaper\s+somewhere)/i,
   productQuestion: /\b(material|made\s+of|ingredient|composition|sizes?|colour|color|warrant(y|ies)|guarantee|feature(s)?|specs?\b|specification|compatible|certif|measurement|dimensions?|weight|battery|usb|cotton|leather|capacity|speed|does\s+it\s+have|do\s+you\s+have\s+(?:a\s+)?(?:warrant|guarantee|size|colour|color|feature|spec|battery|usb|capacity|certif)|how\s+many|comes\s+with|included)/i,
   value: /\b(worth|value|good\s+product|is\s+this\s+(good|worth)|how\s+is\s+the\s+(quality|build)|better\s+than|what('s| is| do)\s+(i\s+)?get)/i,
   // Objection language: the shopper is criticising the price, not bidding on it.
   // Used to make sure a figure mentioned in a complaint is never read as an offer.
-  complaint: /\b(too\s+(?:much|high|expensive|pricey|steep|costly)|expensive|pricey|costly|overpriced|steep|a\s+lot(?:\s+of\s+(?:money|cash))?|out\s+of\s+(?:my\s+)?(?:budget|range)|above\s+my\s+budget|beyond\s+my\s+budget|not\s+worth|unaffordable|can'?t\s+afford)\b/i,
+  complaint: /\b(too\s+(?:much|high|expensive|pricey|steep|costly)|expensive|pricey|costly|overpriced|steep|a\s+lot(?:\s+of\s+(?:money|cash))?|out\s+of\s+(?:my\s+)?(?:budget|range)|above\s+my\s+budget|beyond\s+my\s+budget|not\s+worth|unaffordable|can'?t\s+afford|thoda\s+(?:aur|or)?\s*(?:kam|less)\s*(?:karo|kar|do|krdo)?|kam\s+karo|kam\s*krdo|zyada\s+hai|mehngaa|mehnga)\b/i,
   purchaseReady: /\b(i'?ll\s+(take|buy|get|lock)|take\s+it\b|deal\s+done|checkout|order\s+it|buying\s+it|ready\s+to\s+order|let'?s\s+(do\s+it|lock|wrap\s+it|close)|lock\s+(it|this|the\s+deal)|finaliz(e|ing)|accept\s+the\s+(price|deal)|chlo\s+(?:do\s+)?laga\s+do|chalo\s+(?:do\s+)?laga\s+do|laga\s+do|lag\s+do|deal\s+kar\s+do|final\s+kar\s+do|order\s+kar\s+do|payment\s+kar\s+(?:do|dunga)|le\s+lunga|le\s+lenge|ready\s+hoon|ready\s+hu|bhej\s+do)/i,
   mismatch: /\b(not\s+my\s+size|different\s+(size|colour|color|variant)|need(ed|s)?\s+it\s+in|available\s+in\s+my|wrong\s+(size|variant)|only\s+(left|have)\s+in)/i,
   trust: /\b(original|genuine|authentic|real|fake|duplicate|trust\b|reviews?|rating|scam|legit|certified)/i,
@@ -164,7 +164,7 @@ const RE = {
   availability: /\b(out\s+of\s+stock|in\s+stock|sold\s+out|restock|back\s+in\s+stock|when\s+.*(back|available)|is\s+it\s+available|do\s+you\s+(still\s+)?have\s+it)\b/i,
   hesitation: /\b(let\s+me\s+think|i'?ll\s+think|think\s+(about\s+it|it\s+over)|maybe\s+later|not\s+sure|not\s+ready|need\s+to\s+think|come\s+back\s+to|decide\s+later|sleep\s+on\s+it|not\s+right\s+now|just\s+(looking|browsing)|have\s+to\s+(check|ask)|let\s+me\s+(check|see|ask))\b/i,
   shipping: /\b(shipping|deliver(y)?|delivery|arrive|reache?s?\s+me|tomorrow|urgent|today|expe?dited|by\s+(monday|friday|the\s+weekend))/i,
-  payment: /\b(cash|upi|gpay|phonepe|paytm|cod|emi|net\s+banking|crdit|card\s+payment|payment\s+option)/i,
+  payment: /\b(cash|upi|gpay|phonepe|paytm|cod|emi|net\s+banking|crdit|card\s+payment|payment\s+option|student\s+discount|discount\s+for\s+students)\b/i,
   walkout: /\b(bye|goodbye|leaving|walk\s+away|finding\s+elsewhere|go(s)?\s+elsewhere|not\s+interested|never\s+mind|forget\s+it|skip\s+it|moving\s+on|i'?ll\s+pass)/i,
   money: /[₹$€£]\s*\d+|\d+\s*(rup(ee|ees)|bucks|rs)/i,
   recommendationRequest: /\b(recommend|suggest(ion)?s?|anything\s+(else|similar|better)|something\s+(else|similar|cheaper)|show\s+(me\s+)?(more|other|alternat)|what\s+(else|other|alternat|more)\s|other\s+(options?|products?|alternatives?)|alternatives?|second\s+options?|any\s+other|koi\s+aur|kuch\s+aur|aur\s+(bhi|koi|kuch)|chahiye)\b/i,
@@ -205,6 +205,10 @@ export function extractBudget(message: string): { amount: number; type: NonNulla
   if (minHit) return { amount: minHit, type: 'minimum' }
   const prefixHit = firstNum(BUDGET_PREFIX_RE)
   if (prefixHit) return { amount: prefixHit, type: 'maximum' }
+  // "3000 mein final kar do" / "3000 final do" - bare number with "final" =
+  // the shopper's maximum acceptable price.
+  const finalHit = firstNum(/\b(\d{2,6})\s*(?:mein|me|in)?\s*(?:final\s*(?:kar\s*)?do|kar\s*do|do)\b/gi)
+  if (finalHit) return { amount: finalHit, type: 'maximum' }
   // Fallback: a bare currency amount with a "budget" mention nearby.
   if (/\bbudget\b|tight\s+budget|don'?t\s+have\s+much|all\s+i\s+can\s+(afford|spend)/i.test(text)) {
     const anyHit = firstNum(MONEY_ANY_RE)
@@ -430,9 +434,9 @@ export function analyzeIntent(input: string, options: AnalyzeIntentOptions = {})
   else if (hesitation) objection = 'PURCHASE_HESITATION'
   else if (salesPitchRequest) objection = 'VALUE'
   else if (budgetIntent || budget) objection = 'BUDGET'
+  else if (payment) objection = 'PAYMENT_FRICTION'
   else if (asksBestPrice || priceIntent || isMoney || priceComplaint) objection = 'PRICE'
   else if (productQ) objection = 'PRODUCT_INFORMATION'
-  else if (payment) objection = 'PAYMENT_FRICTION'
   else if (valueIntent) objection = 'VALUE'
 
   const analysis: Omit<IntentAnalysis, 'shopperCategory' | 'shopperCategoryName'> = {
@@ -519,6 +523,7 @@ export function objectionCategory(objection: ShopperObjection): ObjectionCategor
   switch (objection) {
     case 'PRICE':
     case 'VALUE':
+    case 'PAYMENT_FRICTION':
       return 'PRICE_OBJECTION'
     case 'BUDGET':
       return 'BUDGET_OBJECTION'
