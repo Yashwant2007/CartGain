@@ -5,7 +5,7 @@ import {
   getAiClient,
   getFallbackAiClient,
   getPrimaryAiClient,
-  fallbackModelName,
+  modelForTier,
   primaryTimeoutMs,
   fallbackTimeoutMs,
   bargainTotalTimeoutMs,
@@ -64,12 +64,11 @@ import type { ShopkeeperPersonality } from '@/lib/bargain/experience/types'
 import { isOverListOffer, overListOfferReply } from '@/lib/bargain/over-list-offer'
 import { findBargainProductOverride, isWooCommerce } from '@/lib/woocommerce/bargain-adapter'
 
-// Negotiation model. Defaults to the fast, low-cost `gpt-4o-mini`, which the
-// schema's BargainConfig.aiModel also defaults to  -  `gpt-4o` added multi-second
-// latency to every customer turn for marginal quality gains. Override with
-// BARGAIN_MODEL=gpt-4o when a merchant explicitly wants the stronger model.
-// Resolved at call time (not module load) so per-request config/env applies.
-const DEFAULT_BARGAIN_MODEL = 'gpt-4o-mini'
+// Negotiation model. Defaults to Claude Haiku 5.5 through the AICredits
+// OpenAI-compatible gateway. Legacy stored model ids (gpt-4o-mini/gpt-4o) are
+// normalized by modelForTier so they are never sent to a provider that does not
+// host them. Override globally with AI_PRIMARY_MODEL when needed; resolved at
+// call time so per-request config/env applies.
 
 // Completion budget. Reasoning-model fallbacks (Groq `openai/gpt-oss-120b`)
 // spend hidden reasoning tokens out of this budget BEFORE emitting the JSON
@@ -322,7 +321,7 @@ export interface NegotiationContext {
   /** Trailing run of absurd lowballs (including the current one) so the persona
    *  reply can escalate instead of repeating the same canned line. */
   absurdStreak?: number
-  /** Per-store model override (from BargainConfig.aiModel). Falls back to BARGAIN_MODEL. */
+  /** Per-store model override (from BargainConfig.aiModel). Legacy ids are normalized to the primary model. */
   aiModel?: string
   /** Bounded, server-selected style guidance. Never contains the hidden floor. */
   learning?: LearningGuidance
@@ -3593,8 +3592,8 @@ export async function negotiateStep(
   }
   const ai = resolved.client
   const tier = resolved.tier
-  const model = ctx.aiModel?.trim() || process.env.BARGAIN_MODEL || DEFAULT_BARGAIN_MODEL
-  const servedModel = tier === 'fallback' ? fallbackModelName() : model
+  const model = modelForTier(tier, ctx.aiModel)
+  const servedModel = model
 
   // The token-constrained fallback tier gets the compact mastery plus a trimmed
   // transcript so a full request fits the provider's per-minute budget.

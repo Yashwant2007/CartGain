@@ -14,16 +14,24 @@ const CORE_VARS: Record<string, string> = {
 const PAYMENT_VARS: Record<string, string> = {}
 
 const AI_VARS: Record<string, string> = {
-  OPENAI_API_KEY: 'OpenAI API key for AI-powered recovery content',
+  OPENAI_API_KEY: 'AICredits/OpenAI-compatible API key for AI-powered recovery and bargain content',
 }
 
-// Optional fallback for any OpenAI-compatible provider. Only used when the
-// primary OpenAI key is missing/out of credits (Groq by default). Overrides:
+// Optional primary-provider aliases and fallback for any OpenAI-compatible
+// provider. The deployed primary is Claude Haiku 5.5 through AICredits:
+//   AI_PRIMARY_API_KEY  → optional alias (AICREDITS_API_KEY / OPENAI_API_KEY also work)
+//   AI_PRIMARY_BASE_URL → default https://api.aicredits.in/v1
+//   AI_PRIMARY_MODEL    → default anthropic/claude-haiku-5.5
+// The fallback tier is only used when the primary is unavailable:
 //   AI_FALLBACK_API_KEY  → required to activate the fallback tier
 //   AI_FALLBACK_BASE_URL → default https://api.groq.com/openai/v1
 //   AI_FALLBACK_MODEL    → default openai/gpt-oss-120b
 export const OPTIONAL_AI_VARS: Record<string, string> = {
-  AI_FALLBACK_API_KEY: 'OpenAI-compatible provider key (fallback when OpenAI is unavailable)',
+  AI_PRIMARY_API_KEY: 'Optional primary-provider key alias (defaults to AICREDITS_API_KEY then OPENAI_API_KEY)',
+  AI_PRIMARY_BASE_URL: 'Primary OpenAI-compatible base URL (default AICredits)',
+  AI_PRIMARY_MODEL: 'Primary model id (default anthropic/claude-haiku-5.5)',
+  AICREDITS_API_KEY: 'Optional AICredits API key alias',
+  AI_FALLBACK_API_KEY: 'OpenAI-compatible provider key (fallback when the primary is unavailable)',
   AI_FALLBACK_BASE_URL: 'OpenAI-compatible base URL (default Groq)',
   AI_FALLBACK_MODEL: 'Fallback model id (default openai/gpt-oss-120b)',
   AI_RATE_LIMIT_COOLDOWN_MS: 'How long a 429 provider stays out of rotation (default 30000)',

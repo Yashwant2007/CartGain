@@ -320,9 +320,10 @@ recommendation spec, line-by-line. Verified: **631 tests green** (was 605),
   the AI pricing engine; accept/checkout-accept gate on coupon + campaign.
 
 ## B3. LLM provider + failover
-- Primary: OpenAI (gpt-4o-mini/4o/4.1-mini/4.1, merchant-selectable). Failover:
-  Groq `gpt-oss-120b` in the SAME request. `OPENAI_API_KEY` still invalid (401) —
-  primary tier remains unverified; all real traffic rides Groq.
+- Primary: Claude Haiku 5.5 (`anthropic/claude-haiku-5.5`) through the AICredits
+  OpenAI-compatible gateway (`https://api.aicredits.in/v1`). Failover: Groq
+  `openai/gpt-oss-120b` in the SAME request. Legacy OpenAI model ids stored on
+  merchants are normalized to Claude instead of being forwarded to the gateway.
 
 ## B4. Prompt architecture + safety
 - Sectioned `buildSystemPrompt` (persona, language, scenario, SPECIAL CONTEXT,

@@ -1,8 +1,8 @@
 import {
   classifyAiFailure,
-  fallbackModelName,
   getFallbackAiClient,
   getPrimaryAiClient,
+  modelForTier,
 } from '@/lib/ai-client'
 import { analyzeIntent } from '@/lib/bargain/intent'
 import { buildUniversalConversationState, universalPromptBlock } from '@/lib/bargain/universal-intelligence'
@@ -64,11 +64,6 @@ export function buildGenesisLivePrompt(scenario: GenesisScenario): string {
     'Return only the reply text.',
   ].join('\n')
   return prompt.slice(0, MAX_PROMPT_CHARS)
-}
-
-function modelForTier(engine: Exclude<GenesisEngine, 'deterministic'>): string {
-  if (engine === 'primary') return process.env.AI_PRIMARY_MODEL?.trim() || 'gpt-4o-mini'
-  return fallbackModelName()
 }
 
 export async function runGenesisLiveProvider(

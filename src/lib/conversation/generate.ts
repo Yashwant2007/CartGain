@@ -11,7 +11,7 @@
  *
  * A message that reaches a customer has always passed the validator.
  */
-import { getAiClient, getFallbackAiClient, handleAiFailure, type AiResolved } from '@/lib/ai-client'
+import { getAiClient, getFallbackAiClient, handleAiFailure, modelForTier, type AiResolved } from '@/lib/ai-client'
 import { ConversationFacts, trustedFirstName } from './facts'
 import { BrandVoice, maxEmojis, maxWords } from './voice'
 import { CONVERSATION_PROMPT_VERSION, ConversationStage, buildRecoveryPrompt } from './prompts'
@@ -95,11 +95,9 @@ async function callModel(
     })
   }
 
-  const primaryModel = process.env.AI_PRIMARY_MODEL?.trim() || 'gpt-4o-mini'
-
   try {
     const res = await client.client.chat.completions.create({
-      model: primaryModel,
+      model: modelForTier(client.tier),
       messages,
       ...(isEmail ? { response_format: { type: 'json_object' as const } } : {}),
       max_tokens: isEmail ? 500 : 220,

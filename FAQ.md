@@ -18,16 +18,11 @@
 
 ---
 
-## 2. OpenAI Billing
+## 2. AI Provider Billing
 
-**Model**: `gpt-4o-mini` — $0.15/1M input, $0.60/1M output tokens
+**Default model**: `anthropic/claude-haiku-5.5` through the AICredits OpenAI-compatible gateway (`https://api.aicredits.in/v1`).
 
-| Volume | Monthly cost | Credit to add |
-|---|---|---|
-| 3,000 carts (Growth) | ~₹48/mo | **$10** (lasts 8+ months) |
-| 10,000 carts | ~₹160/mo | **$25** |
-
-**Setup**: https://platform.openai.com/account/billing → "Add to credit balance" → no subscription needed, it draws down per-token.
+**Setup**: create an AICredits key and set it as `OPENAI_API_KEY` (or `AI_PRIMARY_API_KEY`) in the app environment. Top up the AICredits balance; usage is drawn down per token. Override the endpoint with `AI_PRIMARY_BASE_URL` and the model with `AI_PRIMARY_MODEL` if needed. The Groq fallback activates only when the primary is unavailable.
 
 **Note**: When credits run out, CartGain falls back to heuristic text (no crashes, no AWS bills).
 

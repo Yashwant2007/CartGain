@@ -62,10 +62,15 @@ describe('fallback tier selection', () => {
     const { ai } = await loadFresh()
 
     expect(ai.getAiClient()?.tier).toBe('primary')
-    // The primary must NOT be pointed at the fallback host.
+    // The primary is Claude Haiku through the AICredits gateway, never Groq.
     const ctorArg = openAiMock.mock.calls[0][0]
-    expect(ctorArg.baseURL).toBeUndefined()
+    expect(ctorArg.baseURL).toBe('https://api.aicredits.in/v1')
     expect(ai.getAiHealth().activeTier).toBe('primary')
+    expect(ai.getAiHealth().primary).toMatchObject({
+      model: 'anthropic/claude-haiku-5.5',
+      baseUrl: 'https://api.aicredits.in/v1',
+      provider: 'api.aicredits.in',
+    })
   })
 
   it('engages the fallback with the exact base URL and model when the primary key is absent', async () => {

@@ -2,8 +2,13 @@ import {
   bargainTotalTimeoutMs,
   classifyAiFailure,
   decorateForFallback,
+  decorateForPrimary,
   fallbackTimeoutMs,
+  modelForTier,
+  primaryBaseUrl,
+  primaryModelName,
   primaryTimeoutMs,
+  resolvePrimaryModel,
 } from '../ai-client'
 
 function fakeChatCompletions(createImpl: jest.Mock) {
@@ -30,6 +35,63 @@ describe('bounded AI timeouts', () => {
     } finally {
       process.env = original
     }
+  })
+})
+
+describe('primary provider (AICredits / Claude Haiku)', () => {
+  const ORIGINAL = { ...process.env }
+
+  afterEach(() => {
+    process.env = { ...ORIGINAL }
+    jest.resetModules()
+  })
+
+  it('defaults to the AICredits gateway and Claude Haiku', () => {
+    delete process.env.AI_PRIMARY_BASE_URL
+    delete process.env.OPENAI_BASE_URL
+    delete process.env.AI_PRIMARY_MODEL
+
+    expect(primaryBaseUrl()).toBe('https://api.aicredits.in/v1')
+    expect(primaryModelName()).toBe('anthropic/claude-haiku-5.5')
+    expect(modelForTier('primary')).toBe('anthropic/claude-haiku-5.5')
+  })
+
+  it('normalizes legacy stored model ids instead of forwarding them to AICredits', () => {
+    delete process.env.AI_PRIMARY_MODEL
+
+    expect(resolvePrimaryModel('gpt-4o-mini')).toBe('anthropic/claude-haiku-5.5')
+    expect(resolvePrimaryModel('gpt-4o')).toBe('anthropic/claude-haiku-5.5')
+    expect(resolvePrimaryModel('claude-haiku-5.5')).toBe('anthropic/claude-haiku-5.5')
+    expect(resolvePrimaryModel('anthropic/claude-haiku-5.5')).toBe('anthropic/claude-haiku-5.5')
+  })
+
+  it('lets an explicit AI_PRIMARY_MODEL override the default', () => {
+    process.env.AI_PRIMARY_MODEL = ' anthropic/claude-sonnet-5.5 '
+
+    expect(primaryModelName()).toBe('anthropic/claude-sonnet-5.5')
+    expect(modelForTier('primary', 'gpt-4o')).toBe('anthropic/claude-sonnet-5.5')
+  })
+
+  it('rewrites a legacy requested model and retries without an unsupported response_format', async () => {
+    process.env.AI_PRIMARY_MODEL = ''
+    const formatError = Object.assign(new Error('response_format is not supported'), { status: 400 })
+    const create = jest
+      .fn()
+      .mockRejectedValueOnce(formatError)
+      .mockResolvedValueOnce({ ok: true })
+
+    const decorated = decorateForPrimary(fakeChatCompletions(create))
+    const result = await (decorated as any).chat.completions.create({
+      model: 'gpt-4o-mini',
+      messages: [],
+      response_format: { type: 'json_object' },
+    })
+
+    expect(result).toEqual({ ok: true })
+    expect(create.mock.calls[0][0].model).toBe('anthropic/claude-haiku-5.5')
+    expect(create.mock.calls[0][0]).toHaveProperty('response_format')
+    expect(create.mock.calls[1][0].model).toBe('anthropic/claude-haiku-5.5')
+    expect(create.mock.calls[1][0]).not.toHaveProperty('response_format')
   })
 })
 

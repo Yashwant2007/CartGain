@@ -88,7 +88,7 @@ beforeEach(() => {
     AI_FALLBACK_API_KEY: 'fb-key',
     AI_FALLBACK_BASE_URL: 'https://api.groq.com/openai/v1',
     AI_FALLBACK_MODEL: 'openai/gpt-oss-120b',
-    BARGAIN_MODEL: 'gpt-4o',
+    AI_PRIMARY_MODEL: 'gpt-4o',
   })
 })
 

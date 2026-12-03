@@ -596,7 +596,7 @@ model BargainConfig {
   storeId                           String    @unique
   enabled                           Boolean   @default(true)
   maxAttempts                       Int       @default(3)
-  aiModel                           String    @default("gpt-4o-mini")
+  aiModel                           String    @default("anthropic/claude-haiku-5.5")
   aiPersona                         String    @default("friendly_shopkeeper") // friendly_shopkeeper, strict_negotiator, playful_friend
   language                          String    @default("auto") // auto, en, hinglish, hi, ta, te, bn, mr, gu, kn, ml, pa, or
   minProfitPercent                  Float     @default(20) // global fallback floor (% margin to protect)

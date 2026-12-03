@@ -1,4 +1,4 @@
-import { getAiClient, handleAiFailure } from '@/lib/ai-client'
+import { getAiClient, handleAiFailure, modelForTier } from '@/lib/ai-client'
 
 export type CartContext = {
   customerName: string
@@ -32,7 +32,7 @@ export async function generateSubjectLines(ctx: CartContext, count = 3, storeId?
 
   try {
     const res = await ai.chat.completions.create({
-      model: 'gpt-4o-mini',
+      model: modelForTier(tier),
       messages: [
         {
           role: 'system',
@@ -82,7 +82,7 @@ export async function predictRecoveryProbability(
 
   try {
     const res = await ai.chat.completions.create({
-      model: 'gpt-4o-mini',
+      model: modelForTier(tier),
       messages: [
         {
           role: 'system',
@@ -161,7 +161,7 @@ export async function optimizeDiscount(
 
   try {
     const res = await ai.chat.completions.create({
-      model: 'gpt-4o-mini',
+      model: modelForTier(tier),
       messages: [
         {
           role: 'system',
@@ -219,7 +219,7 @@ export async function detectCustomerIntent(
 
   try {
     const res = await ai.chat.completions.create({
-      model: 'gpt-4o-mini',
+      model: modelForTier(tier),
       messages: [
         {
           role: 'system',
@@ -297,7 +297,7 @@ export async function generatePersonalizedDiscount(
     const tier = resolved.tier
     try {
       const res = await ai.chat.completions.create({
-        model: 'gpt-4o-mini',
+        model: modelForTier(tier),
         messages: [
           {
             role: 'system',
@@ -378,7 +378,7 @@ export async function generateRevenueCoachSuggestions(
 
   try {
     const res = await ai.chat.completions.create({
-      model: 'gpt-4o-mini',
+      model: modelForTier(tier),
       messages: [
         {
           role: 'system',
@@ -462,7 +462,7 @@ export async function generateWeeklyReport(
 
   try {
     const res = await ai.chat.completions.create({
-      model: 'gpt-4o-mini',
+      model: modelForTier(tier),
       messages: [
         {
           role: 'system',
@@ -539,7 +539,7 @@ export async function generateCampaignSetup(
 
   try {
     const res = await ai.chat.completions.create({
-      model: 'gpt-4o-mini',
+      model: modelForTier(tier),
       messages: [
         {
           role: 'system',

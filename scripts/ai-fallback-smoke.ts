@@ -1,7 +1,7 @@
 // Live fallback smoke test — drives the REAL openai/gpt-oss-120b model on Groq
 // through the actual negotiateStep pipeline (system prompt, JSON Object Mode,
 // floor clamp, leak guard, abuse firewall). Forces the fallback tier by blanking
-// OPENAI_API_KEY, exactly as when the primary provider is down/tripped.
+// every primary key alias, exactly as when the primary provider is down/tripped.
 //
 // Usage:  npx --yes tsx scripts/ai-fallback-smoke.ts
 // Requires AI_FALLBACK_API_KEY in .env / .env.local (pull via: vercel env pull).
@@ -40,9 +40,11 @@ import { neutralSignals } from '../src/lib/bargain/behavior'
 
 loadEnv('.env', '.env.local')
 
-// Force the fallback tier: with the primary key absent the resolver returns the
-// Groq fallback client + openai/gpt-oss-120b — the exact degraded-mode path.
+// Force the fallback tier: with every primary key alias absent the resolver
+// returns the Groq fallback client + openai/gpt-oss-120b, the exact degraded path.
 delete process.env.OPENAI_API_KEY
+delete process.env.AI_PRIMARY_API_KEY
+delete process.env.AICREDITS_API_KEY
 
 const ctx = (over: Partial<NegotiationContext> = {}): NegotiationContext => ({
   storeName: 'Smoke Test Store',

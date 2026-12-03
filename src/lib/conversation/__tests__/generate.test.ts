@@ -2,6 +2,9 @@ jest.mock('@/lib/ai-client', () => ({
   getAiClient: jest.fn(),
   getFallbackAiClient: jest.fn(),
   handleAiFailure: jest.fn(),
+  modelForTier: jest.fn((tier: 'primary' | 'fallback') =>
+    tier === 'fallback' ? 'openai/gpt-oss-120b' : 'anthropic/claude-haiku-5.5',
+  ),
 }))
 
 import { getAiClient, getFallbackAiClient } from '@/lib/ai-client'

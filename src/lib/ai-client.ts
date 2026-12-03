@@ -41,6 +41,8 @@ function applyUserCooldown(userKey: string, durationMs = BASE_COOLDOWN_MS): void
 let primaryClient: OpenAI | null = null
 let fallbackClient: OpenAI | null = null
 
+const DEFAULT_PRIMARY_BASE_URL = 'https://api.aicredits.in/v1'
+const DEFAULT_PRIMARY_MODEL = 'anthropic/claude-haiku-5.5'
 const DEFAULT_FALLBACK_BASE_URL = 'https://api.groq.com/openai/v1'
 const DEFAULT_PRIMARY_TIMEOUT_MS = 6_000
 const DEFAULT_FALLBACK_TIMEOUT_MS = 12_000
@@ -68,6 +70,54 @@ function envTrimmed(name: string): string | undefined {
   if (typeof raw !== 'string') return undefined
   const trimmed = raw.trim()
   return trimmed.length > 0 ? trimmed : undefined
+}
+
+function primaryApiKey(): string | undefined {
+  return (
+    envTrimmed('AI_PRIMARY_API_KEY') ??
+    envTrimmed('AICREDITS_API_KEY') ??
+    envTrimmed('OPENAI_API_KEY')
+  )
+}
+
+export function primaryBaseUrl(): string {
+  return envTrimmed('AI_PRIMARY_BASE_URL') ?? envTrimmed('OPENAI_BASE_URL') ?? DEFAULT_PRIMARY_BASE_URL
+}
+
+function isClaudeModelId(value: string): boolean {
+  return /^anthropic\/claude-/i.test(value) || /^claude-/i.test(value)
+}
+
+/**
+ * Resolve the model sent to the primary tier. The deployed default is Claude
+ * Haiku through the AICredits OpenAI-compatible gateway; legacy stored model
+ * ids (gpt-4o-mini, gpt-4o) must not be forwarded to that provider. A merchant
+ * or operator can explicitly choose another provider/model with AI_PRIMARY_MODEL.
+ */
+export function resolvePrimaryModel(requested?: string): string {
+  const configured = envTrimmed('AI_PRIMARY_MODEL')
+  if (configured) return configured
+  const candidate = typeof requested === 'string' ? requested.trim() : ''
+  if (candidate && isClaudeModelId(candidate)) {
+    return candidate.startsWith('anthropic/') ? candidate : `anthropic/${candidate}`
+  }
+  return DEFAULT_PRIMARY_MODEL
+}
+
+export function primaryModelName(): string {
+  return resolvePrimaryModel()
+}
+
+export function modelForTier(tier: AiTier, requestedPrimaryModel?: string): string {
+  return tier === 'fallback' ? fallbackModel() : resolvePrimaryModel(requestedPrimaryModel)
+}
+
+export function primaryProviderName(): string {
+  try {
+    return new URL(primaryBaseUrl()).hostname
+  } catch {
+    return 'invalid-config'
+  }
 }
 
 function fallbackBaseUrl(): string {
@@ -128,6 +178,66 @@ function isFormatUnsupported(err: any): boolean {
   return Boolean(msg && /(response_format|json|structured|format|parameter)/i.test(msg))
 }
 
+/**
+ * OpenAI-compatible gateways do not all implement every OpenAI request field.
+ * When a provider names an unsupported optional parameter on a 400, retry once
+ * without it instead of failing every customer turn. This is compatibility
+ * only: required fields (model, messages) are never removed.
+ */
+function compatibilityRetryRequest(req: any, err: any): any | null {
+  if (err?.status !== 400) return null
+  const msg = `${err?.error?.message ?? err?.message ?? ''}`.toLowerCase()
+  if (!msg) return null
+
+  const retry: any = { ...req }
+  let changed = false
+  for (const key of ['response_format', 'presence_penalty', 'frequency_penalty', 'reasoning_effort']) {
+    if (retry[key] != null && msg.includes(key)) {
+      delete retry[key]
+      changed = true
+    }
+  }
+  if (retry.max_completion_tokens != null && msg.includes('max_completion_tokens')) {
+    retry.max_tokens = retry.max_completion_tokens
+    delete retry.max_completion_tokens
+    changed = true
+  }
+  if (!changed && req.response_format && isFormatUnsupported(err)) {
+    delete retry.response_format
+    changed = true
+  }
+  return changed ? retry : null
+}
+
+export function decorateForPrimary(client: any): OpenAI {
+  const rawCreate = client.chat.completions.create.bind(client.chat.completions)
+
+  return new Proxy(client, {
+    get(target, prop, receiver) {
+      if (prop === 'chat') {
+        return {
+          completions: {
+            create: async (params: any, options?: any) => {
+              const req: any = {
+                ...params,
+                model: resolvePrimaryModel(typeof params?.model === 'string' ? params.model : undefined),
+              }
+              try {
+                return await rawCreate(req, options)
+              } catch (err: any) {
+                const retry = compatibilityRetryRequest(req, err)
+                if (retry) return await rawCreate(retry, options)
+                throw err
+              }
+            },
+          },
+        }
+      }
+      return Reflect.get(target, prop, receiver)
+    },
+  })
+}
+
 export function decorateForFallback(client: any, requestedModel: string): OpenAI {
   const model = requestedModel || fallbackModel()
   const rawCreate = client.chat.completions.create.bind(client.chat.completions)
@@ -151,10 +261,8 @@ export function decorateForFallback(client: any, requestedModel: string): OpenAI
               try {
                 return await rawCreate(req, options)
               } catch (err: any) {
-                if (req.response_format && err?.status === 400 && isFormatUnsupported(err)) {
-                  const { response_format, ...rest } = req
-                  return await rawCreate(rest, options)
-                }
+                const retry = compatibilityRetryRequest(req, err)
+                if (retry) return await rawCreate(retry, options)
                 throw err
               }
             },
@@ -164,6 +272,21 @@ export function decorateForFallback(client: any, requestedModel: string): OpenAI
       return Reflect.get(target, prop, receiver)
     },
   })
+}
+
+function makePrimaryClient(): OpenAI | null {
+  const key = primaryApiKey()
+  if (!key) return null
+  if (!primaryClient) {
+    const client = new OpenAI({
+      apiKey: key,
+      baseURL: primaryBaseUrl(),
+      timeout: primaryTimeoutMs(),
+      maxRetries: providerMaxRetries(),
+    })
+    primaryClient = decorateForPrimary(client)
+  }
+  return primaryClient
 }
 
 function makeFallbackClient(): OpenAI | null {
@@ -196,20 +319,14 @@ export type AiClientOptions = {
 
 export function getPrimaryAiClient(options: AiClientOptions = {}): AiResolved | null {
   if (forceFallbackEnabled() && !options.force) return null
-  const key = envTrimmed('OPENAI_API_KEY')
+  const key = primaryApiKey()
   if (!key) return null
   if (isTierTripped('primary') && !options.bypassBreaker) {
     if (!options.force) return null
     if (!options.probeStarted && !beginTierProbe('primary')) return null
   }
-  if (!primaryClient) {
-    primaryClient = new OpenAI({
-      apiKey: key,
-      timeout: primaryTimeoutMs(),
-      maxRetries: providerMaxRetries(),
-    })
-  }
-  return { client: primaryClient, tier: 'primary' }
+  const client = makePrimaryClient()
+  return client ? { client, tier: 'primary' } : null
 }
 
 export function getAiClient(userKey?: string, options: AiClientOptions = {}): AiResolved | null {
@@ -369,7 +486,7 @@ export function reportAiUnusable(tier: AiTier): void {
 }
 
 export function getAiHealth() {
-  const primaryConfigured = Boolean(process.env.OPENAI_API_KEY)
+  const primaryConfigured = Boolean(primaryApiKey())
   const fallbackConfigured = Boolean(envTrimmed('AI_FALLBACK_API_KEY'))
   const primaryTripped = isTierTripped('primary')
   const fallbackTripped = isTierTripped('fallback')
@@ -381,7 +498,14 @@ export function getAiHealth() {
       ? 'fallback'
       : 'none'
   return {
-    primary: { configured: primaryConfigured, tripped: primaryTripped, timeoutMs: primaryTimeoutMs() },
+    primary: {
+      configured: primaryConfigured,
+      tripped: primaryTripped,
+      baseUrl: primaryBaseUrl(),
+      model: primaryModelName(),
+      provider: primaryProviderName(),
+      timeoutMs: primaryTimeoutMs(),
+    },
     fallback: {
       configured: fallbackConfigured,
       tripped: fallbackTripped,
