@@ -272,8 +272,9 @@ const STAGE_CSS = `
 .cg-stage.cg-stage--side .cg-stage-avatar {
   width: 208px;
   height: 226px;
-  align-items: flex-start;
-  margin-top: -6px;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 6px;
 }
 .cg-stage.cg-stage--side .cg-stage-copy {
   width: 100%;
