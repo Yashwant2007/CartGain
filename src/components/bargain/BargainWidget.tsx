@@ -166,7 +166,7 @@ type Props = {
 }
 
 const HEADER_AVATAR_CSS = `
-.cg-header-avatar { position: relative; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; overflow: hidden; border: 2px solid #6366f1; border-radius: 50%; background: linear-gradient(135deg, #6366f1, #4f46e5); box-shadow: 0 4px 12px rgba(99,102,241,0.25); }
+.cg-header-avatar { position: relative; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; overflow: hidden; border: 1px solid #e0e7ff; border-radius: 12px; background: radial-gradient(circle at 50% 35%, #ffffff 0%, #eef2ff 70%, #e0e7ff 100%); }
 .cg-header-avatar .cg-v2 { position: absolute; left: 50%; top: 50%; width: var(--cg-header-size) !important; height: var(--cg-header-size) !important; transform: translate(-50%, -50%) !important; }
 .cg-header-avatar .cg-v2-art { left: 0 !important; top: 0 !important; width: var(--cg-header-size) !important; height: var(--cg-header-size) !important; border-radius: 50% !important; }
 .cg-header-avatar .cg-v2-glow, .cg-header-avatar .cg-v2-shadow { display: none !important; }
@@ -1774,9 +1774,7 @@ export default function BargainWidget({
             background: 'linear-gradient(180deg, #ffffff, #fafbff)',
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-              {avatarEnabled ? renderHeaderAvatar(56) : (
-                <ProductThumb image={productCtx.image} title={productCtx.title} size={40} />
-              )}
+              {renderHeaderAvatar(40)}
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
                   <span style={{ fontWeight: 800, fontSize: 15.5, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -1800,20 +1798,6 @@ export default function BargainWidget({
                     {productCtx.title || t('thisItem')}
                   </span>
                 </div>
-                {/* Compact price pill in header for small screens; the side rail
-                shows the full price beneath the avatar on larger screens. */}
-                {(finalPrice != null || lastCounter != null || shippingInfo) && (
-                  <span style={{
-                    display: 'inline-flex', alignItems: 'center', gap: 4, flexShrink: 0,
-                    background: '#eef2ff', color: '#4f46e5', border: '1px solid #e0e7ff',
-                    borderRadius: 999, padding: '3px 10px', fontSize: 11.5, fontWeight: 800, fontVariantNumeric: 'tabular-nums',
-                    whiteSpace: 'nowrap',
-                  }}>
-                    <Zap size={10} />
-                    {finalPrice != null ? `${currencySymbol}${finalPrice.toLocaleString('en-IN', { maximumFractionDigits: 2 })}` : lastCounter != null ? `${currencySymbol}${lastCounter.toLocaleString('en-IN', { maximumFractionDigits: 2 })}` : ''}
-                    {shippingInfo && shippingInfo.shippingCost > 0 && !shippingInfo.freeShipping && ` + ${currencySymbol}${shippingInfo.shippingCost.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`}
-                  </span>
-                )}
               </div>
               <span style={{
                 display: 'inline-flex', alignItems: 'center', gap: 4, flexShrink: 0,
@@ -1955,9 +1939,6 @@ export default function BargainWidget({
                 gaze={gaze}
                 targetRef={scrollRef}
                 forbiddenRefs={[composerRef]}
-                price={finalPrice ?? lastCounter ?? null}
-                currencySymbol={currencySymbol}
-                shipping={shippingInfo}
                 enable3D
               />
             )}
@@ -2026,6 +2007,20 @@ export default function BargainWidget({
                  showSender={!avatarEnabled}
                />
             ))}
+
+                {(shippingInfo || paymentInfo) && (
+                  <div style={{ alignSelf: 'flex-start', width: '100%', animation: 'cgMsgIn 0.2s ease-out' }}>
+                    <PriceBreakdown
+                      t={t}
+                      currencySymbol={currencySymbol}
+                      listedPrice={livePrice}
+                      currentPrice={decision === 'accept' ? finalPrice : lastCounter}
+                      priceLabel={decision === 'accept' ? 'yourFinalPrice' : floorReached ? 'finalOffer' : 'counterOffer'}
+                      shipping={shippingInfo}
+                      payment={paymentInfo}
+                    />
+                  </div>
+                )}
 
                 {/* AI thinking indicator */}
                 {thinkingVisible && <TypingIndicator personaChip={personaChip} t={t} showSender={!avatarEnabled} />}
@@ -2603,8 +2598,8 @@ export default function BargainWidget({
            panel 9999, embed-in-frame 99999. Never bumped blindly above theme. ── */
         .cartgain-bargain * { box-sizing: border-box }
         .cartgain-bargain { --cg-surface: #f8fafc; --cg-ink: #0f172a; --cg-muted: #64748b; --cg-line: #e2e8f0 }
-        .cartgain-bargain .cg-conversation-shell { min-height: 0; overflow: hidden; display: flex; }
-        .cartgain-bargain .cg-conversation-shell > .cg-stage.cg-stage--side { flex-shrink: 0; width: 118px; }
+        .cartgain-bargain .cg-conversation-shell { min-height: 0; overflow: hidden }
+        .cartgain-bargain .cg-conversation-shell > :not(.cg-chat-log) { flex-shrink: 0 }
         .cartgain-bargain .cg-chat-log { flex: 1 1 auto; min-height: 0; overscroll-behavior: contain; background: linear-gradient(180deg, #f8fafc 0%, #ffffff 18%, #ffffff 100%); }
         .cartgain-bargain.cg-keyboard-open .cg-panel-fixed { height: var(--cg-visible-height, 96dvh); max-height: var(--cg-visible-height, 96dvh) }
         .cartgain-bargain .cg-product-strip { padding: 9px 14px 0; flex-shrink: 0 }
@@ -2614,8 +2609,7 @@ export default function BargainWidget({
         .cartgain-bargain .cg-composer-prompt > span { color: var(--cg-muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
         @container cgwidget (max-width: 520px) {
           .cartgain-bargain .cg-product-strip { padding: 8px 12px 0 }
-          .cartgain-bargain .cg-conversation-shell > .cg-stage.cg-stage--side { width: 96px; padding: 6px 4px 8px; }
-          .cartgain-bargain .cg-conversation-shell > .cg-stage.cg-stage--side .cg-stage-avatar { width: 84px; height: 84px; margin: 0 auto 6px; }
+          .cartgain-bargain .cg-conversation-shell > .cg-stage.cg-stage--side { display: none }
           .cartgain-bargain .cg-composer-prompt > span { display: none }
           .cartgain-bargain .cg-name-price-btn { width: 100%; min-height: 38px; justify-content: center }
         }

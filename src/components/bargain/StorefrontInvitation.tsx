@@ -60,9 +60,9 @@ const INVITATION_CSS = `
   position: relative;
   display: block;
   width: 100%;
-  max-width: 420px;
-  min-height: 130px;
-  padding: 10px 16px 10px 140px;
+  max-width: 380px;
+  min-height: 96px;
+  padding: 7px 12px 7px 126px;
   overflow: visible;
   border: 1px solid var(--cg-invite-border);
   border-radius: 16px;
@@ -91,26 +91,26 @@ const INVITATION_CSS = `
 .cg-premium-invite--design-playful-bargain-club .cg-premium-invite-title { letter-spacing: -0.025em; }
 .cg-premium-invite--design-unlock-your-deal { border-radius: 12px; border-width: 2px; }
 .cg-premium-invite--design-unlock-your-deal .cg-premium-invite-cta { letter-spacing: .015em; }
-.cg-premium-invite--design-human-shopkeeper { border-radius: 15px; box-shadow: 0 14px 36px rgba(15,185,129,.14); }
-.cg-premium-invite--compact { --cg-invite-avatar-scale: .94; max-width: 360px; min-height: 96px; padding: 6px 10px 6px 140px; border-radius: 14px; }
+.cg-premium-invite--design-human-shopkeeper { border-radius: 15px; box-shadow: 0 14px 36px rgba(15,118,110,.14); }
+.cg-premium-invite--compact { --cg-invite-avatar-scale: .94; max-width: 360px; min-height: 88px; padding: 6px 10px 6px 118px; border-radius: 14px; }
 .cg-premium-invite--avatar-sm { --cg-invite-avatar-size-scale: .94; }
 .cg-premium-invite--avatar-md { --cg-invite-avatar-size-scale: 1; }
 .cg-premium-invite--avatar-lg { --cg-invite-avatar-size-scale: 1.05; }
-.cg-premium-invite--mobile { --cg-invite-avatar-scale: .95; max-width: 360px; min-height: 110px; padding: 8px 10px 8px 140px; }
+.cg-premium-invite--mobile { --cg-invite-avatar-scale: .9; max-width: 340px; min-height: 88px; padding: 6px 10px 6px 112px; }
 .cg-premium-invite--mobile.cg-premium-invite--compact { min-height: 82px; padding-left: 104px; }
 .cg-premium-invite--no-avatar { padding-left: 16px; }
 .cg-premium-invite-avatar {
   position: absolute;
-  left: -6px;
-  bottom: -6px;
-  width: 140px;
-  height: 140px;
+  left: -4px;
+  bottom: -4px;
+  width: 118px;
+  height: 126px;
   pointer-events: none;
   z-index: 1;
   transform: scale(calc(var(--cg-invite-avatar-scale) * var(--cg-invite-avatar-size-scale)));
   transform-origin: 0 100%;
   transition: transform 220ms ease;
-  filter: drop-shadow(0 12px 24px rgba(76,29,149,.14));
+  filter: drop-shadow(0 10px 12px rgba(76,29,149,.12));
 }
 .cg-premium-invite--compact .cg-premium-invite-avatar { left: -4px; bottom: -3px; }
 .cg-premium-invite--mobile .cg-premium-invite-avatar { left: -3px; bottom: -2px; }
