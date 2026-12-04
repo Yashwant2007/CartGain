@@ -1,16 +1,29 @@
 import { NextRequest, NextResponse } from 'next/server'
 import prisma from '@/lib/db'
-import { PLANS } from '@/lib/payment'
+import { PLANS, resolvePlanId } from '@/lib/payment'
 import {
   resolveShopifyStoreForUser,
   resolveShopifyStoreForDomain,
   shopifyBillingAvailability,
   reconcileShopifySubscriptionForUser,
 } from '@/lib/shopify-billing/service'
+import {
+  resolveBillingPrice,
+  resolveShopifyPlanTerms,
+  resolveUsageCap,
+  resolveOveragePrices,
+  type BillingCurrency,
+} from '@/lib/shopify-billing/plans'
 import { getAuthContext, unauthorizedResponse } from '@/lib/embedded-auth'
 import { evaluateSubscriptionEntitlement } from '@/lib/subscription-entitlement'
 import { isWooCommercePlatform, resolveBillingStore, resolveStoreSubscription } from '@/lib/billing/store-subscription'
-import { isRazorpayConfigured, missingRazorpayBaseEnv, missingRazorpayPlanEnv } from '@/lib/billing/razorpay/config'
+import {
+  isRazorpayConfigured,
+  missingRazorpayBaseEnv,
+  missingRazorpayPlanEnv,
+  RAZORPAY_CURRENCY,
+} from '@/lib/billing/razorpay/config'
+import { resolveRazorpayOveragePrices } from '@/lib/billing/razorpay/plans'
 import { reconcileRazorpaySubscriptionForStore } from '@/lib/billing/razorpay/service'
 
 export const dynamic = 'force-dynamic'
@@ -18,7 +31,7 @@ export const dynamic = 'force-dynamic'
 export async function GET(request: NextRequest) {
   try {
     const auth = await getAuthContext(request)
-    if (!auth?.user?.id) {
+    if (!auth?.user?.id || auth.type === 'url-shop') {
       return unauthorizedResponse()
     }
     const userId = auth.user.id
@@ -27,14 +40,19 @@ export async function GET(request: NextRequest) {
     let resolved = await resolveStoreSubscription(userId, store?.id, store)
     const isRazorpay = isWooStore || resolved?.kind === 'razorpay'
 
-    if (request.nextUrl.searchParams.get('billing') === 'success') {
-      if (isRazorpay && store) {
+    if (isRazorpay && store) {
+      if (request.nextUrl.searchParams.get('billing') === 'success') {
         await reconcileRazorpaySubscriptionForStore(userId, store.id).catch(() => null)
-        resolved = await resolveStoreSubscription(userId, store.id, store)
-      } else {
-        await reconcileShopifySubscriptionForUser(userId)
-        resolved = await resolveStoreSubscription(userId, store?.id, store)
       }
+      resolved = await resolveStoreSubscription(userId, store.id, store)
+    } else {
+      // Always reconcile the Shopify subscription. Shopify is the merchant of
+      // record: the only trustworthy source for "is this merchant paying, and
+      // when is the next charge" is Shopify itself. Reconciling on every read
+      // keeps the renewal reminder, the next-charge amount and the plan state
+      // accurate even when the app_subscriptions webhook was missed.
+      await reconcileShopifySubscriptionForUser(userId)
+      resolved = await resolveStoreSubscription(userId, store?.id, store)
     }
 
     const shopifyStore = !isRazorpay && resolved?.shopDomain
@@ -84,9 +102,103 @@ export async function GET(request: NextRequest) {
         revenueSharePaid = usage._sum.chargeAmount || 0
       }
     }
-    const entitlement = evaluateSubscriptionEntitlement(resolved)
+    const entitlement = evaluateSubscriptionEntitlement({
+      ...resolved,
+      // For Shopify the local period window is the usage-metering window; the
+      // renewal date the merchant cares about is the next Shopify charge.
+      renewalAt: isRazorpay ? resolved?.currentPeriodEnd : (resolved?.nextChargeAt ?? resolved?.currentPeriodEnd),
+    })
     const resolvedPlan = Object.values(PLANS).find(p => p.id === entitlement.effectivePlanId) || PLANS.FREE
     const razorpayMissing = [...missingRazorpayBaseEnv(), ...missingRazorpayPlanEnv()]
+
+    const billingCurrency: BillingCurrency | null = isRazorpay
+      ? (RAZORPAY_CURRENCY as BillingCurrency)
+      : availability.currency
+
+    const currentPeriodStart = resolved?.currentPeriodStart ? new Date(resolved.currentPeriodStart) : null
+    const currentPeriodEnd = resolved?.currentPeriodEnd ? new Date(resolved.currentPeriodEnd) : null
+    const derivedBillingPeriod = currentPeriodStart && currentPeriodEnd
+      ? currentPeriodEnd.getTime() - currentPeriodStart.getTime() > 45 * 24 * 60 * 60 * 1000
+        ? 'yearly'
+        : 'monthly'
+      : null
+    const currentPlanId = resolved?.plan ? resolvePlanId(resolved.plan) : null
+    const currentBillingPeriod = resolved?.billingPeriod ?? derivedBillingPeriod ?? null
+    const hasPendingChange = isRazorpay
+      ? !!resolved?.pendingPlanId
+      : !!resolved?.hasPendingShopifyChange
+    const canChangePeriod = entitlement.isPaid && currentPlanId !== null && currentPlanId !== 'free' && !hasPendingChange
+    const changeBlockedReason = hasPendingChange
+      ? 'A plan change is already in progress. Complete it before switching again.'
+      : null
+    const purchaseDisabledReason = isRazorpay
+      ? (isRazorpayConfigured() ? null : 'Razorpay billing is not configured')
+      : (availability.available ? null : availability.reason ?? 'Shopify billing is not available for this store.')
+
+    type PlanOption = {
+      available: boolean
+      amount: number | null
+      currency: BillingCurrency | null
+      usageCap: number | null
+      overage: { message: number; deal: number; cart: number } | null
+      reason: string | null
+      /** Amount charged per billing cycle (Shopify always bills every 30 days). */
+      cycleAmount?: number | null
+      /** Total committed amount for the term (Shopify annual = 12 cycles). */
+      committedTotal?: number | null
+      /** How the recurring charge is presented to the merchant. */
+      billingModel?: 'monthly' | 'annual_commitment'
+      /** Cycles covered by the committed term. */
+      cycleCount?: number | null
+    }
+
+    const planOptions: Record<string, Record<'monthly' | 'yearly', PlanOption | null>> = {}
+    for (const planId of [PLANS.GROWTH.id, PLANS.PRO.id]) {
+      planOptions[planId] = { monthly: null, yearly: null }
+      for (const period of ['monthly', 'yearly'] as const) {
+        let option: PlanOption | null = null
+        if (isRazorpay) {
+          if (isRazorpayConfigured()) {
+            const plan = PLANS[planId]
+            option = {
+              available: true,
+              amount: period === 'yearly' ? plan.yearlyPrice : plan.price,
+              currency: RAZORPAY_CURRENCY as BillingCurrency,
+              usageCap: plan.revShareCap,
+              overage: resolveRazorpayOveragePrices(planId),
+              reason: null,
+              cycleAmount: period === 'yearly' ? plan.yearlyPrice : plan.price,
+              committedTotal: period === 'yearly' ? plan.yearlyPrice : plan.price,
+              billingModel: period === 'yearly' ? 'annual_commitment' : 'monthly',
+              cycleCount: period === 'yearly' ? 1 : 1,
+            }
+          } else {
+            option = { available: false, amount: null, currency: RAZORPAY_CURRENCY as BillingCurrency, usageCap: null, overage: null, reason: 'Razorpay billing is not configured' }
+          }
+        } else if (availability.available) {
+          const terms = resolveShopifyPlanTerms(planId, period, store?.currency)
+          if (terms) {
+            option = {
+              available: true,
+              amount: terms.cycleAmount,
+              currency: terms.currency,
+              usageCap: terms.usageCap,
+              overage: resolveOveragePrices(planId, store?.currency),
+              reason: null,
+              cycleAmount: terms.cycleAmount,
+              committedTotal: terms.committedTotal,
+              billingModel: period === 'yearly' ? 'annual_commitment' : 'monthly',
+              cycleCount: period === 'yearly' ? 12 : 1,
+            }
+          } else {
+            option = { available: false, amount: null, currency: availability.currency ?? null, usageCap: null, overage: null, reason: 'Price not configured for this store currency' }
+          }
+        } else {
+          option = { available: false, amount: null, currency: availability.currency ?? null, usageCap: null, overage: null, reason: availability.reason ?? 'Shopify billing is unavailable' }
+        }
+        planOptions[planId][period] = option
+      }
+    }
 
     return NextResponse.json({
       subscription: resolved
@@ -103,6 +215,11 @@ export async function GET(request: NextRequest) {
             currentPeriodEnd: resolved.currentPeriodEnd,
             currentPeriodStart: resolved.currentPeriodStart,
             billingPeriod: resolved.billingPeriod ?? null,
+            billingAmount: resolved.billingAmount ?? null,
+            billingCurrency: resolved.billingCurrency ?? null,
+            annualCommitmentEnd: resolved.annualCommitmentEnd ?? null,
+            nextChargeAt: resolved.nextChargeAt ?? null,
+            hasPendingChange,
             cancelAtPeriodEnd: resolved.cancelAtPeriodEnd ?? false,
             pendingPlanId: resolved.pendingPlanId ?? null,
             pendingBillingPeriod: resolved.pendingBillingPeriod ?? null,
@@ -151,6 +268,7 @@ export async function GET(request: NextRequest) {
       plans: PLANS,
       billing: {
         provider: isRazorpay ? 'razorpay' : 'shopify',
+        currency: billingCurrency,
         shopifyAvailable: availability.available,
         shopifyCurrency: availability.currency,
         shopifyUnavailableReason: availability.reason ?? null,
@@ -161,6 +279,14 @@ export async function GET(request: NextRequest) {
           (resolved.status === 'active' || resolved.status === 'pending'),
         razorpayConfigured: isRazorpayConfigured() && razorpayMissing.length === 0,
         razorpayMissingConfig: razorpayMissing,
+        planOptions,
+        current: {
+          planId: currentPlanId ?? null,
+          billingPeriod: currentBillingPeriod,
+          canChangePeriod,
+          changeBlockedReason,
+        },
+        purchaseDisabledReason,
       },
       meta: {
         activeCampaigns,

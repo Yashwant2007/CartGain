@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic'
 export async function POST(req: NextRequest) {
   try {
     const auth = await getAuthContext(req)
-    if (!auth?.user?.id) return unauthorizedResponse()
+    if (!auth?.user?.id || auth.type === 'url-shop') return unauthorizedResponse()
 
     const body = await req.json().catch(() => ({}))
     const storeId = typeof body?.storeId === 'string' ? body.storeId : auth.store?.id

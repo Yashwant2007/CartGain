@@ -12,21 +12,40 @@ export async function POST(request: NextRequest) {
     // Accepts the Shopify ID token (embedded admin) as well as the session
     // cookie (website) — see src/lib/embedded-auth.ts.
     const auth = await getAuthContext(request)
-    if (!auth?.user?.id) {
+    if (!auth?.user?.id || auth.type === 'url-shop') {
       return unauthorizedResponse()
     }
     const userId = auth.user.id
 
-    const subscription = await prisma.subscription.findFirst({
+    const candidate = await prisma.subscription.findFirst({
       where: { userId },
       orderBy: { createdAt: 'desc' },
     })
+    if (!candidate) {
+      return NextResponse.json({ error: 'No subscription found' }, { status: 404 })
+    }
+
+    const targetDomain = auth.store?.domain ?? candidate.shopDomain ?? null
+    const subscription =
+      candidate.provider === 'shopify'
+        ? targetDomain
+          ? await prisma.subscription.findFirst({
+              where: { userId, shopDomain: targetDomain },
+              orderBy: { createdAt: 'desc' },
+            })
+          : null
+        : candidate
+    if (!subscription) {
+      return NextResponse.json({ error: 'No subscription found' }, { status: 404 })
+    }
 
     if (!subscription) {
       return NextResponse.json({ error: 'No subscription found' }, { status: 404 })
     }
 
-    if (subscription.plan === 'free') {
+    const hasPendingChange = !!subscription.pendingShopifySubscriptionId
+
+    if (subscription.plan === 'free' && !hasPendingChange) {
       return NextResponse.json({ error: 'Already on the free plan' }, { status: 400 })
     }
 
@@ -35,7 +54,7 @@ export async function POST(request: NextRequest) {
     // local plan. Otherwise the app would claim "free" while the gateway keeps
     // charging — the worst possible outcome for the merchant.
     let gatewayCancelled: boolean
-    if (subscription.provider === 'shopify' && subscription.shopifySubscriptionId) {
+    if (subscription.provider === 'shopify' && (subscription.shopifySubscriptionId || hasPendingChange)) {
       const store = subscription.shopDomain
         ? await resolveShopifyStoreForDomain(userId, subscription.shopDomain)
         : await resolveShopifyStoreForUser(userId)
@@ -45,7 +64,17 @@ export async function POST(request: NextRequest) {
           { status: 502 },
         )
       }
-      gatewayCancelled = await cancelShopifySubscription(store, subscription.shopifySubscriptionId)
+      gatewayCancelled = true
+      // A plan change that is still waiting for approval must be withdrawn too,
+      // otherwise the merchant could approve it later and start being charged
+      // for a plan they just cancelled.
+      if (hasPendingChange) {
+        const pendingCancelled = await cancelShopifySubscription(store, subscription.pendingShopifySubscriptionId!)
+        if (!pendingCancelled) gatewayCancelled = false
+      }
+      if (gatewayCancelled && subscription.shopifySubscriptionId) {
+        gatewayCancelled = await cancelShopifySubscription(store, subscription.shopifySubscriptionId)
+      }
     } else {
       // Legacy cleanup only: no new off-platform app charges are created. If a
       // merchant still has a pre-migration Razorpay subscription, cancel it

@@ -435,6 +435,30 @@ model Subscription {
   bargainAccrued        Float    @default(0) // Rev share accrued on bargain deals this period
   bargainAccruedValue   Float    @default(0) // Recovered value (final prices) of accepted deals this period
   cartOverage           Int      @default(0) // Carts recovered beyond plan quota this period (paid plans only)
+  // ── Shopify billing terms ────────────────────────────────────────────────
+  // The committed billing period the merchant bought: "monthly" or "yearly".
+  // Shopify only ever charges a 30-day cycle (usage charges require it), so the
+  // yearly term is a 30-day subscription with a discount for 12 cycles.
+  billingPeriod         String?
+  // Effective amount charged per 30-day cycle, and the currency of that charge.
+  billingAmount         Float?
+  billingCurrency       String?
+  // End of the discounted annual term (12 cycles). After this the merchant is
+  // charged the standard monthly price.
+  annualCommitmentEnd   DateTime?
+  // Next Shopify charge date (informational — the local period window is owned
+  // by the usage/limit metering sweep).
+  shopifyNextChargeAt   DateTime?
+  // ── Pending Shopify plan change ──────────────────────────────────────────
+  // A new AppSubscription awaiting merchant approval. The merchant keeps their
+  // CURRENT plan (and all its services) until Shopify confirms the new one.
+  pendingShopifySubscriptionId String? @unique
+  pendingPlan              String?
+  pendingBillingPeriod     String?
+  pendingAmount            Float?
+  pendingCurrency          String?
+  pendingAnnualCommitmentEnd DateTime?
+  pendingStartedAt         DateTime?
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
 
@@ -1248,6 +1272,26 @@ model Invoice {
   @@index([razorpayPaymentLinkId])
 }
 
+// Ledger of billing notifications already sent to a merchant. The unique key
+// makes the renewal/expiry reminder job idempotent: a reminder for the same
+// subscription, kind and due date is only ever sent once, no matter how often
+// the job runs or how many instances run at the same time.
+model SubscriptionReminder {
+  id              String   @id @default(cuid())
+  userId          String
+  provider        String // shopify | razorpay
+  subscriptionRef String // Subscription.id or RazorpaySubscription.id
+  kind            String // renewal_due | expired | plan_change_pending | annual_term_ending
+  reminderDate    DateTime
+  amount          Float?
+  currency        String?
+  sentAt          DateTime @default(now())
+
+  @@unique([provider, subscriptionRef, kind, reminderDate])
+  @@index([userId])
+  @@index([reminderDate])
+}
+
 // Idempotency ledger for gateway webhooks. A unique (namespace, entityId)
 // gives durable, DB-backed dedup that survives Redis outages and restarts —
 // the Redis SETNX marker in the webhook handler is the fast path, this is
@@ -1442,6 +1486,10 @@ model MerchantVoice {
   bannedPhrases   String[] @default([])
   // Phrases the merchant wants the copy to use.
   approvedPhrases String[] @default([])
+  // Brand FAQ entries the AI may use word-for-word ({question, answer}).
+  brandFaq        Json     @default("[]")
+  // Brand-approved selling points the AI may reference.
+  brandSellingPoints Json @default("[]")
   // Optional sign-off appended to email copy.
   signOff         String?
   // Local-time send window. Messages are held (not sent) outside it.

@@ -8,6 +8,15 @@ export interface SubscriptionEntitlementInput {
   status?: string | null
   currentPeriodEnd?: Date | string | null
   gracePeriodEnd?: Date | string | null
+  /**
+   * Which gateway owns the subscription. Shopify is the merchant of record and
+   * auto-renews the charge until the merchant cancels, so a Shopify plan is
+   * entitled while its status is active — the local period window is the
+   * usage/limit metering window, not a subscription expiry date.
+   */
+  provider?: string | null
+  /** The date the merchant is next charged (display + reminder only). */
+  renewalAt?: Date | string | null
 }
 
 export interface SubscriptionEntitlement {
@@ -40,18 +49,28 @@ export function evaluateSubscriptionEntitlement(
     gracePeriodEnd !== null &&
     gracePeriodEnd.getTime() > now.getTime()
   const periodEnd = toDate(subscription?.currentPeriodEnd)
+  const renewalAt = toDate(subscription?.renewalAt)
+
+  // Shopify auto-renews the merchant's charge, so a paid Shopify plan stays
+  // entitled until Shopify reports the subscription inactive (cancelled,
+  // declined, expired) or frozen (payment failed). Only gateway-billed plans
+  // (Razorpay/Woo) expire when their committed period ends.
+  const providerIsShopify = (subscription?.provider || '').toLowerCase() === 'shopify'
 
   const isExpired =
     isPaidPlan &&
     statusActive &&
+    !providerIsShopify &&
     periodEnd !== null &&
     periodEnd.getTime() <= now.getTime()
 
   const isPaid = isPaidPlan && (statusActive || graceActive) && !isExpired
   const isEntitled = isPaidPlan ? isPaid : true
-  const daysRemaining = periodEnd
-    ? Math.max(0, Math.ceil((periodEnd.getTime() - now.getTime()) / DAY_MS))
-    : null
+  const daysRemaining = renewalAt
+    ? Math.max(0, Math.ceil((renewalAt.getTime() - now.getTime()) / DAY_MS))
+    : periodEnd
+      ? Math.max(0, Math.ceil((periodEnd.getTime() - now.getTime()) / DAY_MS))
+      : null
 
   return {
     rawPlanId,

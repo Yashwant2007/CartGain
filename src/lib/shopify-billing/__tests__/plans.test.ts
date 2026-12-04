@@ -5,8 +5,12 @@ import {
   resolveUsageCap,
   resolveOveragePrices,
   resolveInvoiceFloor,
+  resolveShopifyPlanTerms,
+  annualCommitmentEndFrom,
   SHOPIFY_BILLING_PRICES,
   SHOPIFY_USAGE_CAPS,
+  SHOPIFY_ANNUAL_COMMITMENT_CYCLES,
+  SHOPIFY_ANNUAL_COMMITMENT_DAYS,
 } from '../plans'
 import { PLANS } from '@/lib/payment'
 
@@ -141,5 +145,82 @@ describe('USD overage and invoice configuration', () => {
     process.env.SHOPIFY_BILLING_USD_INVOICE_FLOOR = '1.25'
     expect(resolveOveragePrices('growth', 'USD')).toEqual({ message: 0.02, deal: 0.3, cart: 0.04 })
     expect(resolveInvoiceFloor('USD')).toBe(1.25)
+  })
+})
+
+describe('resolveShopifyPlanTerms', () => {
+  it('keeps the monthly plan as a plain 30-day recurring charge', () => {
+    const terms = resolveShopifyPlanTerms('growth', 'monthly', 'INR')
+    expect(terms).not.toBeNull()
+    expect(terms!.period).toBe('monthly')
+    expect(terms!.recurringAmount).toBe(PLANS.GROWTH.price)
+    expect(terms!.discountAmount).toBe(0)
+    expect(terms!.discountIntervals).toBe(0)
+    expect(terms!.cycleAmount).toBe(PLANS.GROWTH.price)
+    expect(terms!.committedTotal).toBe(PLANS.GROWTH.price)
+    expect(terms!.usageCap).toBe(PLANS.GROWTH.revShareCap)
+  })
+
+  it('expresses the annual plan as a discounted 30-day subscription for 12 cycles', () => {
+    const terms = resolveShopifyPlanTerms('growth', 'yearly', 'INR')
+    expect(terms).not.toBeNull()
+    expect(terms!.period).toBe('yearly')
+    // The recurring fee stays the monthly price: Shopify rejects an ANNUAL
+    // interval combined with a usage line item.
+    expect(terms!.recurringAmount).toBe(PLANS.GROWTH.price)
+    expect(terms!.discountIntervals).toBe(SHOPIFY_ANNUAL_COMMITMENT_CYCLES)
+    expect(terms!.discountAmount).toBeGreaterThan(0)
+    // What the merchant is actually charged per 30-day cycle.
+    expect(terms!.cycleAmount).toBeCloseTo(PLANS.GROWTH.yearlyPrice / SHOPIFY_ANNUAL_COMMITMENT_CYCLES, 1)
+    expect(terms!.recurringAmount - terms!.discountAmount).toBeCloseTo(terms!.cycleAmount, 2)
+    // The committed total equals the advertised annual price.
+    expect(terms!.committedTotal).toBe(PLANS.GROWTH.yearlyPrice)
+  })
+
+  it('never produces a negative discount when the annual price is not cheaper', () => {
+    process.env.SHOPIFY_BILLING_USD_GROWTH_MONTHLY = '25'
+    process.env.SHOPIFY_BILLING_USD_GROWTH_YEARLY = '300'
+    try {
+      // 300 / 12 == 25 == the monthly price, so there is no discount to apply.
+      expect(resolveShopifyPlanTerms('growth', 'yearly', 'USD')).toBeNull()
+    } finally {
+      delete process.env.SHOPIFY_BILLING_USD_GROWTH_MONTHLY
+      delete process.env.SHOPIFY_BILLING_USD_GROWTH_YEARLY
+    }
+  })
+
+  it('fails closed for an unsupported currency instead of guessing a price', () => {
+    expect(resolveShopifyPlanTerms('growth', 'yearly', 'EUR')).toBeNull()
+    expect(resolveShopifyPlanTerms('growth', 'monthly', null)).toBeNull()
+    expect(resolveShopifyPlanTerms('enterprise', 'monthly', 'INR')).toBeNull()
+  })
+
+  it('resolves USD terms only from explicit configuration', () => {
+    process.env.SHOPIFY_BILLING_USD_GROWTH_MONTHLY = '25'
+    process.env.SHOPIFY_BILLING_USD_GROWTH_YEARLY = '250'
+    process.env.SHOPIFY_BILLING_USD_GROWTH_USAGE_CAP = '75'
+    try {
+      const terms = resolveShopifyPlanTerms('growth', 'yearly', 'USD')
+      expect(terms).not.toBeNull()
+      expect(terms!.currency).toBe('USD')
+      expect(terms!.recurringAmount).toBe(25)
+      expect(terms!.discountIntervals).toBe(SHOPIFY_ANNUAL_COMMITMENT_CYCLES)
+      expect(terms!.cycleAmount).toBeCloseTo(250 / 12, 1)
+      expect(terms!.committedTotal).toBe(250)
+      expect(terms!.usageCap).toBe(75)
+    } finally {
+      delete process.env.SHOPIFY_BILLING_USD_GROWTH_MONTHLY
+      delete process.env.SHOPIFY_BILLING_USD_GROWTH_YEARLY
+      delete process.env.SHOPIFY_BILLING_USD_GROWTH_USAGE_CAP
+    }
+  })
+})
+
+describe('annualCommitmentEndFrom', () => {
+  it('ends the committed term after 12 Shopify 30-day intervals', () => {
+    const start = new Date('2026-12-04T00:00:00.000Z')
+    const end = annualCommitmentEndFrom(start)
+    expect(end.getTime() - start.getTime()).toBe(SHOPIFY_ANNUAL_COMMITMENT_DAYS * 24 * 60 * 60 * 1000)
+    expect(SHOPIFY_ANNUAL_COMMITMENT_DAYS).toBe(12 * 30)
   })
 })

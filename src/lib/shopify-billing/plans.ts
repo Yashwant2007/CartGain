@@ -87,6 +87,118 @@ export function billablePlanIds(): string[] {
 }
 
 /**
+ * Shopify bills every subscription on a 30-day cycle, and usage charges can
+ * ONLY be paired with a 30-day recurring fee ("Annual subscriptions don't
+ * support usage billing" — Shopify Admin API docs). An annual app subscription
+ * combined with an `appUsagePricingDetails` line item is rejected outright by
+ * Shopify with: "Annual app subscriptions can not be created with usage based
+ * pricing plans."
+ *
+ * So the annual tier is expressed the way Shopify itself models it — a
+ * "monthly-with-yearly-discount" plan: the merchant still pays the standard
+ * monthly amount every 30 days, but a fixed discount is applied for the 12
+ * cycles of the annual term, so the total charged over the year equals the
+ * advertised annual price. Revenue share and overage keep working because the
+ * usage line item is still present.
+ */
+export const SHOPIFY_BILLING_CYCLE_DAYS = 30
+export const SHOPIFY_ANNUAL_COMMITMENT_CYCLES = 12
+/**
+ * The real length of the committed term: 12 Shopify 30-day billing intervals.
+ * The merchant is charged the discounted amount once per interval, so the
+ * discount (and with it the committed price) ends after exactly this many
+ * days — anchored on the day the merchant approves the charge.
+ */
+export const SHOPIFY_ANNUAL_COMMITMENT_DAYS = SHOPIFY_BILLING_CYCLE_DAYS * SHOPIFY_ANNUAL_COMMITMENT_CYCLES
+
+export interface ShopifyPlanTerms {
+  currency: BillingCurrency
+  planId: string
+  period: BillingPeriod
+  /** Amount Shopify charges every 30-day cycle before the interval discount. */
+  recurringAmount: number
+  /** Per-cycle discount while the annual commitment is active (0 for monthly). */
+  discountAmount: number
+  /** Number of 30-day intervals the discount applies to (0 for monthly). */
+  discountIntervals: number
+  /** What the merchant is actually charged per 30-day cycle right now. */
+  cycleAmount: number
+  /** Total committed amount for the annual term. */
+  committedTotal: number
+  /** Monthly-equivalent used for display. */
+  monthlyEquivalent: number
+  /** Usage ceiling (revenue share) the merchant pre-approves. */
+  usageCap: number | null
+}
+
+function roundMoney(value: number): number {
+  return Math.round(value * 100) / 100
+}
+
+/**
+ * Resolve the complete, server-authoritative billing terms for a plan in a
+ * shop's currency. Returns null when the currency or plan is not billable —
+ * callers must never fall back to a different amount or currency.
+ */
+export function resolveShopifyPlanTerms(
+  planId: string,
+  period: BillingPeriod,
+  currency: string | null | undefined,
+): ShopifyPlanTerms | null {
+  const resolvedPlanId = resolvePlanId(planId)
+  const monthly = resolveBillingPrice(resolvedPlanId, 'monthly', currency)
+  if (!monthly) return null
+
+  const usageCap = resolveUsageCap(resolvedPlanId, monthly.currency)
+
+  if (period === 'monthly') {
+    return {
+      currency: monthly.currency,
+      planId: resolvedPlanId,
+      period: 'monthly',
+      recurringAmount: monthly.amount,
+      discountAmount: 0,
+      discountIntervals: 0,
+      cycleAmount: monthly.amount,
+      committedTotal: monthly.amount,
+      monthlyEquivalent: monthly.amount,
+      usageCap,
+    }
+  }
+
+  const yearly = resolveBillingPrice(resolvedPlanId, 'yearly', currency)
+  if (!yearly) return null
+
+  const cycleAmount = roundMoney(yearly.amount / SHOPIFY_ANNUAL_COMMITMENT_CYCLES)
+  const discountAmount = roundMoney(monthly.amount - cycleAmount)
+  // Fail closed: an annual price that is not actually cheaper than the monthly
+  // price must never be turned into a negative discount.
+  if (!Number.isFinite(cycleAmount) || cycleAmount <= 0 || discountAmount <= 0) return null
+
+  return {
+    currency: yearly.currency,
+    planId: resolvedPlanId,
+    period: 'yearly',
+    recurringAmount: monthly.amount,
+    discountAmount,
+    discountIntervals: SHOPIFY_ANNUAL_COMMITMENT_CYCLES,
+    cycleAmount: roundMoney(monthly.amount - discountAmount),
+    committedTotal: yearly.amount,
+    monthlyEquivalent: cycleAmount,
+    usageCap,
+  }
+}
+
+/**
+ * The date the discounted annual term ends (12 Shopify billing intervals).
+ * Anchor it on the day the merchant approves the charge — that is when the
+ * first 30-day interval starts counting.
+ */
+export function annualCommitmentEndFrom(start: Date = new Date()): Date {
+  return new Date(start.getTime() + SHOPIFY_ANNUAL_COMMITMENT_DAYS * 24 * 60 * 60 * 1000)
+}
+
+/**
  * Usage-charge ceiling (revenue share) per plan per currency. Shopify requires
  * the merchant to pre-approve a capped usage amount, so this MUST be expressed
  * in the shop's currency — not the INR plan value. USD caps are configured with

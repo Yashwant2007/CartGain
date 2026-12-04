@@ -100,7 +100,6 @@ describe('createShopifySubscription', () => {
       planName: 'CartGain Growth (monthly)',
       amount: 1499,
       currency: 'INR',
-      period: 'monthly',
       returnUrl: 'https://cart-gain.com/dashboard/subscription',
     })
 
@@ -110,5 +109,50 @@ describe('createShopifySubscription', () => {
       expect.stringContaining('replacementBehavior: $replacementBehavior'),
       expect.objectContaining({ replacementBehavior: 'STANDARD' }),
     )
+  })
+
+  it('never asks Shopify for an ANNUAL interval — usage charges require a 30-day cycle', async () => {
+    ;(shopifyGraphQL as jest.Mock).mockResolvedValue({
+      errors: [],
+      data: {
+        appSubscriptionCreate: {
+          appSubscription: { id: 'gid://shopify/AppSubscription/new', status: 'PENDING' },
+          confirmationUrl: 'https://example.myshopify.com/approve',
+          userErrors: [],
+        },
+      },
+    })
+
+    await createShopifySubscription({
+      store: {
+        id: 'store-1',
+        domain: 'example.myshopify.com',
+        apiKey: 'encrypted',
+        shopifyRefreshToken: 'encrypted-refresh',
+        shopifyTokenExpiresAt: new Date(Date.now() + 60_000),
+      },
+      planName: 'CartGain Growth (annual)',
+      amount: 1499,
+      discountAmount: 249.83,
+      discountIntervals: 12,
+      currency: 'INR',
+      usageCap: 5000,
+      returnUrl: 'https://cart-gain.com/dashboard/subscription',
+    })
+
+    const variables = (shopifyGraphQL as jest.Mock).mock.calls[0][2]
+    const lineItems = variables.lineItems as any[]
+    const recurring = lineItems[0].plan.appRecurringPricingDetails
+    expect(recurring.interval).toBe('EVERY_30_DAYS')
+    expect(recurring.discount).toEqual({
+      value: { amount: '249.83' },
+      durationLimitInIntervals: 12,
+    })
+    // The usage line item must stay present so revenue share keeps working.
+    expect(lineItems).toHaveLength(2)
+    expect(lineItems[1].plan.appUsagePricingDetails.cappedAmount).toEqual({
+      amount: '5000.00',
+      currencyCode: 'INR',
+    })
   })
 })

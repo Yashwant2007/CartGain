@@ -18,9 +18,12 @@ export async function POST(req: NextRequest) {
 
   try {
     const auth = await getAuthContext(req)
-    if (!auth?.user?.id) return unauthorizedResponse()
+    if (!auth?.user?.id || auth.type === 'url-shop') return unauthorizedResponse()
 
     const body = await req.json().catch(() => ({}))
+    if (body?.period !== 'monthly' && body?.period !== 'yearly') {
+      return NextResponse.json({ error: 'Invalid billing period', code: 'INVALID_PERIOD' }, { status: 400 })
+    }
     const period: RazorpayBillingPeriod = body?.period === 'yearly' ? 'yearly' : 'monthly'
     const planId = typeof body?.plan === 'string' ? body.plan : ''
     if (!planId) return NextResponse.json({ error: 'Plan is required', code: 'PLAN_REQUIRED' }, { status: 400 })

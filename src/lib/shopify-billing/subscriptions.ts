@@ -6,7 +6,7 @@ import {
   type ShopifyStoreRef,
   type UserError,
 } from './client'
-import type { BillingCurrency, BillingPeriod } from './plans'
+import type { BillingCurrency } from './plans'
 
 /**
  * Shopify Billing is the merchant-of-record layer for App Store installs. Every
@@ -136,12 +136,98 @@ export async function getActiveShopifySubscription(
   }
 }
 
+const SUBSCRIPTION_BY_ID_QUERY = /* GraphQL */ `
+  query CartGainSubscriptionById($id: ID!) {
+    node(id: $id) {
+      ... on AppSubscription {
+        id
+        name
+        status
+        currentPeriodEnd
+        lineItems {
+          id
+          plan {
+            pricingDetails {
+              __typename
+              ... on AppRecurringPricing { interval price { amount currencyCode } }
+              ... on AppUsagePricing { terms cappedAmount { amount currencyCode } }
+            }
+          }
+        }
+      }
+    }
+  }
+`
+
+interface SubscriptionByIdQuery {
+  node: {
+    id: string
+    name: string
+    status: string
+    currentPeriodEnd: string | null
+    lineItems: Array<{
+      id: string
+      plan: {
+        pricingDetails:
+          | { __typename: 'AppRecurringPricing' }
+          | { __typename: 'AppUsagePricing'; terms?: string | null }
+      }
+    }>
+  } | null
+}
+
+/**
+ * Read one AppSubscription by its gid, whatever its status. `activeSubscriptions`
+ * does not reliably include subscriptions that are still awaiting merchant
+ * approval, so a pending plan change is tracked by gid and polled directly.
+ *
+ * `missing` is only true when Shopify answered and the subscription does not
+ * exist. A transport/API failure returns `missing: false` with a null
+ * subscription so callers never discard state on an uncertain answer.
+ */
+export async function getShopifySubscriptionById(
+  store: ShopifyStoreRef,
+  subscriptionId: string,
+): Promise<{ missing: boolean; subscription: NormalizedShopifySubscription | null }> {
+  if (!subscriptionId) return { missing: false, subscription: null }
+
+  const { data, errors } = await shopifyGraphQL<SubscriptionByIdQuery>(
+    store,
+    SUBSCRIPTION_BY_ID_QUERY,
+    { id: subscriptionId },
+  )
+
+  if (errors.length) {
+    if (isShopifyAuthFailure(errors)) throw new ShopifyReconnectRequiredError()
+    return { missing: false, subscription: null }
+  }
+  const node = data?.node
+  if (!node?.id) return { missing: true, subscription: null }
+
+  const usageLine = node.lineItems.find((li) => li.plan?.pricingDetails?.__typename === 'AppUsagePricing')
+
+  return {
+    missing: false,
+    subscription: {
+      id: node.id,
+      name: node.name,
+      status: mapShopifyStatus(node.status),
+      rawStatus: String(node.status || '').toUpperCase(),
+      currentPeriodEnd: node.currentPeriodEnd ? new Date(node.currentPeriodEnd) : null,
+      lineItemId: usageLine?.id || null,
+    },
+  }
+}
+
 export interface CreateShopifySubscriptionParams {
   store: ShopifyStoreRef
   planName: string
   amount: number
+  /** Per-cycle discount applied for `discountIntervals` billing intervals. */
+  discountAmount?: number
+  /** How many 30-day intervals the discount applies to (annual term = 12). */
+  discountIntervals?: number
   currency: BillingCurrency
-  period: BillingPeriod
   returnUrl: string
   /** Usage charge ceiling (revenue share). 0 / undefined omits the usage line item. */
   usageCap?: number
@@ -189,21 +275,51 @@ interface CreateSubscriptionResponse {
 export async function createShopifySubscription(
   params: CreateShopifySubscriptionParams,
 ): Promise<CreatedShopifySubscription> {
-  const { store, planName, amount, currency, period, returnUrl, usageCap, usageTerms, trialDays } = params
+  const {
+    store,
+    planName,
+    amount,
+    discountAmount,
+    discountIntervals,
+    currency,
+    returnUrl,
+    usageCap,
+    usageTerms,
+    trialDays,
+  } = params
 
   if (!Number.isFinite(amount) || amount <= 0) {
     throw new Error('Invalid subscription amount')
   }
 
-  const interval = period === 'yearly' ? 'ANNUAL' : 'EVERY_30_DAYS'
+  // Always a 30-day recurring cycle. Shopify only allows a usage (revenue
+  // share) line item on a 30-day recurring fee — an ANNUAL interval combined
+  // with `appUsagePricingDetails` is rejected by Shopify with "Annual app
+  // subscriptions can not be created with usage based pricing plans."
+  // The annual tier is therefore sold as a discounted 30-day subscription for
+  // 12 cycles (see resolveShopifyPlanTerms).
+  const recurringDetails: Record<string, unknown> = {
+    price: { amount: amount.toFixed(2), currencyCode: currency },
+    interval: 'EVERY_30_DAYS',
+  }
+
+  if (
+    discountAmount &&
+    discountIntervals &&
+    Number.isFinite(discountAmount) &&
+    discountAmount > 0 &&
+    discountIntervals > 0
+  ) {
+    recurringDetails.discount = {
+      value: { amount: discountAmount.toFixed(2) },
+      durationLimitInIntervals: discountIntervals,
+    }
+  }
 
   const lineItems: Array<Record<string, unknown>> = [
     {
       plan: {
-        appRecurringPricingDetails: {
-          price: { amount: amount.toFixed(2), currencyCode: currency },
-          interval,
-        },
+        appRecurringPricingDetails: recurringDetails,
       },
     },
   ]
@@ -228,9 +344,11 @@ export async function createShopifySubscription(
       test: shopifyBillingTestMode(),
       trialDays: trialDays && trialDays > 0 ? trialDays : null,
       lineItems,
-      // Let Shopify apply its documented replacement rules atomically with
-      // merchant approval. Cancelling first can strand the merchant without
-      // an active plan if creation or approval fails.
+      // Shopify's documented plan-change mechanism: create the new subscription
+      // and let Shopify cancel + replace the current one once the merchant
+      // approves, applying proration. Cancelling first would leave the merchant
+      // with no subscription (and no paid services) if they decline, and it
+      // pollutes the application charge history with a cancellation entry.
       replacementBehavior: 'STANDARD',
     },
   )

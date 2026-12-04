@@ -6,7 +6,7 @@ import { getPlan, resolvePlanId } from '@/lib/payment'
 import { resolveShopifyStoreForUser, shopifyBillingAvailability } from '@/lib/shopify-billing/service'
 import { createShopifySubscription, cancelShopifySubscription } from '@/lib/shopify-billing/subscriptions'
 import { ShopifyReconnectRequiredError } from '@/lib/shopify-billing/client'
-import { resolveBillingPrice, resolveUsageCap } from '@/lib/shopify-billing/plans'
+import { resolveShopifyPlanTerms } from '@/lib/shopify-billing/plans'
 import prisma from '@/lib/db'
 import { captureError } from '@/lib/observability/logger'
 
@@ -28,8 +28,9 @@ jest.mock('@/lib/shopify-billing/service', () => ({
   shopifyBillingAvailability: jest.fn(),
 }))
 jest.mock('@/lib/shopify-billing/plans', () => ({
-  resolveBillingPrice: jest.fn(),
-  resolveUsageCap: jest.fn(),
+  resolveShopifyPlanTerms: jest.fn(),
+  annualCommitmentEndFrom: jest.fn(() => new Date('2026-12-31T00:00:00.000Z')),
+  SHOPIFY_ANNUAL_COMMITMENT_DAYS: 365,
 }))
 jest.mock('@/lib/shopify-billing/subscriptions', () => ({
   createShopifySubscription: jest.fn(),
@@ -84,6 +85,18 @@ beforeEach(() => {
   rateLimitMock.mockResolvedValue({ success: true })
   ;(resolvePlanId as jest.Mock).mockReturnValue('growth')
   ;(getPlan as jest.Mock).mockReturnValue({ name: 'Growth', price: 1499, revSharePercent: 3.5 })
+  ;(resolveShopifyPlanTerms as jest.Mock).mockReturnValue({
+    currency: 'INR',
+    planId: 'growth',
+    period: 'monthly',
+    recurringAmount: 1499,
+    discountAmount: 0,
+    discountIntervals: 0,
+    cycleAmount: 1499,
+    committedTotal: 1499,
+    monthlyEquivalent: 1499,
+    usageCap: 5000,
+  })
   prismaMock.subscription.findFirst.mockResolvedValue(null)
   prismaMock.subscription.upsert.mockResolvedValue({})
 })
@@ -130,8 +143,18 @@ describe('POST /api/payments/create-subscription', () => {
       currency: 'INR',
       tokenState: 'refreshable',
     })
-    ;(resolveBillingPrice as jest.Mock).mockReturnValue({ amount: 1499, currency: 'INR' })
-    ;(resolveUsageCap as jest.Mock).mockReturnValue(null)
+    ;(resolveShopifyPlanTerms as jest.Mock).mockReturnValue({
+      currency: 'INR',
+      planId: 'growth',
+      period: 'monthly',
+      recurringAmount: 1499,
+      discountAmount: 0,
+      discountIntervals: 0,
+      cycleAmount: 1499,
+      committedTotal: 1499,
+      monthlyEquivalent: 1499,
+      usageCap: null,
+    })
     createShopifyMock.mockRejectedValue(new ShopifyReconnectRequiredError())
 
     const res = await POST(makeRequest())
@@ -144,8 +167,18 @@ describe('POST /api/payments/create-subscription', () => {
   it('returns the real Shopify billing failure with a stable code for support', async () => {
     storeMock.mockResolvedValue({ ...STORE, isActive: true })
     availabilityMock.mockReturnValue({ available: true, currency: 'INR', tokenState: 'ok' })
-    ;(resolveBillingPrice as jest.Mock).mockReturnValue({ amount: 1499, currency: 'INR' })
-    ;(resolveUsageCap as jest.Mock).mockReturnValue(null)
+    ;(resolveShopifyPlanTerms as jest.Mock).mockReturnValue({
+      currency: 'INR',
+      planId: 'growth',
+      period: 'monthly',
+      recurringAmount: 1499,
+      discountAmount: 0,
+      discountIntervals: 0,
+      cycleAmount: 1499,
+      committedTotal: 1499,
+      monthlyEquivalent: 1499,
+      usageCap: null,
+    })
     createShopifyMock.mockRejectedValue(new Error('GraphQL userErrors: replacement not allowed'))
 
     const res = await POST(makeRequest())
@@ -162,15 +195,16 @@ describe('POST /api/payments/create-subscription', () => {
     }))
   })
 
-  it('cancels the existing active Shopify plan before creating the replacement', async () => {
+  it('keeps the merchant on their current plan while a replacement charge awaits approval', async () => {
     storeMock.mockResolvedValue({ ...STORE, isActive: true })
     availabilityMock.mockReturnValue({ available: true, currency: 'INR', tokenState: 'ok' })
-    ;(resolveBillingPrice as jest.Mock).mockReturnValue({ amount: 1499, currency: 'INR' })
-    ;(resolveUsageCap as jest.Mock).mockReturnValue(null)
     prismaMock.subscription.findFirst.mockResolvedValue({
       provider: 'shopify',
       status: 'active',
+      plan: 'growth',
+      shopDomain: 'test3cg.myshopify.com',
       shopifySubscriptionId: 'gid://shopify/AppSubscription/old',
+      pendingShopifySubscriptionId: null,
     })
     cancelShopifyMock.mockResolvedValue(true)
     createShopifyMock.mockResolvedValue({
@@ -178,17 +212,73 @@ describe('POST /api/payments/create-subscription', () => {
       confirmationUrl: 'https://test.myshopify.com/approve',
     })
 
-    const res = await POST(makeRequest())
+    const res = await POST(makeRequest({ plan: 'pro', period: 'yearly' }))
 
     expect(res.status).toBe(200)
-    expect(cancelShopifyMock).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'store-1' }),
-      'gid://shopify/AppSubscription/old',
-    )
-    expect(createShopifyMock).toHaveBeenCalledWith(expect.objectContaining({ store: expect.objectContaining({ id: 'store-1' }) }))
+    // The current subscription is NOT cancelled — Shopify replaces it only
+    // after the merchant approves the new charge, so no service interruption
+    // and a clean application charge history.
+    expect(cancelShopifyMock).not.toHaveBeenCalled()
+    expect(createShopifyMock).toHaveBeenCalledWith(expect.objectContaining({
+      store: expect.objectContaining({ id: 'store-1' }),
+    }))
     expect(storeMock).toHaveBeenCalledWith('user-1', 'store-1')
-    expect(prismaMock.subscription.upsert).toHaveBeenCalledWith(expect.objectContaining({
-      update: expect.objectContaining({ status: 'pending', shopifySubscriptionId: 'gid://shopify/AppSubscription/new' }),
+    const upsertArg = prismaMock.subscription.upsert.mock.calls[0][0]
+    // The live plan is untouched while the replacement is pending.
+    expect(upsertArg.update.plan).toBeUndefined()
+    expect(upsertArg.update.shopifySubscriptionId).toBeUndefined()
+    expect(upsertArg.update.pendingShopifySubscriptionId).toBe('gid://shopify/AppSubscription/new')
+    expect(upsertArg.update.pendingPlan).toBe('growth')
+    expect(upsertArg.update.pendingBillingPeriod).toBe('yearly')
+  })
+
+  it('blocks a second plan change while one is already awaiting approval', async () => {
+    storeMock.mockResolvedValue({ ...STORE, isActive: true })
+    availabilityMock.mockReturnValue({ available: true, currency: 'INR', tokenState: 'ok' })
+    prismaMock.subscription.findFirst.mockResolvedValue({
+      provider: 'shopify',
+      status: 'active',
+      plan: 'growth',
+      shopDomain: 'test3cg.myshopify.com',
+      shopifySubscriptionId: 'gid://shopify/AppSubscription/old',
+      pendingShopifySubscriptionId: 'gid://shopify/AppSubscription/pending',
+    })
+
+    const res = await POST(makeRequest())
+
+    expect(res.status).toBe(409)
+    await expect(res.json()).resolves.toMatchObject({ code: 'PLAN_CHANGE_PENDING' })
+    expect(createShopifyMock).not.toHaveBeenCalled()
+  })
+
+  it('sends the annual tier as a discounted 30-day subscription so usage charges stay allowed', async () => {
+    storeMock.mockResolvedValue({ ...STORE, isActive: true })
+    availabilityMock.mockReturnValue({ available: true, currency: 'INR', tokenState: 'ok' })
+    ;(resolveShopifyPlanTerms as jest.Mock).mockReturnValue({
+      currency: 'INR',
+      planId: 'growth',
+      period: 'yearly',
+      recurringAmount: 1499,
+      discountAmount: 249.83,
+      discountIntervals: 12,
+      cycleAmount: 1249.17,
+      committedTotal: 14990,
+      monthlyEquivalent: 1249.17,
+      usageCap: 5000,
+    })
+    createShopifyMock.mockResolvedValue({
+      shopifySubscriptionId: 'gid://shopify/AppSubscription/new',
+      confirmationUrl: 'https://test.myshopify.com/approve',
+    })
+
+    const res = await POST(makeRequest({ plan: 'growth', period: 'yearly' }))
+
+    expect(res.status).toBe(200)
+    expect(createShopifyMock).toHaveBeenCalledWith(expect.objectContaining({
+      amount: 1499,
+      discountAmount: 249.83,
+      discountIntervals: 12,
+      usageCap: 5000,
     }))
   })
 
@@ -205,6 +295,30 @@ describe('POST /api/payments/create-subscription', () => {
     const res = await POST(makeRequest())
 
     expect(res.status).toBe(409)
+    expect(createShopifyMock).not.toHaveBeenCalled()
+  })
+
+  it('rejects invalid billing periods instead of defaulting to monthly', async () => {
+    storeMock.mockResolvedValue({ ...STORE, isActive: true })
+    availabilityMock.mockReturnValue({ available: true, currency: 'INR', tokenState: 'ok' })
+
+    const res = await POST(makeRequest({ plan: 'growth', period: 'annual' }))
+
+    expect(res.status).toBe(400)
+    await expect(res.json()).resolves.toMatchObject({ code: 'INVALID_PERIOD' })
+    expect(createShopifyMock).not.toHaveBeenCalled()
+  })
+
+  it('rejects unauthenticated url-shop fallback for state-changing billing', async () => {
+    authMock.mockResolvedValue({
+      type: 'url-shop',
+      user: { id: 'user-1', email: 'merchant@example.com' },
+      store: { id: 'store-1', domain: 'test3cg.myshopify.com' },
+    })
+
+    const res = await POST(makeRequest())
+
+    expect(res.status).toBe(401)
     expect(createShopifyMock).not.toHaveBeenCalled()
   })
 })

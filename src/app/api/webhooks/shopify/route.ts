@@ -30,6 +30,8 @@ import {
   subscriptionWebhookMatchesLocal,
 } from '@/lib/shopify-billing/service'
 import { mapShopifyStatus } from '@/lib/shopify-billing/subscriptions'
+import { appliedPlanChangeData, clearPendingChangeData } from '@/lib/shopify-billing/plan-change'
+import { annualCommitmentEndFrom } from '@/lib/shopify-billing/plans'
 import { FREE_CARTS_THRESHOLD, PLANS, ATTRIBUTION_WINDOW_HOURS, resolvePlanId, getPlan } from '@/lib/payment'
 import { sendAlertOnError } from '@/lib/alerter'
 import { track } from '@/lib/analytics/track'
@@ -380,7 +382,11 @@ async function handleAppSubscriptionUpdate(data: any, store: any, shopDomain: st
     return
   }
 
-  let local = await prisma.subscription.findFirst({ where: { shopifySubscriptionId: gid } })
+  // The event can be about the LIVE subscription or about a plan change that is
+  // still waiting for the merchant's approval.
+  let local = await prisma.subscription.findFirst({
+    where: { OR: [{ shopifySubscriptionId: gid }, { pendingShopifySubscriptionId: gid }] },
+  })
   if (!local) {
     // Only associate an early event to a same-shop placeholder that has no
     // Shopify id yet. Never apply an unmatched old/cancelled subscription event
@@ -400,12 +406,66 @@ async function handleAppSubscriptionUpdate(data: any, store: any, shopDomain: st
 
   const normalized = mapShopifyStatus(rawStatus)
 
+  // ── A pending plan change ────────────────────────────────────────────────
+  if (local.pendingShopifySubscriptionId === gid) {
+    if (normalized === 'active') {
+      // The merchant approved the replacement charge. Apply the pending plan.
+      const pendingPlan = local.pendingPlan || 'free'
+      const pendingPeriod = local.pendingBillingPeriod === 'yearly' ? 'yearly' : 'monthly'
+      await prisma.subscription.update({
+        where: { id: local.id },
+        data: appliedPlanChangeData({
+          plan: resolvePlanId(pendingPlan),
+          billingPeriod: pendingPeriod,
+          amount: local.pendingAmount ?? 0,
+          currency: local.pendingCurrency || 'INR',
+          // The committed term starts when the merchant approves the charge:
+          // 12 Shopify 30-day intervals from that moment.
+          annualCommitmentEnd: pendingPeriod === 'yearly' ? annualCommitmentEndFrom(new Date()) : null,
+          shopifySubscriptionId: gid,
+          shopifyLineItemId: null,
+        }),
+      })
+      // Enrich with the authoritative usage line item + next charge date.
+      await reconcileShopifySubscription(store).catch((err) => {
+        console.error(`app_subscriptions/update reconcile failed for ${shopDomain}:`, err)
+      })
+      console.log(`app_subscriptions/update ${gid} for ${shopDomain}: plan change applied (${pendingPlan}/${pendingPeriod})`)
+      return
+    }
+
+    if (normalized === 'cancelled') {
+      // Declined / cancelled / expired. The merchant keeps the plan they had.
+      await prisma.subscription.update({
+        where: { id: local.id },
+        data: clearPendingChangeData(),
+      })
+      console.log(`app_subscriptions/update ${gid} for ${shopDomain}: pending plan change discarded (${rawStatus})`)
+      return
+    }
+
+    // Still waiting for the merchant — keep the current plan untouched.
+    console.log(`app_subscriptions/update ${gid} for ${shopDomain}: pending plan change still awaiting approval`)
+    return
+  }
+
   // Cancelled / declined / expired: the merchant is no longer paying through
   // Shopify. Downgrade to free at once so paid quotas and overage can't keep
   // flowing while no one is billed. 'pending' (approved in Shopify admin, not
   // yet from our side) and 'paused' (frozen shop) keep the plan but the bargain
   // gate already treats non-active rows as free as defense-in-depth.
   if (normalized === 'cancelled') {
+    // A plan change is in flight: Shopify cancels the OLD subscription the
+    // moment the merchant approves the replacement. The replacement's own
+    // webhook (which applies the new plan) can arrive after this one, so the
+    // merchant must NOT be downgraded in between. Keep the row and let the
+    // reconcile decide once both events have landed.
+    if (local.pendingShopifySubscriptionId && local.pendingShopifySubscriptionId !== gid) {
+      console.log(
+        `app_subscriptions/update ${gid} for ${shopDomain}: ${rawStatus} while plan change ${local.pendingShopifySubscriptionId} is pending — keeping the current plan`,
+      )
+      return
+    }
     await downgradeSubscriptionToFree(local.id)
     console.log(`app_subscriptions/update ${gid} for ${shopDomain}: ${rawStatus} → downgraded to free`)
     return

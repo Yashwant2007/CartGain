@@ -33,6 +33,15 @@ export interface ResolvedStoreSubscription {
   pendingAuthorizedAt?: Date | null
   amount?: number
   currency?: string
+  /** Effective amount charged per billing cycle (Shopify: every 30 days). */
+  billingAmount?: number | null
+  billingCurrency?: string | null
+  /** End of the discounted annual term (Shopify only). */
+  annualCommitmentEnd?: Date | null
+  /** Next charge date (Shopify only). */
+  nextChargeAt?: Date | null
+  /** True when a Shopify plan change is waiting for merchant approval. */
+  hasPendingShopifyChange?: boolean
 }
 
 export function isWooCommercePlatform(platform: string | null | undefined): boolean {
@@ -104,6 +113,14 @@ function normalizeShopifySubscription(row: any): ResolvedStoreSubscription {
     revenueShareAccrued: row.revenueShareAccrued || 0,
     revenueSharePaid: row.revenueSharePaid || 0,
     bargainAccrued: row.bargainAccrued || 0,
+    billingPeriod: row.billingPeriod ?? null,
+    billingAmount: row.billingAmount ?? null,
+    billingCurrency: row.billingCurrency ?? null,
+    annualCommitmentEnd: row.annualCommitmentEnd ?? null,
+    nextChargeAt: row.shopifyNextChargeAt ?? null,
+    hasPendingShopifyChange: !!row.pendingShopifySubscriptionId,
+    pendingPlanId: row.pendingPlan ?? null,
+    pendingBillingPeriod: row.pendingBillingPeriod ?? null,
   }
 }
 
@@ -113,12 +130,19 @@ export async function resolveStoreSubscription(
   knownStore?: { id?: string; platform?: string | null } | null,
 ): Promise<ResolvedStoreSubscription | null> {
   const store = knownStore || await resolveBillingStore(userId, storeId)
+  if (!store) return null
   if (store && isWooCommercePlatform(store.platform)) {
     const row = await prisma.razorpaySubscription.findUnique({ where: { storeId: store.id || storeId || '' } })
     if (row) return normalizeRazorpaySubscription(row)
     return resolveOrCreateFreeStoreSubscription(userId, store.id || storeId || '', store)
   }
-  const row = await prisma.subscription.findFirst({ where: { userId }, orderBy: { createdAt: 'desc' } })
+  // Shopify rows are identified by shopDomain, not storeId, so scope to the
+  // resolved store instead of returning the latest subscription across all of
+  // the user's connected shops.
+  const row = await prisma.subscription.findFirst({
+    where: { userId, shopDomain: (store as { domain: string }).domain },
+    orderBy: { createdAt: 'desc' },
+  })
   return row ? normalizeShopifySubscription(row) : null
 }
 

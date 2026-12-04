@@ -6,8 +6,12 @@ import {
   resolveShopifyStoreForUser,
   shopifyBillingAvailability,
 } from '@/lib/shopify-billing/service'
-import { resolveBillingPrice, resolveUsageCap } from '@/lib/shopify-billing/plans'
+import {
+  annualCommitmentEndFrom,
+  resolveShopifyPlanTerms,
+} from '@/lib/shopify-billing/plans'
 import { createShopifySubscription } from '@/lib/shopify-billing/subscriptions'
+import { pendingPlanChangeData } from '@/lib/shopify-billing/plan-change'
 import { ShopifyReconnectRequiredError } from '@/lib/shopify-billing/client'
 import { track } from '@/lib/analytics/track'
 import { captureError } from '@/lib/observability/logger'
@@ -30,9 +34,16 @@ export async function POST(req: NextRequest) {
     if (!auth?.user?.id) {
       return unauthorizedResponse()
     }
+    const authType = auth.type as string
+    if (authType === 'url-shop') {
+      return unauthorizedResponse()
+    }
 
     const { plan, period } = await req.json()
-    const normalizedPeriod = period === 'yearly' ? 'yearly' : 'monthly'
+    if (period !== 'monthly' && period !== 'yearly') {
+      return NextResponse.json({ error: 'Invalid billing period', code: 'INVALID_PERIOD' }, { status: 400 })
+    }
+    const normalizedPeriod = period
 
     if (!plan) {
       return NextResponse.json({ error: 'Plan is required' }, { status: 400 })
@@ -48,7 +59,17 @@ export async function POST(req: NextRequest) {
     // Shopify App Store policy requires every app charge to use Shopify App
     // Pricing or the Billing API. The server — never the client — decides
     // whether Shopify Billing is available; there is no off-platform fallback.
-    const embeddedStoreId = auth.type === 'shopify_session' ? auth.store?.id : auth.store?.platform === 'shopify' ? auth.store.id : undefined
+    // Determine the store ID based on auth type
+    let embeddedStoreId: string | undefined
+    if (authType === 'shopify_session') {
+      embeddedStoreId = auth.store?.id
+    } else if (authType === 'nextauth' || authType === 'url-shop') {
+      // TypeScript narrowing doesn't work well with the union type, so we use a check
+      const store = auth.store as { platform: string; id: string } | undefined
+      if (store?.platform === 'shopify') {
+        embeddedStoreId = store.id
+      }
+    }
     const shopifyStore = await resolveShopifyStoreForUser(auth.user.id, embeddedStoreId)
     const availability = shopifyBillingAvailability(shopifyStore)
 
@@ -57,7 +78,7 @@ export async function POST(req: NextRequest) {
     }
 
     const existingSub = await prisma.subscription.findFirst({
-      where: { userId: auth.user.id },
+      where: { userId: auth.user.id, shopDomain: shopifyStore.domain },
       orderBy: { createdAt: 'desc' },
     })
 
@@ -163,20 +184,30 @@ interface StartShopifyParams {
 async function startShopifySubscription(params: StartShopifyParams): Promise<NextResponse> {
   const { req, userId, store, planId, planName, planConfig, period, existingSub } = params
 
-  const price = resolveBillingPrice(planId, period, store.currency)
-  if (!price) {
+  // Shopify only allows a usage (revenue share) line item on a 30-day recurring
+  // fee. An ANNUAL interval plus usage is rejected by Shopify with "Annual app
+  // subscriptions can not be created with usage based pricing plans." The annual
+  // tier is therefore sold as a discounted 30-day subscription for 12 cycles,
+  // which keeps revenue share, overage and plan changes working.
+  const terms = resolveShopifyPlanTerms(planId, period, store.currency)
+  if (!terms) {
     return NextResponse.json(
       { error: `Billing is not available for your store currency (${store.currency}). Please contact support.` },
       { status: 400 },
     )
   }
 
-  // When switching plans (e.g. monthly -> annual) on an already-active Shopify
-  // subscription, appSubscriptionCreate with replacementBehavior: STANDARD can
-  // fail with an opaque error. Cancel the existing subscription first, then
-  // create the new one (no replacementBehavior needed) so Shopify never has to
-  // reconcile two overlapping subscriptions. Only do this for an active Shopify
-  // subscription owned by this store; never for pending/other-gateway rows.
+  // A plan change is already waiting for merchant approval. Never stack a
+  // second Shopify charge on top of it.
+  if (existingSub?.pendingShopifySubscriptionId) {
+    return NextResponse.json(
+      {
+        error: 'A plan change is already waiting for your approval in Shopify. Finish or cancel that one first.',
+        code: 'PLAN_CHANGE_PENDING',
+      },
+      { status: 409 },
+    )
+  }
 
   // Migration path: a merchant on the Razorpay / direct track who now bills via
   // Shopify must have the old gateway subscription cancelled too — otherwise
@@ -195,71 +226,93 @@ async function startShopifySubscription(params: StartShopifyParams): Promise<Nex
     }
   }
 
-  // Cancel an existing active Shopify subscription before creating the new one
-  // (plan change). Prevents overlapping-subscription errors from Shopify.
-  if (
-    existingSub?.provider === 'shopify' &&
-    existingSub?.shopifySubscriptionId &&
-    existingSub.status === 'active'
-  ) {
-    const { cancelShopifySubscription } = await import('@/lib/shopify-billing/subscriptions')
-    const cancelled = await cancelShopifySubscription(store, existingSub.shopifySubscriptionId)
-    if (!cancelled) {
-      return NextResponse.json(
-        { error: "We couldn't cancel your existing Shopify subscription. Please try again." },
-        { status: 502 },
-      )
-    }
-  }
-
   const baseUrl = getAppBaseUrl(req)
   const returnUrl = `${baseUrl}/dashboard/subscription?billing=success&shop=${encodeURIComponent(store.domain)}`
 
+  // The replacement subscription is created while the current one is still
+  // active. Shopify cancels and replaces the old charge once the merchant
+  // approves the new one (with proration), so:
+  //   • the merchant never loses their services while the change is pending,
+  //   • declining the new charge leaves the current plan untouched,
+  //   • the application charge history shows one clean processed charge.
   const created = await createShopifySubscription({
     store,
-    planName: `CartGain ${planName} (${period})`,
-    amount: price.amount,
-    currency: price.currency,
-    period,
+    planName: `CartGain ${planName} (${period === 'yearly' ? 'annual' : 'monthly'})`,
+    amount: terms.recurringAmount,
+    discountAmount: terms.discountAmount,
+    discountIntervals: terms.discountIntervals,
+    currency: terms.currency,
     returnUrl,
-    usageCap: resolveUsageCap(planId, price.currency) ?? undefined,
+    usageCap: terms.usageCap ?? undefined,
     usageTerms: `Revenue share on recovered sales (${planConfig.revSharePercent}%)`,
   })
 
-  const periodMs = (period === 'yearly' ? 365 : 30) * 86400000
+  const now = new Date()
+  // The local window is the USAGE/METERING window (plan limits are per month),
+  // so it always runs in 30-day cycles — even for the annual tier. The annual
+  // commitment is tracked separately via annualCommitmentEnd.
+  const periodMs = 30 * 86400000
+  const annualCommitmentEnd = period === 'yearly' ? annualCommitmentEndFrom(now) : null
+
+  const pending = pendingPlanChangeData({
+    shopifySubscriptionId: created.shopifySubscriptionId,
+    plan: planId,
+    billingPeriod: period,
+    amount: terms.cycleAmount,
+    currency: terms.currency,
+    annualCommitmentEnd,
+    startedAt: now,
+  })
+
+  // The merchant keeps their CURRENT plan until Shopify confirms the new one,
+  // so the local plan/period fields are only written when the change is
+  // approved (see reconcileShopifySubscription / the app_subscriptions webhook).
+  const keepExistingPlan = existingSub?.provider === 'shopify' && existingSub.status === 'active'
+
   await prisma.subscription.upsert({
     where: { userId },
     update: {
       provider: 'shopify',
-      plan: planId,
-      status: 'pending',
       shopDomain: store.domain,
-      shopifySubscriptionId: created.shopifySubscriptionId,
-      subscriptionId: null,
-      currentPeriodStart: new Date(),
-      currentPeriodEnd: new Date(Date.now() + periodMs),
+      ...(keepExistingPlan
+        ? {}
+        : {
+            status: 'pending',
+            currentPeriodStart: now,
+            currentPeriodEnd: new Date(now.getTime() + periodMs),
+          }),
+      ...pending,
     },
     create: {
       userId,
       customerId: `shopify_${userId}`,
       provider: 'shopify',
-      plan: planId,
+      plan: 'free',
       status: 'pending',
       shopDomain: store.domain,
-      shopifySubscriptionId: created.shopifySubscriptionId,
-      currentPeriodStart: new Date(),
-      currentPeriodEnd: new Date(Date.now() + periodMs),
+      currentPeriodStart: now,
+      currentPeriodEnd: new Date(now.getTime() + periodMs),
+      ...pending,
     },
   })
 
   await track({
     name: 'cartgain_billing_started',
     userId,
-    properties: { plan: planId, period, provider: 'shopify', currency: price.currency },
+    properties: {
+      plan: planId,
+      period,
+      provider: 'shopify',
+      currency: terms.currency,
+      amount: terms.cycleAmount,
+      committedTotal: terms.committedTotal,
+      planChange: keepExistingPlan,
+    },
   })
 
   return NextResponse.json({
     provider: 'shopify',
     confirmationUrl: created.confirmationUrl,
+    planChange: keepExistingPlan,
   })
 }

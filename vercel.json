@@ -15,6 +15,14 @@
     {
       "path": "/api/jobs/refresh-bargain-trends",
       "schedule": "0 5 * * *"
+    },
+    {
+      "path": "/api/jobs/process-billing",
+      "schedule": "30 2 * * *"
+    },
+    {
+      "path": "/api/jobs/subscription-reminders",
+      "schedule": "0 9 * * *"
     }
   ],
   "functions": {

@@ -1,7 +1,12 @@
 import prisma from '@/lib/db'
 import { PAID_PLAN_IDS, resolvePlanId } from '@/lib/payment'
-import { getActiveShopifySubscription } from './subscriptions'
-import { normalizeCurrency, type BillingCurrency, type BillingPeriod } from './plans'
+import { getActiveShopifySubscription, getShopifySubscriptionById } from './subscriptions'
+import { normalizeCurrency, resolveBillingPrice, annualCommitmentEndFrom, type BillingCurrency, type BillingPeriod } from './plans'
+import {
+  appliedPlanChangeData,
+  clearPendingChangeData,
+  pendingChangeState,
+} from './plan-change'
 import type { ShopifyStoreRef } from './client'
 
 export type ShopifyStore = ShopifyStoreRef & {
@@ -119,6 +124,12 @@ export async function downgradeSubscriptionToFree(subscriptionId: string): Promi
       shopifySubscriptionId: null,
       shopifyLineItemId: null,
       overageEnabled: false,
+      billingPeriod: null,
+      billingAmount: null,
+      billingCurrency: null,
+      annualCommitmentEnd: null,
+      shopifyNextChargeAt: null,
+      ...clearPendingChangeData(),
       currentPeriodStart: new Date(),
       currentPeriodEnd: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
       smsCredits: 0,
@@ -133,33 +144,119 @@ export async function downgradeSubscriptionToFree(subscriptionId: string): Promi
   })
 }
 
+/** A paid plan id that this merchant is currently entitled to. */
+function isPaidPlanId(plan: string | null | undefined): boolean {
+  return (PAID_PLAN_IDS as readonly string[]).includes(resolvePlanId(plan || 'free'))
+}
+
 /**
  * Pull the authoritative subscription state from Shopify and normalize it into
  * the local Subscription row. Safe to call repeatedly (idempotent). This is the
  * safety net for anything the app_subscriptions/update webhook may have missed
  * (e.g. a merchant cancelling from their Shopify admin while the app was down).
+ *
+ * Plan changes are handled as a two-step handshake:
+ *   1. A new AppSubscription is created and the merchant approves it in Shopify.
+ *      Until then the merchant keeps their CURRENT plan and every service that
+ *      plan includes.
+ *   2. When Shopify confirms the new subscription is ACTIVE, the pending plan
+ *      is applied locally. If the merchant declines, only the pending change is
+ *      discarded — their existing plan keeps running.
  */
 export async function reconcileShopifySubscription(
   store: ShopifyStore,
 ): Promise<{ updated: boolean; status: string | null }> {
-  const active = await getActiveShopifySubscription(store)
-
-  let local = active?.id
-    ? await prisma.subscription.findFirst({ where: { shopifySubscriptionId: active.id } })
-    : null
-  if (!local) {
-    local = await prisma.subscription.findFirst({
-      where: { userId: store.userId, provider: 'shopify' },
-      orderBy: { createdAt: 'desc' },
-    })
-  }
+  let local = await prisma.subscription.findFirst({
+    where: { userId: store.userId, provider: 'shopify', shopDomain: store.domain },
+    orderBy: { createdAt: 'desc' },
+  })
   if (!local) return { updated: false, status: null }
 
+  // ── 1. Pending plan change ───────────────────────────────────────────────
+  let pendingState: 'awaiting' | 'approved' | 'declined' | 'missing' | 'unknown' = 'missing'
+  if (local.pendingShopifySubscriptionId) {
+    const lookup = await getShopifySubscriptionById(store, local.pendingShopifySubscriptionId)
+    if (lookup.subscription) {
+      pendingState = pendingChangeState(lookup.subscription.rawStatus)
+    } else {
+      pendingState = lookup.missing ? 'missing' : 'unknown'
+    }
+
+    if (pendingState === 'approved' && lookup.subscription) {
+      const pendingPlan = local.pendingPlan || 'free'
+      const pendingPeriod: BillingPeriod = local.pendingBillingPeriod === 'yearly' ? 'yearly' : 'monthly'
+      await prisma.subscription.update({
+        where: { id: local.id },
+        data: appliedPlanChangeData({
+          plan: resolvePlanId(pendingPlan),
+          billingPeriod: pendingPeriod,
+          amount: local.pendingAmount ?? 0,
+          currency: local.pendingCurrency || 'INR',
+          // The committed term starts when the merchant approves the charge:
+          // 12 Shopify 30-day intervals from that moment.
+          annualCommitmentEnd: pendingPeriod === 'yearly' ? annualCommitmentEndFrom(new Date()) : null,
+          shopifySubscriptionId: lookup.subscription.id,
+          shopifyLineItemId: lookup.subscription.lineItemId,
+        }),
+      })
+      return { updated: true, status: 'active' }
+    }
+
+    if (pendingState === 'declined' || pendingState === 'missing') {
+      // The merchant declined the new charge (or the pending subscription is
+      // gone). Their current plan and services are untouched — only the pending
+      // change is discarded.
+      await prisma.subscription.update({
+        where: { id: local.id },
+        data: clearPendingChangeData(),
+      })
+      local = { ...local, ...clearPendingChangeData() } as typeof local
+    }
+  }
+
+  // ── 2. The live subscription ─────────────────────────────────────────────
+  const active = await getActiveShopifySubscription(store)
+
+  // The pending replacement is already the live one at Shopify, but the
+  // by-id lookup has not caught up yet (webhook ordering). Apply the pending
+  // plan now so the merchant is never billed for a plan we have not applied.
+  if (active && local.pendingShopifySubscriptionId && active.id === local.pendingShopifySubscriptionId) {
+    const pendingPlan = local.pendingPlan || 'free'
+    const pendingPeriod: BillingPeriod = local.pendingBillingPeriod === 'yearly' ? 'yearly' : 'monthly'
+    await prisma.subscription.update({
+      where: { id: local.id },
+      data: appliedPlanChangeData({
+        plan: resolvePlanId(pendingPlan),
+        billingPeriod: pendingPeriod,
+        amount: local.pendingAmount ?? 0,
+        currency: local.pendingCurrency || 'INR',
+        annualCommitmentEnd: pendingPeriod === 'yearly' ? annualCommitmentEndFrom(new Date()) : null,
+        shopifySubscriptionId: active.id,
+        shopifyLineItemId: active.lineItemId,
+      }),
+    })
+    return { updated: true, status: 'active' }
+  }
+
   if (!active) {
+    if (pendingState === 'awaiting' || pendingState === 'unknown') {
+      // The merchant is approving a subscription right now. Keep the pending
+      // change and do NOT wipe the row — the charge is not yet paid, but it is
+      // not dead either.
+      if (!isPaidPlanId(local.plan) && local.status !== 'pending') {
+        await prisma.subscription.update({
+          where: { id: local.id },
+          data: { status: 'pending' },
+        })
+        return { updated: true, status: 'pending' }
+      }
+      return { updated: false, status: local.status }
+    }
+
     // Nothing active at Shopify (cancelled / expired / declined — or reverted
     // to a pre-subscription state). Downgrade to free so NO paid gate stays open
     // while the merchant is not being charged.
-    if ((PAID_PLAN_IDS as readonly string[]).includes(resolvePlanId(local.plan))) {
+    if (isPaidPlanId(local.plan)) {
       await downgradeSubscriptionToFree(local.id)
       return { updated: true, status: 'cancelled' }
     }
@@ -170,25 +267,34 @@ export async function reconcileShopifySubscription(
     return { updated: false, status: local.status }
   }
 
-  const isPaid = (PAID_PLAN_IDS as readonly string[]).includes(resolvePlanId(local.plan))
+  const isPaid = isPaidPlanId(local.plan)
+
+  const data: Record<string, unknown> = {
+    provider: 'shopify',
+    status: active.status,
+    shopDomain: store.domain,
+    shopifySubscriptionId: active.id,
+    shopifyLineItemId: active.lineItemId ?? local.shopifyLineItemId,
+    shopifyNextChargeAt: active.currentPeriodEnd ?? local.shopifyNextChargeAt,
+  }
+
+  // The local period window belongs to the metering sweep; only seed it once.
+  if (!local.currentPeriodStart) data.currentPeriodStart = new Date()
+  if (active.status === 'active' && isPaid) data.overageEnabled = true
+
+  // The discounted annual term has run out — the merchant is now charged the
+  // standard monthly price, so the committed period falls back to monthly.
+  if (local.annualCommitmentEnd && local.annualCommitmentEnd.getTime() <= Date.now()) {
+    const monthly = resolveBillingPrice(local.plan, 'monthly', store.currency)
+    data.billingPeriod = 'monthly'
+    data.annualCommitmentEnd = null
+    data.billingAmount = monthly?.amount ?? null
+    data.billingCurrency = monthly?.currency ?? null
+  }
 
   await prisma.subscription.update({
     where: { id: local.id },
-    data: {
-      provider: 'shopify',
-      status: active.status,
-      shopDomain: store.domain,
-      shopifySubscriptionId: active.id,
-      shopifyLineItemId: active.lineItemId ?? local.shopifyLineItemId,
-      ...(active.currentPeriodEnd ? { currentPeriodEnd: active.currentPeriodEnd } : {}),
-      // Mirror the normal activation behaviour so bargain/recovery overage
-      // gating works identically regardless of provider. currentPeriodStart is
-      // only seeded on FIRST activation — re-setting it on every reconcile (e.g.
-      // each post-redirect visit) would let a merchant extend their cart-meter
-      // window indefinitely by refreshing.
-      ...(active.status === 'active' && isPaid ? { overageEnabled: true } : {}),
-      ...(active.status === 'active' && isPaid && !local.currentPeriodStart ? { currentPeriodStart: new Date() } : {}),
-    },
+    data,
   })
 
   return { updated: true, status: active.status }

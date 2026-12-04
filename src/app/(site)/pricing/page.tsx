@@ -6,8 +6,8 @@ import Image from 'next/image'
 import { CheckCircle2, Zap, Building2, ArrowRight, MessageSquare, ShoppingCart, Handshake, Percent } from 'lucide-react'
 import { PLANS, FREE_CARTS_THRESHOLD } from '@/lib/plan-constants'
 
-const fmt = (n: number) => (Number.isFinite(n) ? n.toLocaleString('en-IN') : 'Unlimited')
-const fmtCurrency = (n: number) => `₹${n.toLocaleString('en-IN')}`
+  const fmt = (n: number) => (Number.isFinite(n) ? n.toLocaleString('en-IN') : 'Unlimited')
+  const fmtCurrency = (n: number) => `₹${n.toLocaleString('en-IN')}`
 
 const TIER_STYLES: Record<string, { border: string; glow: string; gradient: string; bg: string; badge: string; chip: string; text: string }> = {
   free: {
@@ -70,7 +70,6 @@ export default function PricingPage() {
     plan.price === 0 ? 0 : billing === 'yearly' ? Math.round(plan.yearlyPrice / 12) : plan.price
   const periodLabel = (plan: (typeof PLANS)[keyof typeof PLANS]) =>
     plan.price === 0 ? '' : billing === 'yearly' ? '/mo billed yearly' : '/mo'
-
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-950 via-blue-950 to-slate-900">
       {/* Nav */}
@@ -141,8 +140,13 @@ export default function PricingPage() {
             <p className="text-xs text-blue-300/40 mt-3">
               Yearly prices shown per month. Growth ₹{displayPrice(PLANS.GROWTH).toLocaleString('en-IN')}/mo · Pro ₹{displayPrice(PLANS.PRO).toLocaleString('en-IN')}/mo
             </p>
+            {billing === 'yearly' && (
+              <p className="text-xs text-blue-300/40 mt-1">
+                The yearly rate is locked for 12 months. Shopify charges it in 30-day cycles, so the total you pay over the year is exactly the yearly price shown above.
+              </p>
+            )}
             <p className="text-xs text-blue-300/40 mt-1">
-              Shopify stores are billed through Shopify Billing in the store currency (for example US$19 Growth / US$49 Pro monthly). WooCommerce stores are billed through Razorpay in INR.
+              Shopify stores are billed through Shopify Billing in the store currency (for example US$14.99 Growth / US$39.99 Pro monthly). WooCommerce stores are billed through Razorpay in INR.
             </p>
           </div>
 
@@ -230,7 +234,7 @@ export default function PricingPage() {
                   </ul>
 
                   <Link
-                    href={isEnterprise ? '/contact' : '/signup'}
+                    href={isEnterprise ? '/contact' : billing === 'yearly' ? '/signup?period=yearly' : '/signup'}
                     className={`w-full py-3 rounded-lg font-semibold text-center transition-all bg-gradient-to-r ${style.gradient} text-white hover:shadow-lg group-hover:scale-[1.02] inline-flex items-center justify-center gap-2`}
                   >
                     {isEnterprise ? 'Contact Sales' : billing === 'yearly' ? 'Choose Plan' : 'Subscribe Now'}

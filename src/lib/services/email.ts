@@ -59,7 +59,7 @@ export interface EmailSendResult {
 }
 
 // HTML-escape every value that reaches an email template.
-function escapeHtml(value: unknown): string {
+export function escapeHtml(value: unknown): string {
   return String(value ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')

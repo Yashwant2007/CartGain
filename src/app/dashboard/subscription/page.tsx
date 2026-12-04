@@ -3,7 +3,6 @@
 import { useEffect, useState, useRef } from 'react'
 import { Check, Shield, Percent, Zap, FileText, Download, ToggleLeft, Mail, MessageSquare } from 'lucide-react'
 import { PLANS, FREE_CARTS_THRESHOLD } from '@/lib/plan-constants'
-import { resolveBillingPrice, resolveUsageCap, resolveOveragePrices } from '@/lib/shopify-billing/plans'
 import { shopifySessionFetch } from '@/lib/shopify-session-fetch'
 import { subscriptionStatusApiPath } from '@/lib/shopify-billing/return-url'
 
@@ -18,6 +17,11 @@ type SubscriptionData = {
   billingKind?: 'shopify' | 'razorpay'
   currentPeriodStart?: string
   billingPeriod?: string | null
+  billingAmount?: number | null
+  billingCurrency?: string | null
+  annualCommitmentEnd?: string | null
+  nextChargeAt?: string | null
+  hasPendingChange?: boolean
   cancelAtPeriodEnd?: boolean
   pendingPlanId?: string | null
   pendingBillingPeriod?: string | null
@@ -45,6 +49,7 @@ type SubscriptionData = {
 
 type BillingInfo = {
   provider: 'shopify' | 'razorpay'
+  currency: string | null
   razorpayConfigured?: boolean
   razorpayMissingConfig?: string[]
   shopifyAvailable: boolean
@@ -53,6 +58,14 @@ type BillingInfo = {
   shopifyTokenState?: 'ok' | 'refreshable' | 'expired' | 'missing' | null
   shopDomain: string | null
   legacyBilling?: boolean
+  planOptions?: BillingOptions
+  current?: {
+    planId: string | null
+    billingPeriod: string | null
+    canChangePeriod: boolean
+    changeBlockedReason: string | null
+  }
+  purchaseDisabledReason: string | null
 }
 
 type StoreData = {
@@ -81,6 +94,21 @@ type InvoiceData = {
   paymentLinkUrl?: string | null
   createdAt: string
 }
+
+type PlanOption = {
+  available: boolean
+  amount: number | null
+  currency: string | null
+  usageCap: number | null
+  overage: { message: number; deal: number; cart: number } | null
+  reason: string | null
+  cycleAmount?: number | null
+  committedTotal?: number | null
+  billingModel?: 'monthly' | 'annual_commitment'
+  cycleCount?: number | null
+}
+
+type BillingOptions = Record<string, Record<'monthly' | 'yearly', PlanOption | null>>
 
 type PlanKey = keyof typeof PLANS
 
@@ -116,28 +144,52 @@ export default function SubscriptionPage() {
   const [showCancelConfirm, setShowCancelConfirm] = useState(false)
   const [cancelError, setCancelError] = useState<string | null>(null)
   const [activeCampaigns, setActiveCampaigns] = useState(0)
-  const [isYearly, setIsYearly] = useState(false)
 
   const abortFetchData = useRef<(() => void) | null>(null)
+  const billingPeriodInitialized = useRef(false)
+  const requestedPeriodApplied = useRef(false)
+  // The period the merchant picked before signing up (?period=monthly|yearly).
+  const [requestedPeriod, setRequestedPeriod] = useState<'monthly' | 'yearly' | null>(null)
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const period = new URLSearchParams(window.location.search).get('period')
+    if (period === 'monthly' || period === 'yearly') setRequestedPeriod(period)
+  }, [])
 
   const isRazorpayBilling = billingInfo?.provider === 'razorpay'
-  const billingCurrency = isRazorpayBilling ? 'INR' : billingInfo?.shopifyCurrency ?? store?.currency ?? 'INR'
+  const displayCurrency = isRazorpayBilling ? 'INR' : billingInfo?.currency ?? 'INR'
+  const isUsd = displayCurrency === 'USD'
   const formatMoney = (amount: number) =>
-    new Intl.NumberFormat(billingCurrency === 'INR' ? 'en-IN' : 'en-US', {
+    new Intl.NumberFormat(displayCurrency === 'INR' ? 'en-IN' : 'en-US', {
       style: 'currency',
-      currency: billingCurrency,
+      currency: displayCurrency,
       minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
       maximumFractionDigits: Number.isInteger(amount) ? 0 : 2,
     }).format(amount)
-  const planPrice = (plan: (typeof PLANS)[keyof typeof PLANS], period: 'monthly' | 'yearly') =>
-    isRazorpayBilling
-      ? (period === 'yearly' ? plan.yearlyPrice : plan.price)
-      : resolveBillingPrice(plan.id, period, billingCurrency)?.amount
-        ?? (period === 'yearly' ? plan.yearlyPrice : plan.price)
-  const planOverage = (plan: (typeof PLANS)[keyof typeof PLANS]) =>
-    resolveOveragePrices(plan.id, billingCurrency)
-  const planUsageCap = (plan: (typeof PLANS)[keyof typeof PLANS]) =>
-    resolveUsageCap(plan.id, billingCurrency) ?? plan.revShareCap
+  // Prices come only from server-authoritative billing options. The client never
+  // converts INR plan numbers into USD/EUR/other currencies.
+  const planOptionFor = (planId: string, period: 'monthly' | 'yearly') =>
+    billingInfo?.planOptions?.[planId]?.[period] ?? null
+  const planPrice = (plan: (typeof PLANS)[keyof typeof PLANS], period: 'monthly' | 'yearly') => {
+    const option = planOptionFor(plan.id, period)
+    return option?.available && option.amount != null ? option.amount : null
+  }
+  const planOverage = (plan: (typeof PLANS)[keyof typeof PLANS]) => {
+    const option = planOptionFor(plan.id, billing)
+    return option?.overage ?? null
+  }
+  const planUsageCap = (plan: (typeof PLANS)[keyof typeof PLANS]) => {
+    const option = planOptionFor(plan.id, billing)
+    return option?.usageCap ?? null
+  }
+  const recoveryEstimate = (plan: (typeof PLANS)[keyof typeof PLANS]) => {
+    const scale = isUsd ? 1 / 83 : 1
+    return {
+      min: Math.round(plan.estimatedRecovery.min * scale),
+      max: Math.round(plan.estimatedRecovery.max * scale),
+    }
+  }
 
   const fetchData = async () => {
     const controller = new AbortController()
@@ -183,14 +235,27 @@ export default function SubscriptionPage() {
     return () => abortFetchData.current?.()
   }, [])
 
-  // Billing-period heuristic depends on Date.now() — evaluate only after mount
-  // so the server-rendered HTML always matches the first client render.
+  // Use the server-authoritative billing period instead of guessing from the
+  // period length. This lets monthly <-> yearly show the right toggle.
   useEffect(() => {
-    if (subscription?.currentPeriodEnd) {
-      const endMs = new Date(subscription.currentPeriodEnd).getTime()
-      setIsYearly(endMs - Date.now() > 45 * 24 * 60 * 60 * 1000)
+    if (billingPeriodInitialized.current) return
+    const period = billingInfo?.current?.billingPeriod
+    if (period === 'monthly' || period === 'yearly') {
+      setBilling(period)
+      billingPeriodInitialized.current = true
     }
-  }, [subscription?.currentPeriodEnd])
+  }, [billingInfo, billingInfo?.current?.billingPeriod])
+
+  // A merchant who picked a period on the public pricing page arrives with
+  // ?period=monthly|yearly. That intent wins until the server reports the
+  // period of an ACTIVE subscription (then the live subscription wins).
+  useEffect(() => {
+    if (requestedPeriodApplied.current) return
+    if (!requestedPeriod) return
+    if (billingInfo?.current?.billingPeriod && subscription?.entitlement?.isPaid) return
+    setBilling(requestedPeriod)
+    requestedPeriodApplied.current = true
+  }, [requestedPeriod, billingInfo, subscription])
 
   const PAID_PLANS = Object.values(PLANS).filter(p => p.price > 0).map(p => p.id)
   // Legacy plan ids (e.g. the old Starter tier) resolve to their closest unified tier
@@ -217,8 +282,17 @@ export default function SubscriptionPage() {
   const pendingPlanKey = subscription?.pendingPlanId
     ? (Object.keys(PLANS).find(k => PLANS[k].id === subscription.pendingPlanId) as PlanKey | undefined)
     : undefined
-  const hasPendingPlanChange = isRazorpayBilling && !!subscription?.pendingPlanId
-  const pendingPlan = pendingPlanKey ? PLANS[pendingPlanKey] : null
+  const hasPendingPlanChange = !!subscription?.pendingPlanId || !!subscription?.hasPendingChange
+  const pendingPlan = pendingPlanKey ? PLANS[pendingPlanKey] : (subscription?.status === 'pending' ? currentPlan : null)
+  // Shopify approves a replacement charge in the Shopify admin, so there is
+  // nothing to "authorize" from our side — the merchant just needs to approve.
+  const isShopifyPendingChange = !!subscription?.hasPendingChange
+  const annualCommitmentEnd = subscription?.annualCommitmentEnd ? new Date(subscription.annualCommitmentEnd) : null
+  const annualCommitmentDaysLeft = annualCommitmentEnd
+    ? Math.max(0, Math.ceil((annualCommitmentEnd.getTime() - Date.now()) / 86400000))
+    : null
+  const nextChargeAt = subscription?.nextChargeAt ? new Date(subscription.nextChargeAt) : null
+  const currentCycleAmount = subscription?.billingAmount ?? null
 
   const cartsUsed = subscription?.cartsUsedInPeriod ?? 0
   const recoveredCarts = recoveryMetrics.cartsRecovered || store?.cartsRecovered || 0
@@ -372,18 +446,24 @@ export default function SubscriptionPage() {
         <div className="bg-cyan-900/20 border border-cyan-500/30 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h2 className="text-sm font-semibold text-cyan-200">
-              {subscription?.pendingAuthorizedAt ? `${pendingPlan?.name ?? 'Your new plan'} is authorized` : `Finish setting up ${pendingPlan?.name ?? 'your new plan'}`}
+              {isShopifyPendingChange
+                ? `Approve your ${pendingPlan?.name ?? 'new plan'} change in Shopify`
+                : subscription?.pendingAuthorizedAt
+                  ? `${pendingPlan?.name ?? 'Your new plan'} is authorized`
+                  : `Finish setting up ${pendingPlan?.name ?? 'your new plan'}`}
             </h2>
             <p className="text-xs text-blue-300/70 mt-1">
-              {subscription?.pendingStartAt
-                ? `Your current plan stays active until ${new Date(subscription.pendingStartAt).toLocaleDateString('en-IN')}. `
-                : 'Your current plan stays active until the new plan is charged. '}
-              {subscription?.pendingAuthorizedAt
+              {isShopifyPendingChange
+                ? `Your current plan and all of its services keep running until you approve the new charge in Shopify. ${subscription?.pendingBillingPeriod === 'yearly' ? 'The annual plan is billed every 30 days at the committed annual rate.' : 'Nothing changes until the new charge is approved.'}`
+                : subscription?.pendingStartAt
+                  ? `Your current plan stays active until ${new Date(subscription.pendingStartAt).toLocaleDateString('en-IN')}. `
+                  : 'Your current plan stays active until the new plan is charged. '}
+              {!isShopifyPendingChange && (subscription?.pendingAuthorizedAt
                 ? 'No further action is needed.'
-                : 'Open Razorpay Checkout once to authorize the scheduled change; no charge is taken now.'}
+                : 'Open Razorpay Checkout once to authorize the scheduled change; no charge is taken now.')}
             </p>
           </div>
-          {!subscription?.pendingAuthorizedAt && (
+          {!isShopifyPendingChange && !subscription?.pendingAuthorizedAt && (
             <button
               onClick={() => handlePurchase(pendingPlanKey)}
               disabled={processing !== null || billingInfo?.razorpayConfigured === false}
@@ -412,10 +492,29 @@ export default function SubscriptionPage() {
       {!isExpired && renewalDueSoon && entitlement?.daysRemaining != null && (
         <div className="bg-amber-900/20 border border-amber-500/30 rounded-xl p-5">
           <h2 className="text-sm font-semibold text-amber-200">
-            Renewal due in {entitlement.daysRemaining} day{entitlement.daysRemaining === 1 ? '' : 's'}
+            {isRazorpayBilling
+              ? `Renewal due in ${entitlement.daysRemaining} day${entitlement.daysRemaining === 1 ? '' : 's'}`
+              : `Next Shopify charge in ${entitlement.daysRemaining} day${entitlement.daysRemaining === 1 ? '' : 's'}`}
           </h2>
           <p className="text-xs text-blue-300/70 mt-1">
-            {isRazorpayBilling ? 'Razorpay will charge the payment method on file when the subscription renews.' : 'Shopify will charge the payment method on file for your store.'} Change your plan below before renewal if needed.
+            {isRazorpayBilling
+              ? 'Razorpay will charge the payment method on file when the subscription renews.'
+              : `Shopify will charge the payment method on file for your store${currentCycleAmount ? ` (${formatMoney(currentCycleAmount)})` : ''}.`}{' '}
+            Change your plan below before renewal if needed.
+          </p>
+        </div>
+      )}
+
+      {!isExpired && annualCommitmentDaysLeft != null && annualCommitmentDaysLeft <= 14 && (
+        <div className="bg-amber-900/20 border border-amber-500/30 rounded-xl p-5">
+          <h2 className="text-sm font-semibold text-amber-200">
+            Your committed annual rate ends in {annualCommitmentDaysLeft} day{annualCommitmentDaysLeft === 1 ? '' : 's'}
+          </h2>
+          <p className="text-xs text-blue-300/70 mt-1">
+            {annualCommitmentEnd
+              ? `Until ${annualCommitmentEnd.toLocaleDateString('en-IN')} you keep the annual price you signed up for. `
+              : ''}
+            After that your plan continues at the standard monthly price. Nothing changes automatically &mdash; you stay on the same plan and the same services.
           </p>
         </div>
       )}
@@ -459,10 +558,22 @@ export default function SubscriptionPage() {
                 <>
                   <h2 className="text-lg font-semibold text-white">{currentPlan.name}</h2>
                   <p className="text-sm text-blue-300/60">
-                    {isYearly ? `${formatMoney(planPrice(currentPlan, 'yearly'))}/yr` : `${formatMoney(planPrice(currentPlan, 'monthly'))}/mo`}
-                    {subscription?.currentPeriodEnd && (
-                      <> &middot; {isExpired ? 'Ended' : 'Renews'} {new Date(subscription.currentPeriodEnd).toLocaleDateString('en-IN')}</>
-                    )}
+                    {(() => {
+                      const option = planOptionFor(currentPlan.id, billing)
+                      if (!option?.available || option.amount == null) return 'Billing unavailable'
+                      const cycle = currentCycleAmount ?? option.amount
+                      const periodLabel = billing === 'yearly' ? 'per 30 days' : 'per 30 days'
+                      const total = option.committedTotal
+                      const priceLine = billing === 'yearly'
+                        ? `${formatMoney(cycle)}/${periodLabel}${total ? ` · ${formatMoney(total)} committed for 12 months` : ''}`
+                        : `${formatMoney(cycle)}/${periodLabel}`
+                      const nextChargeText = nextChargeAt
+                        ? ` · next charge ${nextChargeAt.toLocaleDateString('en-IN')}`
+                        : subscription?.currentPeriodEnd
+                          ? ` · ${isExpired ? 'Ended' : isRazorpayBilling ? 'Renews' : 'Next charge'} ${new Date(subscription.currentPeriodEnd).toLocaleDateString('en-IN')}`
+                          : ''
+                      return `${priceLine}${nextChargeText}`
+                    })()}
                   </p>
                 </>
               ) : isExpired ? (
@@ -711,7 +822,7 @@ export default function SubscriptionPage() {
               </p>
               <p className="flex items-start space-x-2">
                 <Check className="w-4 h-4 text-emerald-400 mt-0.5 flex-shrink-0" />
-                <span>Revenue share: <strong className="text-white">{PLANS.GROWTH.revSharePercent}% Growth</strong> (capped at {formatMoney(planUsageCap(PLANS.GROWTH))}/mo) / <strong className="text-white">{PLANS.PRO.revSharePercent}% Pro</strong> (capped at {formatMoney(planUsageCap(PLANS.PRO))}/mo).</span>
+                <span>Revenue share: <strong className="text-white">{PLANS.GROWTH.revSharePercent}% Growth</strong> (capped at {formatMoney(planUsageCap(PLANS.GROWTH) ?? 0)}/mo) / <strong className="text-white">{PLANS.PRO.revSharePercent}% Pro</strong> (capped at {formatMoney(planUsageCap(PLANS.PRO) ?? 0)}/mo).</span>
               </p>
               <p className="flex items-start space-x-2">
                 <Check className="w-4 h-4 text-emerald-400 mt-0.5 flex-shrink-0" />
@@ -900,7 +1011,7 @@ export default function SubscriptionPage() {
               {isRazorpayBilling
                 ? 'Billing for this WooCommerce store is handled securely by Razorpay. Prices shown are the canonical INR plan prices.'
                 : billingInfo.shopifyAvailable
-                ? `Billing is handled securely by Shopify${billingInfo.shopDomain ? ` for ${billingInfo.shopDomain}` : ''}. Charges appear on your Shopify invoice.`
+                ? `Billing is handled securely by Shopify${billingInfo.shopDomain ? ` for ${billingInfo.shopDomain}` : ''}. Charges appear on your Shopify invoice.${billing === 'yearly' ? ' Shopify bills every 30 days — the yearly option locks the annual price for 12 months.' : ''}`
                 : billingInfo.shopifyUnavailableReason === 'reconnect_required'
                 ? 'Reconnect Shopify above to choose or change a plan.'
                 : billingInfo.shopifyUnavailableReason === 'store_inactive'
@@ -915,25 +1026,35 @@ export default function SubscriptionPage() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
           {Object.values(PLANS).filter(p => p.id !== 'enterprise').map((plan) => {
             const isFree = plan.price === 0
-            const isCurrentPlan = isFree ? isFreeUser : isPaidUser && currentPlan?.id === plan.id
+            const currentBillingPeriod = billingInfo?.current?.billingPeriod ?? 'monthly'
+            const isCurrentPlan = isFree ? isFreeUser : isPaidUser && currentPlan?.id === plan.id && billing === currentBillingPeriod
             const isPendingPlan = hasPendingPlanChange && pendingPlanKey === (Object.keys(PLANS).find(k => PLANS[k].id === plan.id) as PlanKey | undefined)
             const isGrowth = plan.recommended === true
 
+            const option = planOptionFor(plan.id, billing)
+            const periodUnavailable = !option?.available
+            const displayPrice = isFree
+              ? 0
+              : periodUnavailable
+                ? null
+                : option!.amount != null ? option.amount : null
+            // Shopify bills every 30 days; the annual tier is a committed rate
+            // for 12 cycles. WooCommerce bills a true annual subscription.
+            const period = billing === 'yearly'
+              ? isRazorpayBilling
+                ? '/year'
+                : '/30 days'
+              : '/30 days'
+            const committedTotal = billing === 'yearly' && !isRazorpayBilling ? option?.committedTotal ?? null : null
+
             // Determine what the button should do and look like
-            // canUpgrade: user is free and this is a paid plan, OR user is paid and this plan costs more
             const currentPlanPrice = currentPlan?.price ?? 0
-            const canUpgrade = !isCurrentPlan && plan.price > 0 && plan.price > currentPlanPrice
-            const canDowngrade = !isCurrentPlan && plan.price > 0 && isPaidUser && plan.price < currentPlanPrice
-            const isActionable = canUpgrade || canDowngrade || (!isFree && !isCurrentPlan)
+            const canUpgrade = !isCurrentPlan && plan.price > 0 && plan.price > currentPlanPrice && !periodUnavailable
+            const canDowngrade = !isCurrentPlan && plan.price > 0 && isPaidUser && plan.price < currentPlanPrice && !periodUnavailable
+            const isActionable = !periodUnavailable && (canUpgrade || canDowngrade || (!isFree && !isCurrentPlan))
 
             const overagePrices = planOverage(plan)
             const usageCap = planUsageCap(plan)
-            const displayPrice = isFree
-              ? 0
-              : billing === 'yearly'
-              ? Math.round(planPrice(plan, 'yearly') / 12)
-              : planPrice(plan, 'monthly')
-            const period = billing === 'yearly' ? '/mo billed yearly' : '/mo'
 
             // Card accent colours per plan
             const cardStyle = isCurrentPlan
@@ -962,6 +1083,7 @@ export default function SubscriptionPage() {
               if (cancelling && isFree) return 'Cancelling...'
               if (isPendingPlan && !subscription?.pendingAuthorizedAt) return 'Authorize plan change'
               if (hasPendingPlanChange && !isFree) return 'Plan change pending'
+              if (periodUnavailable) return `Unavailable — ${option?.reason ?? billingInfo?.purchaseDisabledReason ?? 'Billing unavailable'}`
               if (isCurrentPlan) return isFree ? '✓ Current Plan (Free)' : '✓ Current Plan'
               if (isFree && isPaidUser) return 'Downgrade to Free'
               if (canDowngrade) return `Switch to ${plan.name}`
@@ -971,6 +1093,7 @@ export default function SubscriptionPage() {
 
             const handleClick = () => {
               if (isCurrentPlan) return
+              if (periodUnavailable) return
               if (hasPendingPlanChange && isPendingPlan && subscription?.pendingAuthorizedAt) return
               if (isFree && isPaidUser) { setShowCancelConfirm(true); return }
               if (plan.price > 0) { handlePurchase(plan.id.toUpperCase() as PlanKey) }
@@ -1014,21 +1137,30 @@ export default function SubscriptionPage() {
                 <div className="mb-1 flex items-end gap-1">
                   {isFree ? (
                     <span className={`text-4xl font-extrabold ${priceColor}`}>{formatMoney(0)}</span>
+                  ) : periodUnavailable ? (
+                    <span className="text-xl font-semibold text-blue-300/50">{option?.reason ?? billingInfo?.purchaseDisabledReason ?? 'Billing unavailable'}</span>
                   ) : (
                     <>
-                      <span className={`text-4xl font-extrabold ${priceColor}`}>
-                        {formatMoney(displayPrice)}
-                      </span>
+                      <span className={`text-4xl font-extrabold ${priceColor}`}>{formatMoney(displayPrice!)}</span>
                       <span className="text-sm text-blue-300/50 pb-1">{period}</span>
                     </>
                   )}
                 </div>
 
+                {committedTotal != null && (
+                  <p className="text-xs text-emerald-400/80 mb-1 font-medium">
+                    {formatMoney(committedTotal)} committed for 12 months
+                  </p>
+                )}
+
                 {/* Recovery estimate */}
                 <p className="text-xs text-emerald-400/80 mb-1 font-medium">
-                  {isFree
-                    ? 'Recover up to ₹25,000/mo typically'
-                    : `Recover ₹${plan.estimatedRecovery.min.toLocaleString('en-IN')}–₹${plan.estimatedRecovery.max.toLocaleString('en-IN')}/mo typically`}
+                  {(() => {
+                    const est = recoveryEstimate(plan)
+                    return isFree
+                      ? `Recover up to ${formatMoney(est.max)}/mo typically`
+                      : `Recover ${formatMoney(est.min)}–${formatMoney(est.max)}/mo typically`
+                  })()}
                 </p>
 
                 {/* Rev share */}
@@ -1036,9 +1168,20 @@ export default function SubscriptionPage() {
                   {isFree ? 'No revenue share on first 50 recoveries' : `${plan.revSharePercent}% revenue share on recovered revenue`}
                 </p>
 
-                {/* Feature list */}
+                {/* Feature list — INR copy is localised to the billing currency so
+                    a USD shop never sees ₹ amounts. */}
                 <div className="flex-1 space-y-2.5 mb-6">
-                  {plan.features.map((feature, i) => (
+                  {(isUsd
+                    ? plan.features.map((feature) =>
+                        feature
+                          .replace(/₹\s?5,000\/mo/g, `${formatMoney(usageCap ?? 0)}/mo`)
+                          .replace(/₹\s?10,000\/mo/g, `${formatMoney(usageCap ?? 0)}/mo`)
+                          .replace(/₹\s?25 each/g, overagePrices ? `${formatMoney(overagePrices.deal)} each` : 'a small fee each')
+                          .replace(/₹\s?15 each/g, overagePrices ? `${formatMoney(overagePrices.deal)} each` : 'a small fee each')
+                          .replace(/₹\s?1 each/g, overagePrices ? `${formatMoney(overagePrices.message)} each` : 'a small fee each'),
+                      )
+                    : plan.features
+                  ).map((feature, i) => (
                     <div key={i} className="flex items-start gap-2">
                       <Check className="w-4 h-4 text-emerald-400 mt-0.5 flex-shrink-0" />
                       <span className="text-sm text-blue-200/90">{feature}</span>
@@ -1049,7 +1192,7 @@ export default function SubscriptionPage() {
                 {/* CTA Button */}
                 <button
                   onClick={handleClick}
-                  disabled={isCurrentPlan || processing === plan.id.toUpperCase() || (cancelling && isFree && isPaidUser) || (hasPendingPlanChange && !isPendingPlan) || (isRazorpayBilling && billingInfo?.razorpayConfigured === false)}
+                  disabled={isCurrentPlan || periodUnavailable || processing === plan.id.toUpperCase() || (cancelling && isFree && isPaidUser) || (hasPendingPlanChange && !isPendingPlan) || (isRazorpayBilling && billingInfo?.razorpayConfigured === false)}
                   className={`w-full py-3 rounded-xl font-semibold text-sm transition-all duration-200 ${btnStyle} ${
                     processing === plan.id.toUpperCase() || cancelling ? 'opacity-60 cursor-wait' : ''
                   }`}
