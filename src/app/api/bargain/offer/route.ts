@@ -25,7 +25,7 @@ import { bargainCampaignStatus, detectCouponMention, detectMultiProductRequest }
 import { normalizeShippingConfig, computeShipping, shippingUpsellLine } from '@/lib/bargain/shipping'
 import { normalizePaymentConfig, detectPaymentIntent, prepaidSaving } from '@/lib/bargain/payment'
 import { applyRulePreferences } from '@/lib/bargain/rule-preferences'
-import { buildBundle, validateBundleOffer, allocateDiscount, bundleSummary, type BundleItem } from '@/lib/bargain/bundle'
+import { buildBundle, validateBundleOffer, allocateDiscount, bundleReply, type BundleItem } from '@/lib/bargain/bundle'
 import { walkoutOutcome } from '@/lib/bargain/negotiation-state'
 import { buildGoalContextForNegotiation, publicGoalView } from '@/lib/bargain/goals'
 import { analyzeIntent, hasRecommendationStopRequest, type ValueBudgetChoice } from '@/lib/bargain/intent'
@@ -1186,7 +1186,13 @@ export async function POST(request: NextRequest) {
       }
 
       if (bundleOffer) {
-        const reply = `Bundle deal: ${bundleSummary(bundleOffer.items.map((a) => ({ productId: a.productId, title: a.title, price: a.listPrice, floor: 0, quantity: a.quantity })), currencySymbol)} — ${currencySymbol}${bundleOffer.offerTotal} (was ${currencySymbol}${bundleOffer.listTotal}, ${bundleOffer.discountPercent}% off).`
+        const persona = enginePersonaFor(publishedPersonality(config))
+        const reply = bundleReply(
+          bundleOffer.items,
+          { listTotal: bundleOffer.listTotal, offerTotal: bundleOffer.offerTotal, discountPercent: bundleOffer.discountPercent },
+          currencySymbol,
+          persona,
+        )
         const engineResponse = earlyEngineResponse(intelligence, 'chat', reply, null, { tactic: 'bundle_offer', source: 'bundle_offer' })
         await prisma.$transaction([
           prisma.bargainMessage.create({

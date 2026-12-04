@@ -8,6 +8,27 @@ import { EXPRESSION_STATES, type ExpressionState } from '@/lib/bargain/experienc
 
 const EXPRESSIONS: ExpressionState[] = [...EXPRESSION_STATES]
 
+function stubMatchMedia(reduced = false) {
+  Object.defineProperty(window, 'matchMedia', {
+    writable: true,
+    configurable: true,
+    value: (query: string) => ({
+      matches: reduced && query.includes('reduced-motion'),
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    }),
+  })
+}
+
+beforeEach(() => {
+  stubMatchMedia(false)
+})
+
 describe('ShopkeeperAvatar reactions', () => {
   it.each(EXPRESSIONS)('renders a distinct %s reaction', (expression) => {
     const { container } = render(
@@ -43,8 +64,8 @@ describe('ShopkeeperAvatar reactions', () => {
     )
     const css = container.querySelector('style')?.textContent ?? ''
     expect(container.querySelector('.cg-avatar--warning')).toBeTruthy()
-    expect(css).toContain('.cg-avatar--focused { animation: cgAvFocus 1.8s ease-in-out infinite; }')
-    expect(css).toContain('.cg-avatar--encouraging { animation: cgAvBob 1.2s ease-in-out infinite; }')
+    expect(css).toContain('.cg-avatar--focused { animation: cgAvFocus 2s ease-in-out infinite; }')
+    expect(css).toContain('.cg-avatar--encouraging { animation: cgAvBob 1.4s ease-in-out infinite; }')
     expect(css).toContain('.cg-avatar--impressed { animation: cgAvPop .5s cubic-bezier(.2,.9,.3,1.3) 1; }')
     expect(css).toContain('.cg-avatar--relieved { animation: cgAvSettle .8s ease-out 1; }')
   })
@@ -81,6 +102,7 @@ describe('ShopkeeperAvatar reactions', () => {
         name="Playful Shopkeeper"
         status="Shopkeeper online"
         line="Let me check what I can do…"
+        enable3D={false}
       />,
     )
     const stage = container.querySelector('.cg-stage') as HTMLElement | null
@@ -95,7 +117,7 @@ describe('ShopkeeperAvatar reactions', () => {
       <ShopkeeperAvatar personality="friendly_shopkeeper" expression="celebrating" />,
     )
     const css = container.querySelector('style')?.textContent ?? ''
-    expect(css).toContain('.cg-avatar--celebrating { animation: cgAvCelebrate .9s ease-in-out 1; }')
+    expect(css).toContain('.cg-avatar--celebrating { animation: cgAvCelebrate 1s ease-in-out 1; }')
     expect(css).toContain('.cg-av-confetti { animation: cgAvConfetti 1.4s ease-out 1 forwards;')
     expect(css).not.toMatch(/\.cg-avatar--celebrating[^}]*infinite/)
     expect(css).toContain('@media (prefers-reduced-motion: reduce)')
@@ -118,7 +140,7 @@ describe('ShopkeeperAvatar reactions', () => {
     expect(stageCss).toContain('[data-expression="celebrating"] .cg-stage-halo')
     expect(stageCss).not.toContain('[data-expression="error"] .cg-stage-halo')
     expect(stageCss).not.toContain('cgStageHalo 2.8s')
-    expect(stageCss).toContain('height: 204px;')
+    expect(stageCss).toContain('min-height: 180px;')
     expect(stageCss).toContain('height: 170px; min-height: 170px;')
   })
 })

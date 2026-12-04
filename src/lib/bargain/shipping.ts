@@ -35,10 +35,11 @@ export function normalizeShippingConfig(input: ShippingInput): ShippingConfig {
   const flatRaw = input.shippingFlatCost
   const flatCost = typeof flatRaw === 'number' && Number.isFinite(flatRaw) && flatRaw >= 0 ? round2(flatRaw) : null
   const threshold = positiveOrNull(input.freeShippingThreshold)
-  // Shipping is only active when the merchant has explicitly configured a real
-  // charge or a free-shipping threshold. A bare toggle with no cost/threshold
-  // must not silently default to free shipping — that misleads shoppers at
-  // checkout when the store actually charges for delivery.
+  // Shipping is only active when the merchant has explicitly configured it.
+  // A bare toggle with no values must not silently default to free shipping —
+  // that misleads shoppers at checkout when the store actually charges delivery.
+  // flatCost=0 means "merchant confirmed free shipping"; any positive value means
+  // a real flat charge. If neither a charge nor threshold is provided, stay off.
   const enabled = input.shippingAwareEnabled === true && (flatCost != null || threshold != null)
   return {
     enabled,
@@ -122,11 +123,15 @@ export function shippingPromptBlock(config: ShippingConfig, currencySymbol: stri
           : `.`) +
         ` When you state a price, you may honestly show the TOTAL (item + shipping) so the shopper is never surprised at checkout.`
     )
-  } else {
+  } else if (config.freeThreshold != null) {
     parts.push(
-      `SHIPPING TRANSPARENCY: Orders at or above ${formatMoney(config.freeThreshold!, currencySymbol)} ship FREE. ` +
+      `SHIPPING TRANSPARENCY: Orders at or above ${formatMoney(config.freeThreshold, currencySymbol)} ship FREE. ` +
         `Below that, shipping applies at the store's checkout. When you state a price, you may honestly show the TOTAL ` +
         `(item + shipping) so the shopper is never surprised at checkout.`
+    )
+  } else {
+    parts.push(
+      `SHIPPING: Shipping charges apply at the store's checkout. When you state a price, show the item price only and let the store's checkout reveal the total so the shopper is never surprised.`
     )
   }
   if (config.freeThreshold != null && config.flatCost != null && config.flatCost > 0) {

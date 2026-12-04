@@ -8,6 +8,9 @@ type Props = {
   originalPrice: number
   finalPrice: number | null
   lastCounter?: number | null
+  bestCounter?: number | null
+  bestCustomerOffer?: number | null
+  listedPrice: number
   currencySymbol: string
   decision: BargainDecision
   discountCode?: string | null

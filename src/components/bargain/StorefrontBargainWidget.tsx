@@ -120,7 +120,7 @@ export default function StorefrontBargainWidget({
   language = 'auto',
   demo = true,
   persona: personaProp,
-  avatarVariant = 'morgan',
+  avatarVariant = 'robot',
   maxAttempts = 3,
   minProfitPercent = 25,
   cartToken,

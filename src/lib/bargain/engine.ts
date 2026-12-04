@@ -589,6 +589,8 @@ export function retentionOffer(ctx: NegotiationContext, lastCounter: number | nu
     reply = `Before you go - I can stretch to ${currencySymbol}${fmt(price)} on this one. Your call.`
   } else if (persona === 'playful_friend') {
     reply = `Hold on - you drive a hard bargain ?? I can do ${currencySymbol}${fmt(price)}. Want me to lock it for you?`
+  } else if (persona === 'friendly_shopkeeper') {
+    reply = `Before you go - I can do ${currencySymbol}${fmt(price)} for you ?? If that works, I'll lock it in. No pressure!`
   } else {
     reply = `Before you go - one honest step from me: ${currencySymbol}${fmt(price)} ?? If that works, I'll lock it in. No pressure.`
   }

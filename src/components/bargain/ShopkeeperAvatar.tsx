@@ -26,7 +26,7 @@ interface Props {
   className?: string
 }
 
-const SIZE_MAP = { sm: 38, md: 48, lg: 64, xl: 96 }
+const SIZE_MAP = { sm: 48, md: 64, lg: 80, xl: 96 }
 
 /**
  * Expressions whose animation is an endless idle loop rather than a
@@ -37,25 +37,29 @@ const SIZE_MAP = { sm: 38, md: 48, lg: 64, xl: 96 }
 const LOOPING_EXPRESSIONS: ReadonlySet<ExpressionState> = new Set<ExpressionState>([
   'idle', 'listening', 'thinking', 'curious', 'negotiating', 'happy', 'amused',
   'focused', 'concerned', 'uncertain', 'determined', 'encouraging',
+  'surprised', 'excited', 'impressed', 'relieved',
 ])
 
 const AVATAR_CSS = `
 .cg-avatar { transform-origin: 50% 78%; will-change: transform; }
 .cg-avatar--idle, .cg-avatar--listening { animation: cgAvBreathe 3.6s ease-in-out infinite; }
 .cg-avatar--thinking, .cg-avatar--curious { animation: cgAvSway 2.5s ease-in-out infinite; }
-.cg-avatar--negotiating, .cg-avatar--happy { animation: cgAvBob 1.05s ease-in-out infinite; }
-.cg-avatar--surprised { animation: cgAvPop .42s cubic-bezier(.2,.9,.3,1.4); }
+.cg-avatar--negotiating, .cg-avatar--happy { animation: cgAvBob 1.2s ease-in-out infinite; }
+.cg-avatar--surprised { animation: cgAvPop .4s cubic-bezier(.15,.9,.3,1.5); }
+.cg-avatar--excited { animation: cgAvPop .3s cubic-bezier(.15,.9,.3,1.5) 1; }
+.cg-avatar--confident { animation: cgAvStraighten 2s ease-out; }
 .cg-avatar--amused { animation: cgAvBounce .8s ease-in-out infinite; }
-.cg-avatar--celebrating { animation: cgAvCelebrate .9s ease-in-out 1; }
-.cg-avatar--disappointed, .cg-avatar--declining, .cg-avatar--error { animation: cgAvShake .52s ease-in-out; }
-.cg-avatar--focused { animation: cgAvFocus 1.8s ease-in-out infinite; }
-.cg-avatar--concerned { animation: cgAvConcern 2.6s ease-in-out infinite; }
-.cg-avatar--uncertain { animation: cgAvSway 2.8s ease-in-out infinite; }
-.cg-avatar--determined { animation: cgAvLean 1.6s ease-in-out infinite; }
-.cg-avatar--encouraging { animation: cgAvBob 1.2s ease-in-out infinite; }
+.cg-avatar--celebrating { animation: cgAvCelebrate 1s ease-in-out 1; }
+.cg-avatar--disappointed, .cg-avatar--declining, .cg-avatar--error { animation: cgAvShake .5s ease-in-out; }
+.cg-avatar--focused { animation: cgAvFocus 2s ease-in-out infinite; }
+.cg-avatar--concerned { animation: cgAvConcern 3s ease-in-out infinite; }
+.cg-avatar--uncertain { animation: cgAvSway 3.2s ease-in-out infinite; }
+.cg-avatar--determined { animation: cgAvLean 2s ease-in-out infinite; }
+.cg-avatar--encouraging { animation: cgAvBob 1.4s ease-in-out infinite; }
 .cg-avatar--impressed { animation: cgAvPop .5s cubic-bezier(.2,.9,.3,1.3) 1; }
 .cg-avatar--relieved { animation: cgAvSettle .8s ease-out 1; }
 .cg-avatar--warning { animation: cgAvShake .52s ease-in-out; }
+.cg-avatar--explaining { animation: cgAvSway 2.5s ease-in-out infinite; }
 .cg-avatar[data-reaction-motion="listen"] { animation: cgAvSettle .5s ease-out 1; }
 .cg-avatar[data-reaction-motion="settle"] { animation: cgAvSettle .5s ease-out 1; }
 .cg-avatar[data-reaction-motion="pop"] { animation: cgAvPop .46s cubic-bezier(.2,.9,.3,1.4) 1; }
@@ -131,8 +135,8 @@ function moodIndex(expression: ExpressionState): number {
     'idle', 'listening', 'thinking', 'curious', 'surprised', 'amused', 'skeptical',
     'negotiating', 'disappointed', 'happy', 'celebrating', 'declining', 'error',
     'focused', 'concerned', 'uncertain', 'determined', 'encouraging', 'impressed',
-    'relieved', 'warning',
-  ].indexOf(expression)
+  'relieved', 'warning', 'excited', 'confident', 'explaining',
+].indexOf(expression)
 }
 
 export function ShopkeeperAvatar({
@@ -358,10 +362,14 @@ export function ShopkeeperAvatar({
         }}
       >
         <span className="cg-av-figure">
-        <svg width={px} height={px} viewBox="0 0 64 64" aria-hidden="true">
+          <svg width={px} height={px} viewBox="0 0 64 64" aria-hidden="true" role="presentation">
           <path d="M8 64c0-12 10-19 24-19s24 7 24 19" fill={character.outfit} />
           <path d="M23 49h18l-3 15H26z" fill={character.apron} opacity="0.95" />
-          <path d="M27 44h10v8c0 3-2 5-5 5s-5-2-5-5z" fill={character.skinShade} />
+          <g fill="none" stroke={character.skinShade} strokeWidth="1.5">
+            <path d="M27 44h10v8c0 3-2 5-5 5s-5-2-5-5z" />
+            <ellipse cx="32" cy="31" rx="17" ry="19" fill={character.skin} />
+            <ellipse cx="32" cy="30" rx="14.5" ry="15.5" fill={character.skin} opacity="0.35" />
+          </g>
           <circle cx="16" cy="33" r="4" fill={character.skin} />
           <circle cx="48" cy="33" r="4" fill={character.skin} />
           <ellipse cx="32" cy="31" rx="17" ry="19" fill={character.skin} />
@@ -436,15 +444,30 @@ export function ShopkeeperAvatar({
                 <path d="M21 26.5q3.5-5 7-1" />
                 <path d="M36 26q3.5-1 7 0" />
               </>
+            ) : expression === 'excited' ? (
+              <>
+                <path d="M21 24q3.5-5 7-1" />
+                <path d="M36 24q3.5-1 7 0" />
+              </>
             ) : sad ? (
               <>
                 <path d="M21 27q3.5 2.5 7 0" />
                 <path d="M36 27q3.5 2.5 7 0" />
               </>
-            ) : expression === 'negotiating' || expression === 'declining' || expression === 'determined' || expression === 'warning' ? (
+            ) : expression === 'negotiating' || expression === 'declining' ? (
               <>
                 <path d="M21 26.5q3.5-1 7 1.5" />
                 <path d="M36 28q3.5-2.5 7-1.5" />
+              </>
+            ) : expression === 'confident' ? (
+              <>
+                <path d="M21 26q3.5 0 7 1" />
+                <path d="M36 26q3.5 0 7-1" />
+              </>
+            ) : expression === 'determined' ? (
+              <>
+                <path d="M21 26q3.5-1 7 1" />
+                <path d="M36 26q3.5-1 7-1" />
               </>
             ) : expression === 'thinking' || expression === 'focused' ? (
               <>
@@ -460,6 +483,11 @@ export function ShopkeeperAvatar({
               <>
                 <path d="M21 25.5q3.5-3.5 7-.5" />
                 <path d="M36 25q3.5-3 7 .5" />
+              </>
+            ) : expression === 'explaining' ? (
+              <>
+                <path d="M21 25q3.5-2 7 0" />
+                <path d="M36 25q3.5-2 7 0" />
               </>
             ) : (
               <>

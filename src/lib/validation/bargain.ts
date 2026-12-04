@@ -102,6 +102,7 @@ export const bargainProductUpsertSchema = z.object({
   isBargainable: z.boolean().optional(),
   approvedSellingPoints: CLAIM_LIST.optional(),
   disallowedClaims: CLAIM_LIST.optional(),
+  merchantFaq: FAQ_LIST.optional(),
 })
 
 export type BargainProductUpsertInput = z.infer<typeof bargainProductUpsertSchema>

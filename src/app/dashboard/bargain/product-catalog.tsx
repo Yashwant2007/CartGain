@@ -17,6 +17,7 @@ import {
   Info,
   Link2,
   X,
+  ListChecks,
   Check,
 } from 'lucide-react'
 
@@ -38,10 +39,15 @@ type CatalogItem = {
     enabled: boolean
     minPrice: number | null
     maxDiscountPercent: number | null
+    approvedSellingPoints?: string[]
+    disallowedClaims?: string[]
+    merchantFaq?: unknown
   }
 }
 
 type ProductFilter = 'all' | 'bargaining' | 'paused'
+
+type FaqDraft = { question: string; answer: string }
 
 const FILTERS: Array<{ id: ProductFilter; label: string }> = [
   { id: 'all', label: 'All products' },
@@ -73,8 +79,12 @@ export function ProductCatalogPanel({
   const [filter, setFilter] = useState<ProductFilter>('all')
   const [busyIds, setBusyIds] = useState<string[]>([])
   const [editingId, setEditingId] = useState<string | null>(null)
+  const [knowledgeId, setKnowledgeId] = useState<string | null>(null)
   const [draftMin, setDraftMin] = useState('')
   const [draftMaxPct, setDraftMaxPct] = useState('')
+  const [draftSelling, setDraftSelling] = useState('')
+  const [draftDisallowed, setDraftDisallowed] = useState('')
+  const [draftFaq, setDraftFaq] = useState<FaqDraft[]>([])
   const [showManual, setShowManual] = useState(false)
   const [manualId, setManualId] = useState('')
   const [manualTitle, setManualTitle] = useState('')
@@ -153,16 +163,20 @@ export function ProductCatalogPanel({
     ])
   }
 
-  function syncCatalogRule(product: SavedOverride) {
+  function syncCatalogRule(product: any) {
     setCatalog(prev => prev.map(it => {
       if (String(it.product.id) !== String(product.shopifyProductId)) return it
       return {
         ...it,
         bargains: {
+          ...it.bargains,
           overrideId: product.id,
           enabled: product.isBargainable,
           minPrice: product.minPrice ?? null,
           maxDiscountPercent: product.maxDiscountPercent ?? null,
+          approvedSellingPoints: Array.isArray(product.approvedSellingPoints) ? product.approvedSellingPoints : it.bargains.approvedSellingPoints,
+          disallowedClaims: Array.isArray(product.disallowedClaims) ? product.disallowedClaims : it.bargains.disallowedClaims,
+          merchantFaq: product.merchantFaq ?? it.bargains.merchantFaq,
         },
       }
     }))
@@ -260,10 +274,24 @@ export function ProductCatalogPanel({
     }
   }
 
+  function parseLines(value: string): string[] {
+    return value.split(/\r?\n|,/).map(s => s.trim()).filter(Boolean).slice(0, 20)
+  }
+  function faqFromUnknown(value: unknown): FaqDraft[] {
+    if (!Array.isArray(value)) return []
+    return value
+      .map((v: any) => ({ question: String(v?.question || '').trim(), answer: String(v?.answer || '').trim() }))
+      .filter(v => v.question && v.answer)
+      .slice(0, 20)
+  }
+
   function startEdit(item: CatalogItem) {
     setEditingId(String(item.product.id))
     setDraftMin(item.bargains.minPrice != null ? String(item.bargains.minPrice) : '')
     setDraftMaxPct(item.bargains.maxDiscountPercent != null ? String(item.bargains.maxDiscountPercent) : '')
+    setDraftSelling((item.bargains.approvedSellingPoints || []).join('\n'))
+    setDraftDisallowed((item.bargains.disallowedClaims || []).join('\n'))
+    setDraftFaq(faqFromUnknown(item.bargains.merchantFaq))
     setTxMsg(null)
   }
 
@@ -280,19 +308,23 @@ export function ProductCatalogPanel({
       if (maxDiscountPercent != null && (!Number.isInteger(maxDiscountPercent) || maxDiscountPercent < 0 || maxDiscountPercent > 100)) {
         throw new Error('Max discount must be a whole number from 0 to 100')
       }
+      const merchantFaq = draftFaq.map(f => ({ question: f.question.trim(), answer: f.answer.trim() })).filter(f => f.question && f.answer).slice(0, 20)
       const product = await upsertProduct({
         shopifyProductId: id,
         productTitle: item.product.title,
         isBargainable: item.bargains.enabled,
         minPrice,
         maxDiscountPercent,
+        approvedSellingPoints: parseLines(draftSelling),
+        disallowedClaims: parseLines(draftDisallowed),
+        merchantFaq,
       })
       syncCatalogRule(product)
       rememberOverride(product)
       setEditingId(null)
-      setTxMsg({ type: 'success', text: `Price rule saved for ${item.product.title}` })
+      setTxMsg({ type: 'success', text: `Product settings saved for ${item.product.title}` })
     } catch (err: any) {
-      setTxMsg({ type: 'error', text: err.message ?? 'Could not save this price rule' })
+      setTxMsg({ type: 'error', text: err.message ?? 'Could not save this product' })
     } finally {
       markBusy(id, false)
     }
@@ -747,8 +779,91 @@ export function ProductCatalogPanel({
                         </div>
                       </div>
                       <p className="mt-2 text-[11px] leading-relaxed text-blue-300/55">
-                        Leave both blank to inherit the global floor. The customer never sees these numbers.
+                        Leave floor fields blank to inherit the global rule. The customer never sees floor numbers.
                       </p>
+
+                      <div className="mt-5 rounded-xl border border-blue-800/40 bg-slate-950/60 p-4 sm:p-5">
+                        <div className="mb-3 flex items-center gap-2">
+                          <ListChecks className="h-5 w-5 text-blue-400" aria-hidden="true" />
+                          <span className="text-sm font-semibold text-blue-200">Product knowledge (used by AI)</span>
+                        </div>
+                        <p className="mb-4 text-[12px] leading-relaxed text-blue-300/60">
+                          Teach the shopkeeper what makes <span className="text-blue-300 font-medium">{item.product.title}</span> special — and what it must never claim. One point per line. Only merchant-vetted facts reach the AI.
+                        </p>
+                        <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                          <div>
+                            <label className="mb-2 block text-[12px] font-medium text-blue-200">Approved selling points</label>
+                            <textarea
+                              value={draftSelling}
+                              onChange={e => setDraftSelling(e.target.value)}
+                              rows={5}
+                              placeholder="e.g. 100% cotton\nMade in India\n30-day exchange\nFree shipping above ₹999"
+                              className="w-full rounded-lg border border-blue-800/40 bg-slate-950 px-3 py-2.5 text-sm text-white placeholder:text-blue-300/30 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                            />
+                            <p className="mt-1.5 text-[10px] text-blue-300/45">Only these merchant-vetted claims reach the AI for this product.</p>
+                          </div>
+                          <div>
+                            <label className="mb-2 block text-[12px] font-medium text-blue-200">Claims the AI must never say</label>
+                            <textarea
+                              value={draftDisallowed}
+                              onChange={e => setDraftDisallowed(e.target.value)}
+                              rows={5}
+                              placeholder="e.g. medical cure\nworld #1 brand\nlimited stock\nbest-selling ever"
+                              className="w-full rounded-lg border border-blue-800/40 bg-slate-950 px-3 py-2.5 text-sm text-white placeholder:text-blue-300/30 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                            />
+                            <p className="mt-1.5 text-[10px] text-blue-300/45">These phrases are scrubbed from this product context entirely.</p>
+                          </div>
+                        </div>
+                        <div className="mt-5 space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <label className="text-[12px] font-medium text-blue-200">Product FAQ</label>
+                            <button
+                              type="button"
+                              onClick={() => setDraftFaq(prev => [...prev, { question: '', answer: '' }].slice(0, 20))}
+                              className="inline-flex items-center gap-1 rounded-lg border border-blue-700/50 bg-blue-900/30 px-2.5 py-1 text-xs font-medium text-blue-200 transition hover:border-blue-500 hover:bg-blue-900/50 hover:text-white"
+                            >
+                              <Plus className="h-3.5 w-3.5" aria-hidden="true" /> Add Q&amp;A
+                            </button>
+                          </div>
+                          {draftFaq.length === 0 ? (
+                              <p className="mt-2 rounded-lg border border-dashed border-blue-800/40 px-3 py-3 text-center text-[12px] text-blue-300/50">
+                                No product FAQ yet. Add one so the shopkeeper answers product questions confidently.
+                              </p>
+                          ) : (
+                            <div className="mt-2 space-y-2">
+                              {draftFaq.map((faq, idx) => (
+                                <div
+                                  key={idx}
+                                  className="grid gap-2 rounded-lg border border-blue-800/30 bg-slate-950/60 p-2.5 sm:grid-cols-[1fr_1.4fr_auto] sm:items-start"
+                                >
+                                  <input
+                                    value={faq.question}
+                                    onChange={e => setDraftFaq(prev => prev.map((f, i) => i === idx ? { ...f, question: e.target.value } : f))}
+                                    placeholder="Question (e.g. Is shipping free?)"
+                                    className="w-full rounded-md border border-blue-800/40 bg-slate-950 px-2.5 py-2 text-sm text-white placeholder:text-blue-300/30 focus:border-blue-500 focus:outline-none"
+                                  />
+                                  <div className="flex gap-2">
+                                    <input
+                                      value={faq.answer}
+                                      onChange={e => setDraftFaq(prev => prev.map((f, i) => i === idx ? { ...f, answer: e.target.value } : f))}
+                                      placeholder="Approved answer, exactly as the AI may say it"
+                                      className="w-full rounded-md border border-blue-800/40 bg-slate-950 px-2.5 py-2 text-sm text-white placeholder:text-blue-300/30 focus:border-blue-500 focus:outline-none"
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => setDraftFaq(prev => prev.filter((_, i) => i !== idx))}
+                                      className="rounded-md px-2 text-blue-300/60 hover:bg-slate-800 hover:text-red-300" aria-label="Remove FAQ"
+                                    >
+                                      <X className="h-3.5 w-3.5" />
+                                    </button>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
                       <div className="mt-3 flex flex-wrap items-center gap-2">
                         <button
                           onClick={() => void saveEdit(item)}
@@ -756,7 +871,7 @@ export function ProductCatalogPanel({
                           className={`${ROW_BTN} bg-emerald-600 text-white hover:bg-emerald-500`}
                         >
                           {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
-                          Save rule
+                          Save product settings
                         </button>
                         <button
                           onClick={() => setEditingId(null)}

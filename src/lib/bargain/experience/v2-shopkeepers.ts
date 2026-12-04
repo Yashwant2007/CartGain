@@ -64,6 +64,9 @@ const CELL_BY_EXPRESSION: Record<ExpressionState, V2ExpressionCell> = {
   impressed: 'celebrating',
   relieved: 'celebrating',
   warning: 'countering',
+  excited: 'countering',
+  confident: 'thinking',
+  explaining: 'thinking',
 }
 
 export const V2_CELL_POSITIONS: Record<V2ExpressionCell, string> = {

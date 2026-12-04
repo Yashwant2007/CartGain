@@ -55,6 +55,8 @@ interface Props {
   compact?: boolean
   /** Side-rail rendering used by the bargain chat so the conversation owns the height. */
   side?: boolean
+  /** Optional compact price/status line shown under the avatar. */
+  meta?: string
   onUnavailable?: () => void
 }
 
@@ -68,13 +70,16 @@ const STAGE_CSS = `
   overflow: hidden;
   flex-shrink: 0;
   width: 100%;
-  height: 204px;
-  min-height: 204px;
+  min-height: 180px;
+  height: auto;
   border-bottom: 1px solid #eef2f7;
   pointer-events: none;
   background:
     radial-gradient(circle at 18% 50%, rgba(20,184,166,0.12), transparent 34%),
     linear-gradient(90deg, #f7fbfc 0%, #ffffff 70%);
+}
+.cg-stage.cg-stage--side {
+  min-height: 0;
 }
 .cg-stage::before {
   content: "";
@@ -195,6 +200,21 @@ const STAGE_CSS = `
   -webkit-line-clamp: 2;
   animation: cgStageSpeak .3s ease-out 1;
 }
+.cg-stage-meta {
+  margin-top: 6px;
+  font-size: 11px;
+  line-height: 1.35;
+  font-weight: 700;
+  color: #4338ca;
+  background: #eef2ff;
+  border: 1px solid #c7d2fe;
+  border-radius: 999px;
+  padding: 4px 8px;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .cg-stage[data-character-style="minimal"] .cg-stage-line { color: #64748b; font-size: 11.5px; }
 .cg-stage-unavailable {
   width: 100%;
@@ -306,7 +326,7 @@ const STAGE_CSS = `
     transform-origin: top center;
     margin: -4px 0 -30px;
   }
-  .cg-stage.cg-stage--side .cg-stage-copy { display: none; }
+  .cg-stage.cg-stage--side .cg-stage-copy { display: flex; }
 }
 @container cgwidget (max-width: 520px) {
   .cg-stage.cg-stage--side { width: 140px; padding: 8px 0; }
@@ -327,13 +347,13 @@ const STAGE_CSS = `
 export default function ShopkeeperStage({
   personality,
   expression,
-  state,
-  event,
-  eventSequence,
+  state = 'idle',
+  event = 'idle',
+  eventSequence = 0,
   eventContext,
   gesture = 'rest',
-  position = 'conversation',
   reaction = null,
+  position = 'conversation',
   avatarVariant,
   characterStyle = 'signature',
   essentialMotionOnly = false,
@@ -342,13 +362,14 @@ export default function ShopkeeperStage({
   line,
   motionEnabled = true,
   gaze = null,
-  enable3D = false,
+  enable3D = true,
+  targetRef = null,
+  forbiddenRefs = [],
   showUnavailable = false,
   compact = false,
   side = false,
+  meta,
   onUnavailable,
-  targetRef = null,
-  forbiddenRefs = [],
 }: Props) {
   const descriptor = POSITION_DESCRIPTORS[position] ?? POSITION_DESCRIPTORS.conversation
   const [webglAvailable, setWebglAvailable] = useState(true)
@@ -457,6 +478,7 @@ export default function ShopkeeperStage({
           <span className="cg-stage-status">{status}</span>
         </div>
         <span className="cg-stage-line">{line}</span>
+        {meta ? <span className="cg-stage-meta">{meta}</span> : null}
       </div>
     </div>
   )

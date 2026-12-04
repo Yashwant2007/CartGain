@@ -20,7 +20,7 @@ const t = (key: UiKey) => key
 
 describe('BargainPrimitives (critical storefront UI flows)', () => {
   it('renders a customer offer bubble with the price emphasized', () => {
-    render(
+    const { container } = render(
       <MessageBubble
         m={{ id: 'c1', role: 'customer', content: 'How about 450?', offeredPrice: 450, createdAt: 't' }}
         t={t}
@@ -30,7 +30,7 @@ describe('BargainPrimitives (critical storefront UI flows)', () => {
       />,
     )
     expect(screen.getByText('How about 450?')).toBeTruthy()
-    expect(screen.getByText('₹450')).toBeTruthy()
+    expect(container.textContent).toContain('₹450')
   })
 
   it('keeps delivery status accessible without adding a standalone Delivered line', () => {
@@ -64,7 +64,7 @@ describe('BargainPrimitives (critical storefront UI flows)', () => {
 
   it('labels a final AI counter as a FINAL OFFER (floor reached)', () => {
     const key = 'finalOffer'
-    render(
+    const { container } = render(
       <MessageBubble
         m={{ id: 'a1', role: 'ai', content: 'This is the best I can do', offeredPrice: 480, createdAt: 't' }}
         t={t}
@@ -73,8 +73,8 @@ describe('BargainPrimitives (critical storefront UI flows)', () => {
         isFinal
       />,
     )
-    expect(screen.getByText(key)).toBeTruthy()
-    expect(screen.getByText('₹480')).toBeTruthy()
+    expect(screen.getByText(/finalOffer/)).toBeTruthy()
+    expect(container.textContent).toContain('₹480')
   })
 
   it('never renders a floor/price the server did not send (no offeredPrice → no price chip)', () => {

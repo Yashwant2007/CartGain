@@ -619,50 +619,50 @@ void fetchConfig()
                   </button>
                 </ConfigCard>
 
-                {/* Product knowledge */}
+                {/* Brand knowledge */}
                 <ConfigCard
                   className="lg:col-span-2"
                   icon={ListChecks}
-                  title="Product knowledge"
-                  description="Teach the AI what it may say about your products — and what it must never repeat."
+                  title="Brand knowledge"
+                  description="Teach the AI what your brand stands for — selling points it can confidently share and claims it must never repeat. These apply across all your products."
                 >
                   <div className="grid gap-4 sm:grid-cols-2">
                     <Field
                       label="Approved selling points"
-                      hint="One per line. Only these merchant-vetted claims reach the AI."
+                      hint="One per line. These brand-level claims reach the AI for every product."
                     >
                       <textarea
                         rows={5}
                         value={(configForm.approvedSellingPoints ?? []).join('\n')}
                         onChange={e => setConfigForm({ ...configForm, approvedSellingPoints: e.target.value.split('\n').map(s => s.trim()).filter(Boolean) })}
                         className={CONTROL_CLS}
-                        placeholder={'machine-washable\n7-day replacement warranty'}
+                        placeholder={'100% cotton\nHandmade in India\n7-day replacement warranty'}
                       />
                     </Field>
                     <Field
                       label="Claims the AI must never repeat"
-                      hint="One per line. These phrases are scrubbed from product context entirely."
+                      hint="One per line. These phrases are scrubbed from every product context entirely."
                     >
                       <textarea
                         rows={5}
                         value={(configForm.disallowedClaims ?? []).join('\n')}
                         onChange={e => setConfigForm({ ...configForm, disallowedClaims: e.target.value.split('\n').map(s => s.trim()).filter(Boolean) })}
                         className={CONTROL_CLS}
-                        placeholder={'cures skin problems\nworld #1 brand'}
+                        placeholder={'cures skin problems\nworld #1 brand\nbest-selling ever'}
                       />
                     </Field>
                   </div>
 
-                  {/* Merchant-approved FAQ / answer bank */}
+                  {/* Merchant-approved brand FAQ / answer bank */}
                   <div className="mt-4 rounded-xl border border-blue-800/30 bg-slate-950/40 p-4">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 text-sm font-medium text-blue-200">
                           <HelpCircle className="h-4 w-4 text-blue-400" aria-hidden="true" />
-                          Answer bank (FAQ)
+                          Brand answer bank (FAQ)
                         </div>
                         <p className="mt-1 text-sm text-blue-300/60">
-                          Answers the AI may give word-for-word when a shopper asks. It answers only from these and never invents beyond them.
+                          Answers the AI may give word-for-word when a shopper asks about your brand. It answers only from these and never invents beyond them.
                         </p>
                       </div>
                       <button
@@ -681,7 +681,7 @@ void fetchConfig()
 
                     {(configForm.merchantFaq ?? []).length === 0 ? (
                       <p className="mt-3 rounded-lg border border-dashed border-blue-800/40 px-3 py-4 text-center text-sm text-blue-300/50">
-                        No approved answers yet. Add one so the shopkeeper can answer common questions confidently.
+                        No brand FAQ yet. Add one so the shopkeeper can answer brand questions confidently.
                       </p>
                     ) : (
                       <div className="mt-3 space-y-3">
@@ -694,20 +694,20 @@ void fetchConfig()
                               type="text"
                               value={faq.question}
                               maxLength={160}
-                              aria-label={`FAQ ${index + 1} question`}
+                              aria-label={`Brand FAQ ${index + 1} question`}
                               onChange={e => {
                                 const next = [...(configForm.merchantFaq ?? [])]
                                 next[index] = { ...next[index], question: e.target.value }
                                 setConfigForm({ ...configForm, merchantFaq: next })
                               }}
-                              placeholder="Question (e.g. Is it good for oily skin?)"
+                              placeholder="Question (e.g. What is your return policy?)"
                               className={CONTROL_CLS}
                             />
                             <textarea
                               rows={2}
                               value={faq.answer}
                               maxLength={500}
-                              aria-label={`FAQ ${index + 1} answer`}
+                              aria-label={`Brand FAQ ${index + 1} answer`}
                               onChange={e => {
                                 const next = [...(configForm.merchantFaq ?? [])]
                                 next[index] = { ...next[index], answer: e.target.value }
@@ -718,7 +718,7 @@ void fetchConfig()
                             />
                             <button
                               type="button"
-                              aria-label={`Remove FAQ ${index + 1}`}
+                              aria-label={`Remove Brand FAQ ${index + 1}`}
                               onClick={() =>
                                 setConfigForm({
                                   ...configForm,

@@ -51,6 +51,8 @@ export async function GET(request: NextRequest) {
       assertiveness: ASSERTIVENESS_LEVELS,
       presets: VOICE_PRESETS,
     },
+    brandFaq: settings.brandFaq,
+    brandSellingPoints: settings.brandSellingPoints,
   })
 }
 
@@ -89,6 +91,8 @@ export async function PUT(request: NextRequest) {
     bannedPhrases: body?.bannedPhrases,
     approvedPhrases: body?.approvedPhrases,
     signOff: body?.signOff,
+    brandFaq: body?.brandFaq,
+    brandSellingPoints: body?.brandSellingPoints,
     quietHoursStart: body?.quietHoursStart,
     quietHoursEnd: body?.quietHoursEnd,
   }
@@ -108,6 +112,8 @@ export async function PUT(request: NextRequest) {
     userId: session.user.id,
     persona: saved.persona,
     bannedPhraseCount: saved.bannedPhrases.length,
+    brandFaqCount: saved.brandFaq?.length,
+    brandSellingPointsCount: saved.brandSellingPoints?.length,
   })
 
   return NextResponse.json(saved)

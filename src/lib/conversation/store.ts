@@ -5,7 +5,7 @@
  * UI and by tests) never imports Prisma.
  */
 import prisma from '@/lib/db'
-import { BrandVoice, resolveVoice } from './voice'
+import { BrandVoice, resolveVoice, DEFAULT_VOICE } from './voice'
 
 type VoiceRow = {
   persona: string
@@ -17,6 +17,8 @@ type VoiceRow = {
   bannedPhrases: string[]
   approvedPhrases: string[]
   signOff: string | null
+  brandFaq: string // JSON string
+  brandSellingPoints: string // JSON string
   quietHoursStart: number | null
   quietHoursEnd: number | null
 }
@@ -48,6 +50,8 @@ export async function loadStoreVoice(storeId: string): Promise<BrandVoice> {
       bannedPhrases: true,
       approvedPhrases: true,
       signOff: true,
+      brandFaq: true,
+      brandSellingPoints: true,
       quietHoursStart: true,
       quietHoursEnd: true,
     },
@@ -63,6 +67,8 @@ export async function loadStoreVoice(storeId: string): Promise<BrandVoice> {
     bannedPhrases: row.bannedPhrases,
     approvedPhrases: row.approvedPhrases,
     signOff: row.signOff ?? undefined,
+    brandFaq: row.brandFaq ? JSON.parse(row.brandFaq as string) : DEFAULT_VOICE.brandFaq,
+    brandSellingPoints: row.brandSellingPoints ? (row.brandSellingPoints as string).split(',') : DEFAULT_VOICE.brandSellingPoints,
   })
 }
 
@@ -107,6 +113,8 @@ export async function saveStoreVoice(storeId: string, input: Partial<BrandVoice>
     bannedPhrases: voice.bannedPhrases,
     approvedPhrases: voice.approvedPhrases,
     signOff: voice.signOff ?? null,
+    brandFaq: JSON.stringify(voice.brandFaq ?? []),
+    brandSellingPoints: voice.brandSellingPoints?.join(',') ?? '',
     quietHoursStart,
     quietHoursEnd,
   }

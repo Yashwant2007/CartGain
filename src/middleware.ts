@@ -215,6 +215,15 @@ export default async function middleware(
     const response = NextResponse.next()
     clearStaleCookies(response.headers)
     if (embedHeaders) withRequestHeaders(response, embedHeaders)
+    // Preserve ?shop= and ?host= params so App Bridge can load on the sign-in page
+    const shop = req.nextUrl.searchParams.get('shop')
+    const host = req.nextUrl.searchParams.get('host')
+    if (shop && /\.myshopify\.com$/i.test(shop)) {
+      const url = new URL(response.headers.get('location') || '/login', req.url)
+      url.searchParams.set('shop', shop)
+      if (host) url.searchParams.set('host', host)
+      response.headers.set('location', url.toString())
+    }
     return response
   }
 

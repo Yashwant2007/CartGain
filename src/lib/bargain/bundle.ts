@@ -149,9 +149,56 @@ export function allocateDiscount(items: BundleItem[], offerTotal: number): Alloc
 }
 
 /** A short, honest sentence describing the bundle (for the AI reply / widget). */
-export function bundleSummary(items: BundleItem[], currencySymbol: string): string {
+export function bundleSummary(items: { title: string; quantity: number }[], currencySymbol: string): string {
   const names = items.map((it) => (it.quantity > 1 ? `${it.quantity}× ${it.title}` : it.title))
   if (names.length === 2) return `${names[0]} + ${names[1]}`
   if (names.length > 2) return `${names.slice(0, -1).join(', ')} + ${names[names.length - 1]}`
   return names[0] ?? `${currencySymbol}0`
+}
+
+export type BundlePersona = 'friendly_shopkeeper' | 'strict_negotiator' | 'playful_friend'
+
+function stableHash(s: string): number {
+  let h = 0
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0
+  return h
+}
+
+function pickFrom<T>(pool: T[], seed: string): T {
+  return pool[stableHash(seed) % pool.length]
+}
+
+/** Persona-aware, conversational bundle reply. Never mentions floors; only the
+ *  publicly verifiable list total, offer total and discount percent. */
+export function bundleReply(
+  items: { title: string; quantity: number }[],
+  quote: { listTotal: number; offerTotal: number; discountPercent: number },
+  currencySymbol: string,
+  persona: BundlePersona,
+): string {
+  const names = bundleSummary(items, currencySymbol)
+  const list = `${currencySymbol}${quote.listTotal.toFixed(2)}`
+  const offer = `${currencySymbol}${quote.offerTotal.toFixed(2)}`
+  const saving = `${currencySymbol}${(quote.listTotal - quote.offerTotal).toFixed(2)}`
+  const pct = quote.discountPercent
+  const seed = `${names}|${list}|${offer}|${persona}`
+
+  const strict = [
+    `Bundle for ${names}: ${offer} (was ${list}). That's ${pct}% off — take it or leave it.`,
+    `${names} together at ${offer}. No negotiation on bundles — this is my best bundle price.`,
+    `${offer} for ${names}, listed at ${list}. Final.`,
+  ]
+  const playful = [
+    `Bundle alert ?? ${names} for ${offer} instead of ${list} — you save ${saving}. Want me to lock it in?`,
+    `Hey, grab ${names} as a bundle for ${offer} — that's ${pct}% off the listed ${list}. Deal? ??`,
+    `Bundle hack: ${names} for ${offer}, not ${list}. You keep ${saving}. Shall I make it official?`,
+  ]
+  const friendly = [
+    `I can do ${names} as a bundle for ${offer} — that's ${pct}% off the listed ${list}. Shall we wrap it up?`,
+    `How about ${names} together for ${offer}? You save ${saving} off the listed ${list}. Works for you?`,
+    `Bundle price: ${offer} for ${names} (listed at ${list}). You save ${saving}. Want me to lock it?`,
+  ]
+
+  const pool = persona === 'strict_negotiator' ? strict : persona === 'playful_friend' ? playful : friendly
+  return pickFrom(pool, seed)
 }

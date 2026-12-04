@@ -98,6 +98,18 @@ describe('/api/bargain/products/catalog for WooCommerce', () => {
       enabled: false,
       minPrice: 40,
       maxDiscountPercent: 25,
+      approvedSellingPoints: [],
+      disallowedClaims: [],
+      merchantFaq: [],
+    })
+    expect(body.products[1].bargains).toEqual({
+      overrideId: null,
+      enabled: true,
+      minPrice: null,
+      maxDiscountPercent: null,
+      approvedSellingPoints: [],
+      disallowedClaims: [],
+      merchantFaq: [],
     })
     expect(body.products[1].bargains.enabled).toBe(true)
     expect(fetchShopifyProducts).not.toHaveBeenCalled()

@@ -53,8 +53,6 @@ import {
   ChatSkeleton,
   GoalStrip,
   MessageBubble,
-  PriceBreakdown,
-  PriceRail,
   ProductContextCard,
   ProductThumb,
   RoundMeter,
@@ -1902,17 +1900,6 @@ export default function BargainWidget({
           {/* ── Today's goal: real server progress (public projection) ── */}
           <GoalStrip goal={goal} currencySymbol={currencySymbol} t={t} />
 
-          {/* ── Price progress rail: listed → best on the table ── */}
-          {showPriceRail && (
-            <PriceRail
-              currencySymbol={currencySymbol}
-              listedPrice={livePrice}
-              bestCounter={lastCounter}
-              bestCustomerOffer={bestCustomerOffer}
-              t={t}
-            />
-          )}
-
           {/* ── Conversation shell: the shopkeeper stands beside the chat so
               the message list keeps the full panel height instead of spending
               ~204px on a top banner. The composer stays full-width below. ── */}
@@ -1935,6 +1922,9 @@ export default function BargainWidget({
                 name={shopkeeperName}
                 status={t('shopkeeperOnline')}
                 line={stageLine}
+                meta={shippingInfo
+                  ? `${currencySymbol}${(lastCounter ?? livePrice).toLocaleString('en-IN', { maximumFractionDigits: 2 })} · ${shippingInfo.freeShipping ? 'Free shipping' : `${currencySymbol}${shippingInfo.shippingCost.toLocaleString('en-IN', { maximumFractionDigits: 2 })} shipping`}`
+                  : `${currencySymbol}${(lastCounter ?? livePrice).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`}
                 motionEnabled={experience?.motionEnabled !== false}
                 gaze={gaze}
                 targetRef={scrollRef}
@@ -1968,6 +1958,7 @@ export default function BargainWidget({
             {activeTab === 'info' && (
               <BargainOfferSummary
                 originalPrice={livePrice}
+                listedPrice={livePrice}
                 finalPrice={finalPrice}
                 lastCounter={lastCounter}
                 currencySymbol={currencySymbol}
@@ -2008,19 +1999,7 @@ export default function BargainWidget({
                />
             ))}
 
-                {(shippingInfo || paymentInfo) && (
-                  <div style={{ alignSelf: 'flex-start', width: '100%', animation: 'cgMsgIn 0.2s ease-out' }}>
-                    <PriceBreakdown
-                      t={t}
-                      currencySymbol={currencySymbol}
-                      listedPrice={livePrice}
-                      currentPrice={decision === 'accept' ? finalPrice : lastCounter}
-                      priceLabel={decision === 'accept' ? 'yourFinalPrice' : floorReached ? 'finalOffer' : 'counterOffer'}
-                      shipping={shippingInfo}
-                      payment={paymentInfo}
-                    />
-                  </div>
-                )}
+
 
                 {/* AI thinking indicator */}
                 {thinkingVisible && <TypingIndicator personaChip={personaChip} t={t} showSender={!avatarEnabled} />}
@@ -2607,12 +2586,15 @@ export default function BargainWidget({
         .cartgain-bargain .cg-composer-prompt { display: flex; align-items: center; gap: 8px; min-height: 32px }
         .cartgain-bargain .cg-name-price-btn { min-height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid #c7d2fe; background: #eef2ff; color: #4338ca; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px }
         .cartgain-bargain .cg-composer-prompt > span { color: var(--cg-muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-        @container cgwidget (max-width: 520px) {
-          .cartgain-bargain .cg-product-strip { padding: 8px 12px 0 }
-          .cartgain-bargain .cg-conversation-shell > .cg-stage.cg-stage--side { display: none }
-          .cartgain-bargain .cg-composer-prompt > span { display: none }
-          .cartgain-bargain .cg-name-price-btn { width: 100%; min-height: 38px; justify-content: center }
-        }
+          @container cgwidget (max-width: 520px) {
+            .cartgain-bargain .cg-product-strip { padding: 8px 12px 0 }
+            .cartgain-bargain .cg-conversation-shell > .cg-stage.cg-stage--side { min-width: 140px; display: flex; }
+            @media (max-width: 520px) {
+              .cartgain-bargain .cg-conversation-shell > .cg-stage.cg-stage--side { min-width: 120px; }
+            }
+            .cartgain-bargain .cg-composer-prompt > span { display: none }
+            .cartgain-bargain .cg-name-price-btn { width: 100%; min-height: 38px; justify-content: center }
+          }
         .cartgain-bargain ::-webkit-scrollbar { width: 6px }
         .cartgain-bargain ::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 3px }
         .cartgain-bargain button:focus-visible,

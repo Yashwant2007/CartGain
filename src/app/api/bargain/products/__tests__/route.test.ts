@@ -61,6 +61,9 @@ describe('/api/bargain/products/catalog', () => {
       enabled: false,
       minPrice: 20,
       maxDiscountPercent: 30,
+      approvedSellingPoints: [],
+      disallowedClaims: [],
+      merchantFaq: [],
     })
     expect(body.savedOverrides).toEqual([
       expect.objectContaining({ id: 'override-1', shopifyProductId: '123', isBargainable: false }),

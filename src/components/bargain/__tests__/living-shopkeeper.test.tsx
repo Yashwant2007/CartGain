@@ -302,6 +302,7 @@ describe('living shopkeeper stage', () => {
         name="Buddy"
         status="Online"
         line=""
+        enable3D={false}
       />,
     )
     expect(container.querySelector('.cg-avatar, .cg-sa')).toBeNull()

@@ -25,6 +25,9 @@ export const EXPRESSION_STATES = [
   'impressed',
   'relieved',
   'warning',
+  'excited',
+  'confident',
+  'explaining',
 ] as const
 
 export type ExpressionState = (typeof EXPRESSION_STATES)[number]

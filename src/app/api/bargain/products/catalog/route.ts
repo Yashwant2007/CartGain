@@ -91,8 +91,11 @@ export async function GET(request: NextRequest) {
                 enabled: override.isBargainable,
                 minPrice: override.minPrice,
                 maxDiscountPercent: override.maxDiscountPercent,
+                approvedSellingPoints: (override.approvedSellingPoints as string[] | null) ?? [],
+                disallowedClaims: (override.disallowedClaims as string[] | null) ?? [],
+                merchantFaq: override.merchantFaq ?? [],
               }
-            : { overrideId: null, enabled: true, minPrice: null, maxDiscountPercent: null },
+            : { overrideId: null, enabled: true, minPrice: null, maxDiscountPercent: null, approvedSellingPoints: [], disallowedClaims: [], merchantFaq: [] },
         }
       })
       const seen = new Set(merged.map((entry) => entry.product.id))
@@ -166,7 +169,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Merge overrides into the fetched catalog for quick status/floor display.
-    const overrideMap = new Map<string, { id: string; minPrice: number | null; minProfitPercent: number | null; maxDiscountPercent: number | null; isBargainable: boolean; productTitle: string | null }>()
+    const overrideMap = new Map<string, { id: string; minPrice: number | null; minProfitPercent: number | null; maxDiscountPercent: number | null; isBargainable: boolean; productTitle: string | null; approvedSellingPoints: string[]; disallowedClaims: string[]; merchantFaq: unknown }>()
     const overrides = await prisma.bargainProduct.findMany({
       where: { storeId },
       orderBy: { updatedAt: 'desc' },
@@ -179,6 +182,9 @@ export async function GET(request: NextRequest) {
         maxDiscountPercent: o.maxDiscountPercent,
         isBargainable: o.isBargainable,
         productTitle: o.productTitle,
+        approvedSellingPoints: (o.approvedSellingPoints as string[] | null) ?? [],
+        disallowedClaims: (o.disallowedClaims as string[] | null) ?? [],
+        merchantFaq: o.merchantFaq ?? [],
       })
     }
 
@@ -189,6 +195,9 @@ export async function GET(request: NextRequest) {
         enabled: boolean
         minPrice: number | null
         maxDiscountPercent: number | null
+        approvedSellingPoints: string[]
+        disallowedClaims: string[]
+        merchantFaq: unknown
       }
     }
     const merged: Merged[] = []
@@ -205,8 +214,11 @@ export async function GET(request: NextRequest) {
               enabled: ov.isBargainable,
               minPrice: ov.minPrice,
               maxDiscountPercent: ov.maxDiscountPercent,
+              approvedSellingPoints: ov.approvedSellingPoints,
+              disallowedClaims: ov.disallowedClaims,
+              merchantFaq: ov.merchantFaq,
             }
-          : { overrideId: null, enabled: true, minPrice: null, maxDiscountPercent: null },
+          : { overrideId: null, enabled: true, minPrice: null, maxDiscountPercent: null, approvedSellingPoints: [], disallowedClaims: [], merchantFaq: [] },
       })
     }
 

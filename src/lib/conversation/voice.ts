@@ -32,6 +32,10 @@ export type BrandVoice = {
   approvedPhrases: string[]
   /** Optional sign-off appended to email copy. */
   signOff?: string
+  /** Brand FAQ entries the AI may use word-for-word. */
+  brandFaq: { question: string; answer: string }[]
+  /** Brand-approved selling points the AI may reference. */
+  brandSellingPoints: string[]
 }
 
 export const VOICE_PERSONAS: VoicePersona[] = ['friendly', 'premium', 'playful', 'minimal', 'expert']
@@ -50,30 +54,40 @@ export const VOICE_PRESETS: Record<VoicePersona, Omit<BrandVoice, 'persona' | 'b
     humorLevel: 'light',
     messageLength: 'medium',
     assertiveness: 'balanced',
+    brandFaq: [{ question: '', answer: '' }],
+    brandSellingPoints: [],
   },
   premium: {
     emojiIntensity: 'subtle',
     humorLevel: 'none',
     messageLength: 'short',
     assertiveness: 'balanced',
+    brandFaq: [{ question: '', answer: '' }],
+    brandSellingPoints: [],
   },
   playful: {
     emojiIntensity: 'playful',
     humorLevel: 'playful',
     messageLength: 'short',
     assertiveness: 'balanced',
+    brandFaq: [{ question: '', answer: '' }],
+    brandSellingPoints: [],
   },
   minimal: {
     emojiIntensity: 'off',
     humorLevel: 'none',
     messageLength: 'short',
     assertiveness: 'direct',
+    brandFaq: [{ question: '', answer: '' }],
+    brandSellingPoints: [],
   },
   expert: {
     emojiIntensity: 'off',
     humorLevel: 'none',
     messageLength: 'long',
     assertiveness: 'soft',
+    brandFaq: [{ question: '', answer: '' }],
+    brandSellingPoints: [],
   },
 }
 
@@ -124,6 +138,11 @@ export function resolveVoice(input?: Partial<BrandVoice> | null): BrandVoice {
     signOff: typeof input?.signOff === 'string' && input.signOff.trim()
       ? input.signOff.trim().slice(0, 120)
       : undefined,
+    brandFaq: input?.brandFaq?.map((f: { question?: string; answer?: string }) => ({
+      question: f.question || '',
+      answer: f.answer || '',
+    })) ?? DEFAULT_VOICE.brandFaq,
+    brandSellingPoints: input?.brandSellingPoints ?? DEFAULT_VOICE.brandSellingPoints,
   }
 }
 
@@ -195,6 +214,12 @@ export function voicePromptBlock(voice: BrandVoice): string {
   }
   if (voice.language && voice.language !== 'auto') {
     parts.push(`Write in this language: ${voice.language}.`)
+  }
+  if (voice.brandFaq && voice.brandFaq.length > 0) {
+    parts.push(`BRAND FAQ: the AI may use these word-for-word answers: ${voice.brandFaq.map((f) => `"${f.answer}"`).join('; ')}.`)
+  }
+  if (voice.brandSellingPoints && voice.brandSellingPoints.length > 0) {
+    parts.push(`BRAND SELLING POINTS: ${voice.brandSellingPoints.join(', ')}.`)
   }
   parts.push(
     'NEVER claim to be a human, a specific employee, or to have taken an action you did not take. ' +

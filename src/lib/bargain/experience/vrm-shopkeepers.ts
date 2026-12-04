@@ -83,6 +83,9 @@ const EXPRESSION_PRESETS: Record<ExpressionState, VrmPreset> = {
   impressed: 'happy',
   relieved: 'relaxed',
   warning: 'angry',
+  excited: 'happy',
+  confident: 'neutral',
+  explaining: 'surprised',
 }
 
 export function vrmPresetForExpression(expression: ExpressionState): VrmPreset {

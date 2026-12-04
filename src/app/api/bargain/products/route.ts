@@ -92,9 +92,10 @@ export async function POST(request: NextRequest) {
           shopifyProductId: data.shopifyProductId,
         },
       },
-      create: { storeId, ...data },
+      create: { storeId, ...data, merchantFaq: data.merchantFaq as any },
       update: {
         ...data,
+        merchantFaq: data.merchantFaq as any,
         shopifyProductId: undefined, // unique key — don't update
       },
     })
@@ -142,8 +143,8 @@ export async function PUT(request: NextRequest) {
             shopifyProductId: p.shopifyProductId,
           },
         },
-        create: { storeId, ...p },
-        update: { ...p, shopifyProductId: undefined },
+        create: { storeId, ...p, merchantFaq: p.merchantFaq as any },
+        update: { ...p, merchantFaq: p.merchantFaq as any, shopifyProductId: undefined },
       })
     )
 

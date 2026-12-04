@@ -50,7 +50,7 @@ export async function getAuthContext(req: NextRequest) {
       }
     }
   } catch {
-    // ignore
+    // ignore - fall through to NextAuth session
   }
 
   // 2) Normal NextAuth session (website login / partitioned iframe cookie).
@@ -72,7 +72,33 @@ export async function getAuthContext(req: NextRequest) {
           orderBy: { createdAt: 'asc' },
           select: { id: true, domain: true, platform: true },
         })
-        return { type: 'nextauth' as const, user, store }
+        if (store) {
+          return { type: 'nextauth' as const, user, store }
+        }
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  // 3) Fallback: try to resolve store from URL query param (?shop=)
+  // This handles cases where the App Bridge didn't load but the URL has
+  // the shop parameter from Shopify admin iframe.
+  try {
+    const shop = req.nextUrl.searchParams.get('shop')
+    if (shop && /\.myshopify\.com$/i.test(shop)) {
+      const store = await prisma.store.findFirst({
+        where: { domain: { equals: shop, mode: 'insensitive' }, platform: 'shopify' },
+        select: { id: true, userId: true, domain: true },
+      })
+      if (store?.userId) {
+        const user = await prisma.user.findUnique({
+          where: { id: store.userId },
+          select: { id: true, email: true, name: true },
+        })
+        if (user) {
+          return { type: 'url-shop' as const, user, store, shop }
+        }
       }
     }
   } catch {

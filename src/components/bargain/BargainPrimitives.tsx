@@ -113,36 +113,41 @@ export function MessageBubble({ m, t, currencySymbol, personaChip, isFinal, show
     ? t('counterOffer')
     : ''
 
+  const avatarInit = isCustomer
+    ? 'ℹ'
+    : personaChip ? personaChip.label.charAt(0) : t('assistant').charAt(0)
+
   return (
     <div
       style={{
         alignSelf: isCustomer ? 'flex-end' : 'flex-start',
         maxWidth: isCustomer ? '90%' : '88%',
-        animation: 'cgMsgIn 0.18s ease-out',
+        animation: 'cgMsgIn 0.22s cubic-bezier(0.34,1.56,0.64,1) ease-out',
+        borderRadius: isCustomer ? '16px 16px 4px 16px' : '16px 16px 16px 4px',
       }}
     >
       {!isCustomer && showSender && (
         <div style={{
-          fontSize: 13,
-          fontWeight: 700,
-          color: '#334155',
-          marginBottom: 3,
-          paddingLeft: 2,
+          fontSize: 12,
+          fontWeight: 600,
+          color: '#475569',
+          marginBottom: 2,
+          paddingLeft: 3,
           display: 'flex',
           alignItems: 'center',
-          gap: 6,
+          gap: 5,
         }}>
           <span style={{
-            width: 18, height: 18, borderRadius: '50%', flexShrink: 0,
+            width: 16, height: 16, borderRadius: '50%', flexShrink: 0,
             background: m.role === 'ai' ? 'linear-gradient(135deg,#818cf8,#4f46e5)' : '#e2e8f0',
             color: m.role === 'ai' ? '#ffffff' : '#475569',
             display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
           }}>
-            <span style={{ fontSize: 10, lineHeight: 1 }}>
-              {m.role === 'ai' ? (personaChip ? personaChip.label.charAt(0) : t('assistant').charAt(0)) : 'ℹ'}
+            <span style={{ fontSize: 9, lineHeight: 1 }}>
+              {avatarInit}
             </span>
           </span>
-          <span style={{ fontSize: 12, fontWeight: 700, color: '#475569' }}>
+          <span style={{ fontSize: 11, fontWeight: 600, color: '#64748b' }}>
             {m.role === 'ai'
               ? (personaChip ? personaChip.label : t('assistant'))
               : t('notice')}
@@ -153,18 +158,19 @@ export function MessageBubble({ m, t, currencySymbol, personaChip, isFinal, show
         style={{
           background:
             isCustomer
-              ? 'linear-gradient(135deg, #6366f1, #4f46e5)'
+              ? 'linear-gradient(135deg, #6366f1, #0891b2)'
               : m.role === 'system'
               ? '#f8fafc'
-              : '#ffffff',
+              : { '#ffffff': '#ffffff', '#f0fdf4': '#f0fdf4', '#e0fbfc': '#e0fbfc' }[m.role] ?? '#ffffff',
           color: isCustomer ? '#ffffff' : m.role === 'system' ? '#334155' : '#334155',
-          padding: '13px 16px',
+          padding: '14px 18px',
           borderRadius: isCustomer ? '16px 16px 4px 16px' : '16px 16px 16px 4px',
-          fontSize: 15.5,
-          lineHeight: 1.62,
-          border: m.role !== 'customer' ? '1px solid #e3e8f0' : 'none',
-          boxShadow: m.role !== 'customer' ? '0 1px 4px rgba(15,23,42,0.07)' : '0 2px 10px rgba(79,70,229,0.22)',
+          fontSize: 15,
+          lineHeight: 1.55,
+          border: m.role !== 'customer' ? '1px solid #e2e8f0' : 'none',
+          boxShadow: m.role !== 'customer' ? '0 2px 12px rgba(79,70,229,0.18)' : '0 2px 12px rgba(79,70,229,0.22)',
           wordBreak: 'break-word',
+          transition: 'background 0.2s ease, box-shadow 0.2s ease',
         }}
       >
         {m.content}
@@ -173,32 +179,22 @@ export function MessageBubble({ m, t, currencySymbol, personaChip, isFinal, show
             className={m.delivery === 'delivered' ? 'cg-tick cg-tick-in' : 'cg-tick'}
             role="img"
             aria-label={m.delivery === 'delivered' ? 'Delivered' : 'Sending'}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 3, marginLeft: 7, verticalAlign: -1 }}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginLeft: 8, verticalAlign: -1 }}
           >
             {m.delivery === 'delivered'
-              ? <CheckCheck size={13} strokeWidth={2.5} />
-              : <Clock3 size={10} />}
+              ? <CheckCheck size={14} strokeWidth={3} />
+              : <Clock3 size={11} />}
           </span>
         )}
         {m.offeredPrice != null && (
           <div style={{
-            marginTop: 8,
-            padding: '6px 12px',
-            background: isCustomer ? 'rgba(255,255,255,0.16)' : isFinal ? '#fffbeb' : '#f0fdf4',
-            borderRadius: 9,
-            border: isCustomer ? 'none' : isFinal ? '1px solid #fde68a' : '1px solid #bbf7d0',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 7,
+            marginTop: 6,
+            fontSize: 11,
+            fontWeight: 700,
+            color: isCustomer ? 'rgba(255,255,255,0.82)' : '#64748b',
+            fontVariantNumeric: 'tabular-nums',
           }}>
-            {isFinal ? <Tag size={13} style={{ color: '#b45309', flexShrink: 0 }} /> : <Tag size={13} style={{ color: isCustomer ? '#ffffff' : '#15803d', flexShrink: 0 }} />}
-            <span style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.04em', textTransform: 'uppercase', color: isCustomer ? 'rgba(255,255,255,0.85)' : isFinal ? '#b45309' : '#15803d', opacity: 0.9 }}>
-              {label}
-            </span>
-            <span style={{ flex: 1 }} />
-            <span style={{ fontSize: 15, fontWeight: 800, color: isCustomer ? '#ffffff' : isFinal ? '#b45309' : '#15803d', fontVariantNumeric: 'tabular-nums' }}>
-              {currencySymbol}{m.offeredPrice.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
-            </span>
+            {label ? `${label}: ` : ''}{currencySymbol}{m.offeredPrice.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
           </div>
         )}
       </div>
@@ -357,7 +353,7 @@ export function PriceBreakdown({
 
 // ── Deal details tab ──────────────────────────────────────────────────────
 // Mirrors the merchant's own pricing levers without ever revealing the floor.
-export function DealInfoPanel({ t, currencySymbol, originalPrice, finalPrice, decision, discountCode, productTitle, sessEnded }: {
+export function DealInfoPanel({ t, currencySymbol, originalPrice, finalPrice, decision, discountCode, productTitle, sessEnded, bestCounter, bestCustomerOffer }: {
   t: UiText
   currencySymbol: string
   originalPrice: number
@@ -366,6 +362,8 @@ export function DealInfoPanel({ t, currencySymbol, originalPrice, finalPrice, de
   discountCode: string | null
   productTitle?: string | null
   sessEnded: boolean
+  bestCounter?: number | null
+  bestCustomerOffer?: number | null
 }) {
   const savings = decision === 'accept' && finalPrice != null ? originalPrice - finalPrice : null
   const discountPct = finalPrice != null && finalPrice > 0 ? Math.round((1 - finalPrice / originalPrice) * 100) : null
@@ -403,6 +401,14 @@ export function DealInfoPanel({ t, currencySymbol, originalPrice, finalPrice, de
         } as { label: string; value: ReactNode; tint?: 'green' | 'indigo' | 'neutral' }),
   ].filter(Boolean) as { label: string; value: ReactNode; tint?: 'green' | 'indigo' | 'neutral' }[]
 
+  // Negotiation progress rail: shows listed → best offer on table
+  const fmt = (n: number) => `${currencySymbol}${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
+  const best = [bestCounter, bestCustomerOffer]
+    .filter((v): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0)
+    .reduce((min, v) => Math.min(min, v), Number.POSITIVE_INFINITY)
+
+  const progressVisible = !sessEnded && (best != null && originalPrice > 0 && best < originalPrice)
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, paddingBottom: 3 }}>
@@ -418,6 +424,45 @@ export function DealInfoPanel({ t, currencySymbol, originalPrice, finalPrice, de
           <div style={{ fontSize: 12, color: '#64748b' }}>{productTitle ? productTitle : 'This item'}</div>
         </div>
       </div>
+
+      {progressVisible && (
+        <div style={{
+          marginBottom: 12,
+          padding: '8px 12px',
+          background: 'linear-gradient(135deg,#f0fdf4,#ecfdf5)',
+          border: '1px solid #bbf7d0',
+          borderRadius: 12,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '0.05em', textTransform: 'uppercase', color: '#94a3b8' }}>
+              {t('priceProgress')}
+            </span>
+            <span style={{ fontSize: 11.5, fontWeight: 800, color: '#15803d', fontVariantNumeric: 'tabular-nums' }}>
+              −{Math.max(0, Math.min(99, Math.round((1 - best / originalPrice) * 100)))}%
+            </span>
+          </div>
+          <div
+            role="img"
+aria-label={t('railLabel', { from: fmt(originalPrice), to: fmt(best) })}
+            style={{ position: 'relative', height: 8, borderRadius: 999, background: '#eef2f7', overflow: 'hidden' }}
+          >
+            <div
+              style={{
+                position: 'absolute',
+                inset: 0,
+                width: `${Math.max(6, Math.min(100, Math.round((1 - best / originalPrice) * 100)))}%`,
+                borderRadius: 999,
+                background: 'linear-gradient(90deg, #a5b4fc, #6366f1 60%, #4f46e5)',
+                boxShadow: '0 1px 4px rgba(79,70,229,0.35)',
+                transition: 'width 0.35s ease',
+              }}
+            />
+          </div>
+        </div>
+      )}
 
       {rows.map((r, i) => (
         <div key={i} style={{
