@@ -19,7 +19,15 @@ export function pendingChangeState(rawStatus: string | null | undefined): Pendin
   return 'declined'
 }
 
-/** Fields that describe a plan change waiting for merchant approval. */
+/**
+ * Fields that describe a plan change waiting for merchant approval.
+ *
+ * Every key here MUST be a column of the `Subscription` model — the values are
+ * spread straight into `prisma.subscription.update()` / `upsert()`, where an
+ * unknown key is a runtime Prisma validation error (TypeScript cannot see it
+ * through a spread). `src/lib/shopify-billing/__tests__/plan-change.test.ts`
+ * pins this against the real Prisma DMMF.
+ */
 export function pendingPlanChangeData(input: {
   shopifySubscriptionId: string
   plan: string
@@ -37,11 +45,6 @@ export function pendingPlanChangeData(input: {
     pendingCurrency: input.currency,
     pendingAnnualCommitmentEnd: input.annualCommitmentEnd,
     pendingStartedAt: input.startedAt,
-    // Only one pending change may exist at a time — an off-platform (Woo)
-    // change in flight is superseded by the Shopify one.
-    pendingPlanId: null,
-    pendingStartAt: null,
-    pendingAuthorizedAt: null,
   }
 }
 
@@ -55,12 +58,6 @@ export function clearPendingChangeData() {
     pendingCurrency: null,
     pendingAnnualCommitmentEnd: null,
     pendingStartedAt: null,
-    // A merchant is only ever allowed one pending change at a time. The
-    // off-platform (Razorpay/Woo) fields are cleared too so a half-finished
-    // Woo change can never surface next to a Shopify change.
-    pendingPlanId: null,
-    pendingStartAt: null,
-    pendingAuthorizedAt: null,
   }
 }
 

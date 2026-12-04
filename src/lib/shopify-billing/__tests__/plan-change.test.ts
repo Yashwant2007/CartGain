@@ -1,9 +1,53 @@
+import { Prisma } from '@prisma/client'
 import {
   pendingChangeState,
   pendingPlanChangeData,
   clearPendingChangeData,
   appliedPlanChangeData,
 } from '../plan-change'
+
+const SUBSCRIPTION_COLUMNS = new Set(
+  Prisma.dmmf.datamodel.models
+    .find((model) => model.name === 'Subscription')
+    ?.fields.map((field) => field.name) || [],
+)
+
+describe('plan-change writes stay inside the Subscription model', () => {
+  it('knows the Subscription columns', () => {
+    expect(SUBSCRIPTION_COLUMNS.size).toBeGreaterThan(10)
+    expect(SUBSCRIPTION_COLUMNS.has('pendingShopifySubscriptionId')).toBe(true)
+  })
+
+  it('never writes a column that does not exist on Subscription', () => {
+    const helpers = [
+      clearPendingChangeData(),
+      pendingPlanChangeData({
+        shopifySubscriptionId: 'gid://shopify/AppSubscription/1',
+        plan: 'pro',
+        billingPeriod: 'yearly',
+        amount: 1249.17,
+        currency: 'INR',
+        annualCommitmentEnd: new Date('2027-12-04T00:00:00.000Z'),
+        startedAt: new Date('2026-12-04T00:00:00.000Z'),
+      }),
+      appliedPlanChangeData({
+        plan: 'pro',
+        billingPeriod: 'yearly',
+        amount: 1249.17,
+        currency: 'INR',
+        annualCommitmentEnd: new Date('2027-12-04T00:00:00.000Z'),
+        shopifySubscriptionId: 'gid://shopify/AppSubscription/2',
+        shopifyLineItemId: null,
+      }),
+    ]
+
+    for (const helper of helpers) {
+      for (const key of Object.keys(helper)) {
+        expect({ key, exists: SUBSCRIPTION_COLUMNS.has(key) }).toEqual({ key, exists: true })
+      }
+    }
+  })
+})
 
 describe('pendingChangeState', () => {
   it('treats an active Shopify subscription as approved', () => {
@@ -53,7 +97,7 @@ describe('pendingPlanChangeData', () => {
     expect(data.pendingStartedAt).toBe(startedAt)
   })
 
-  it('clears a stale off-platform pending change', () => {
+  it('only touches columns that exist on the Subscription model', () => {
     const data = pendingPlanChangeData({
       shopifySubscriptionId: 'gid://shopify/AppSubscription/1',
       plan: 'pro',
@@ -63,9 +107,18 @@ describe('pendingPlanChangeData', () => {
       annualCommitmentEnd: null,
       startedAt,
     })
-    expect(data.pendingPlanId).toBeNull()
-    expect(data.pendingStartAt).toBeNull()
-    expect(data.pendingAuthorizedAt).toBeNull()
+    // `pendingPlanId` / `pendingStartAt` / `pendingAuthorizedAt` belong to the
+    // RazorpaySubscription model — writing them to prisma.subscription is a
+    // runtime validation error.
+    expect(Object.keys(data).sort()).toEqual([
+      'pendingAmount',
+      'pendingAnnualCommitmentEnd',
+      'pendingBillingPeriod',
+      'pendingCurrency',
+      'pendingPlan',
+      'pendingShopifySubscriptionId',
+      'pendingStartedAt',
+    ])
   })
 })
 
@@ -79,9 +132,6 @@ describe('clearPendingChangeData', () => {
     expect(data.pendingCurrency).toBeNull()
     expect(data.pendingAnnualCommitmentEnd).toBeNull()
     expect(data.pendingStartedAt).toBeNull()
-    expect(data.pendingPlanId).toBeNull()
-    expect(data.pendingStartAt).toBeNull()
-    expect(data.pendingAuthorizedAt).toBeNull()
   })
 })
 
