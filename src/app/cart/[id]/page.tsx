@@ -3,7 +3,7 @@ import prisma from '@/lib/db'
 import { notFound } from 'next/navigation'
 import { ArrowLeft, ShoppingBag, Zap, Tag } from 'lucide-react'
 import BargainWidget from '@/components/bargain/BargainWidget'
-import CaptureCustomerContact from './CaptureCustomerName'
+import ReminderOptInWidget from '@/components/bargain/ReminderOptInWidget'
 import { getExperienceConfig } from '@/lib/bargain/experience/config'
 import { getAbandonedBargainContextForCartToken } from '@/lib/bargain/hooks'
 import { fetchShopifyProductDetail } from '@/lib/shopify'
@@ -220,9 +220,10 @@ export default async function CartRecoveryPage({
             <h1 className="text-2xl font-bold text-white">Your Cart</h1>
           </div>
 
-          <CaptureCustomerContact
-            cartId={cart.cartId}
+          <ReminderOptInWidget
+            cartToken={cart.cartId}
             shop={cart.store.domain}
+            storeName={cart.store.name}
             defaultName={cart.customerName || undefined}
             defaultPhone={cart.customerPhone || undefined}
             defaultEmail={cart.customerEmail || undefined}
