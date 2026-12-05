@@ -4,6 +4,13 @@ export const CANONICAL_ORIGIN = 'https://cart-gain.com'
 export const SOCIAL_IMAGE_URL =
   'https://images.unsplash.com/photo-1556740738-b6a63e27c4df?w=1200&h=630&fit=crop'
 
+// ── Geo / language configuration ─────────────────────────────────────────────
+// CartGain serves English content globally. hreflang alternates point every
+// locale back to the canonical English page so Google never treats regional
+// crawls (en-IN, en-US, en-GB) as duplicate content.
+export const LOCALES = ['en', 'en-IN', 'en-US', 'en-GB', 'en-CA', 'en-AU'] as const
+export type Locale = (typeof LOCALES)[number]
+
 export const PUBLIC_PAGE_SEO = {
   '/': {
     title: 'CartGain | AI Bargaining & Abandoned Cart Recovery',
@@ -72,7 +79,12 @@ export function createPageMetadata(path: PublicPagePath): Metadata {
   return {
     title,
     description,
-    alternates: { canonical: url },
+    alternates: {
+      canonical: url,
+      languages: Object.fromEntries(
+        LOCALES.map(locale => [locale, canonicalUrl(path)] as [Locale, string])
+      ),
+    },
     openGraph: {
       title,
       description,
@@ -146,5 +158,56 @@ export function createNoIndexMetadata({
         'max-image-preview': 'none',
       },
     },
+  }
+}
+
+/**
+ * Build a properly structured Open Graph video object for pages that embed
+ * video. Google requires videos to be on a dedicated watch page with proper
+ * og:video tags to index them as video results, so the descriptor always
+ * carries the secure URL, the MIME type and the intrinsic dimensions.
+ */
+type OgVideoInput = NonNullable<NonNullable<Metadata['openGraph']>['videos']>
+
+export type OgVideoDescriptor = Extract<
+  OgVideoInput extends (infer T)[] ? T : OgVideoInput,
+  { url: unknown }
+>
+
+export type OgVideo = OgVideoDescriptor & {
+  title?: string
+  description?: string
+  duration?: number
+  publishTime?: string
+  expires?: string
+  tag?: string[]
+}
+
+export function ogVideo(
+  url: string,
+  title: string,
+  description: string,
+  opts: {
+    type?: string
+    width?: number
+    height?: number
+    duration?: number
+    publishTime?: string
+    expires?: string
+    tag?: string[]
+  } = {}
+): OgVideo {
+  return {
+    url,
+    secureUrl: url,
+    type: opts.type ?? 'video/mp4',
+    width: opts.width ?? 1280,
+    height: opts.height ?? 720,
+    title,
+    description,
+    ...(opts.duration ? { duration: opts.duration } : {}),
+    ...(opts.publishTime ? { publishTime: opts.publishTime } : {}),
+    ...(opts.expires ? { expires: opts.expires } : {}),
+    ...(opts.tag ? { tag: opts.tag } : {}),
   }
 }

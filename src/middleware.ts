@@ -177,6 +177,42 @@ export default async function middleware(
   req: NextRequestWithAuth,
   event: NextFetchEvent
 ) {
+  // ─── Canonical host redirect ───────────────────────────────────────────────
+  // Google crawls http://cart-gain.com/ and https://www.cart-gain.com/ as well
+  // as the canonical https://cart-gain.com, so those two aliases are redirected
+  // to the canonical URL and the SEO signals consolidate on one host.
+  //
+  // ONLY our own aliases are touched. localhost, 127.0.0.1, Vercel preview
+  // URLs, the custom app domain (custom.cart-gain.com) and embedded Shopify
+  // hosts must keep working, and API callers are never redirected (a 308 on an
+  // API call would move the request to another deployment, losing the session
+  // cookie and the deployment's environment).
+  const host = req.nextUrl.host.toLowerCase()
+  const isApiPath = req.nextUrl.pathname.startsWith('/api/')
+  const isWwwAlias = host === 'www.cart-gain.com'
+  const isInsecureCanonical = host === 'cart-gain.com' && req.nextUrl.protocol !== 'https:'
+
+  if (!isApiPath && (isWwwAlias || isInsecureCanonical)) {
+    const targetUrl = new URL(`https://cart-gain.com${req.nextUrl.pathname}${req.nextUrl.search}`)
+    return NextResponse.redirect(targetUrl, 308)
+  }
+
+  // ─── Trailing slash normalization ──────────────────────────────────────────
+  // Never serve /page/ and /page as separate URLs — Google treats them as
+  // duplicate content. Strip trailing slashes from everything except root "/".
+  const pathname = req.nextUrl.pathname
+  if (
+    !isApiPath &&
+    pathname.length > 1 &&
+    pathname.endsWith('/') &&
+    !pathname.match(/\.[a-z0-9]+$/) // skip if it looks like a file with extension
+  ) {
+    const targetUrl = new URL(
+      `${req.nextUrl.origin}${pathname.slice(0, -1)}${req.nextUrl.search}`
+    )
+    return NextResponse.redirect(targetUrl, 308)
+  }
+
   if (API_TRACE_MATCHER.test(req.nextUrl.pathname)) {
     const pathname = req.nextUrl.pathname
     const response = NextResponse.next()

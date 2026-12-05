@@ -99,3 +99,43 @@ describe('middleware — Shopify embedded app detection', () => {
     expect(overriddenRequestHeaders(res)?.get(SHOPIFY_EMBED_HEADER)).toBeFalsy()
   })
 })
+
+describe('middleware — canonical host redirect', () => {
+  beforeEach(() => {
+    authState.mode = 'authorized'
+  })
+
+  async function runOnHost(url: string) {
+    const req = new NextRequest(url) as any
+    const event = { waitUntil: jest.fn() } as any
+    return middleware(req, event)
+  }
+
+  it('redirects the www alias to the canonical host', async () => {
+    const res = await runOnHost('https://www.cart-gain.com/pricing')
+    expect(res.status).toBe(308)
+    expect(res.headers.get('location')).toBe('https://cart-gain.com/pricing')
+  })
+
+  it('leaves the canonical host alone', async () => {
+    const res = await runOnHost('https://cart-gain.com/pricing')
+    expect(res.status).not.toBe(308)
+  })
+
+  it('never redirects another deployment host (preview, custom app, localhost)', async () => {
+    for (const url of [
+      'https://cart-gain-abc123.vercel.app/pricing',
+      'https://custom.cart-gain.com/dashboard',
+      'http://localhost:3000/dashboard',
+      'https://test6cg.myshopify.com/dashboard',
+    ]) {
+      const res = await runOnHost(url)
+      expect(res.status).not.toBe(308)
+    }
+  })
+
+  it('never redirects an API request', async () => {
+    const res = await runOnHost('https://www.cart-gain.com/api/health')
+    expect(res.status).not.toBe(308)
+  })
+})
