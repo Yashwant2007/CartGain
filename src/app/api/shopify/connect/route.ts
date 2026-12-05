@@ -44,9 +44,17 @@ export async function POST(req: NextRequest) {
 
     // Refuse to bind a shop that already belongs to another CartGain user — the
     // Shopify webhook/store lookups are domain-keyed, so a duplicated domain
-    // would silently route events to the wrong account.
+    // would silently route events to the wrong account. We only check for
+    // *connected* Shopify stores (apiKey set); a merchant's own store record
+    // (even if created during signup with platform=custom) never blocks their
+    // own reconnection.
     const existingOwner = await prisma.store.findFirst({
-      where: { domain: shop, userId: { not: session.user.id } },
+      where: {
+        domain: shop,
+        userId: { not: session.user.id },
+        platform: 'shopify',
+        apiKey: { not: null },
+      },
       select: { id: true },
     })
     if (existingOwner) {

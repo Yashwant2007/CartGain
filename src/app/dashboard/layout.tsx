@@ -69,32 +69,36 @@ function DashboardLayoutInner({
 
   useEffect(() => {
     if (status !== 'authenticated') return
+    // The plan banner is billing state, so it is never served from the client
+    // cache: a plan change must show up immediately, not 30 seconds later.
     const controller = new AbortController()
     shopifySessionFetch('/api/subscription', { signal: controller.signal })
       .then(res => res.ok ? res.json() : null)
       .then(data => {
-        if (data?.subscription) {
-          const sub = data.subscription
-          const processed = data.store?.cartsProcessed ?? 0
-          // Resolve legacy ids (starter → growth) so the banner agrees with the
-          // server-side gate instead of a duplicated, drifty hardcode.
-          const plan = typeof sub.plan === 'string'
-            ? (sub.plan === 'starter' ? 'growth' : sub.plan)
-            : 'free'
-          const entitlement = sub.entitlement as
-            | { isPaid?: boolean; isExpired?: boolean; renewalDueSoon?: boolean; daysRemaining?: number | null }
-            | undefined
-          const isFree = entitlement ? !entitlement.isPaid : !PAID_PLAN_IDS.includes(plan)
-          setSubStatus({
-            isFree,
-            isExhausted: isFree && processed >= FREE_CARTS_THRESHOLD,
-            isExpired: entitlement?.isExpired ?? false,
-            renewalDueSoon: entitlement?.renewalDueSoon ?? false,
-            daysRemaining: entitlement?.daysRemaining ?? null,
-            cartsUsed: processed,
-            cartsRemaining: Math.max(0, FREE_CARTS_THRESHOLD - processed),
-          })
+        if (!data?.subscription) {
+          if (!controller.signal.aborted) setSubLoading(false)
+          return
         }
+        const sub = data.subscription
+        const processed = data.store?.cartsProcessed ?? 0
+        // Resolve legacy ids (starter → growth) so the banner agrees with the
+        // server-side gate instead of a duplicated, drifty hardcode.
+        const plan = typeof sub.plan === 'string'
+          ? (sub.plan === 'starter' ? 'growth' : sub.plan)
+          : 'free'
+        const entitlement = sub.entitlement as
+          | { isPaid?: boolean; isExpired?: boolean; renewalDueSoon?: boolean; daysRemaining?: number | null }
+          | undefined
+        const isFree = entitlement ? !entitlement.isPaid : !PAID_PLAN_IDS.includes(plan)
+        setSubStatus({
+          isFree,
+          isExhausted: isFree && processed >= FREE_CARTS_THRESHOLD,
+          isExpired: entitlement?.isExpired ?? false,
+          renewalDueSoon: entitlement?.renewalDueSoon ?? false,
+          daysRemaining: entitlement?.daysRemaining ?? null,
+          cartsUsed: processed,
+          cartsRemaining: Math.max(0, FREE_CARTS_THRESHOLD - processed),
+        })
         if (!controller.signal.aborted) setSubLoading(false)
       })
       .catch(err => {

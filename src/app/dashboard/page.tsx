@@ -20,6 +20,7 @@ import {
 import { MetricCard } from '@/components/dashboard/MetricCard'
 import { formatINRAmount, formatPeriodChange } from '@/lib/dashboard-format'
 import { useResolvedStoreId } from '@/hooks/useResolvedStoreId'
+import { useCachedShopifyFetch } from '@/hooks/useCachedShopifyFetch'
 import ROICalculator from '@/components/ROICalculator'
 
 const DashboardRevenueChart = dynamic(
@@ -82,8 +83,32 @@ export default function DashboardPage() {
   const [channelStats, setChannelStats] = useState<ChannelStat[]>([])
   const [carts, setCarts] = useState<Cart[]>([])
   const [campaigns, setCampaigns] = useState<Campaign[]>([])
-  const [loadingData, setLoadingData] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
+
+  // Nothing is fetched until the store is resolved: a request with a null
+  // storeId would either 400 or leak another store's numbers.
+  const { data: overviewData, loading: overviewLoading } = useCachedShopifyFetch(
+    storeId ? `/api/analytics/overview?storeId=${storeId}` : null,
+    storeId
+  )
+  const { data: cartsData, loading: cartsLoading } = useCachedShopifyFetch(
+    storeId ? `/api/carts?storeId=${storeId}` : null,
+    storeId
+  )
+  const { data: campaignsData, loading: campaignsLoading } = useCachedShopifyFetch(
+    storeId ? `/api/campaigns?storeId=${storeId}` : null,
+    storeId
+  )
+  const { data: healthData, loading: healthLoading } = useCachedShopifyFetch(
+    storeId ? '/api/shopify/health' : null,
+    storeId
+  )
+
+  const combinedLoading =
+    (overviewLoading ?? false) ||
+    (cartsLoading ?? false) ||
+    (campaignsLoading ?? false) ||
+    (healthLoading ?? false)
   const [shopifyHealth, setShopifyHealth] = useState<{ connected: boolean; error?: string; reauthRequired?: boolean } | null>(null)
 
   useEffect(() => {
@@ -93,60 +118,29 @@ export default function DashboardPage() {
   }, [storeError, router])
 
   useEffect(() => {
-    let cancelled = false
+    if (!storeId) return
 
-    const loadData = async () => {
-      if (!storeId) return
-      setLoadingData(true)
-      setLoadError(null)
+    const errors: string[] = []
 
-      const errors: string[] = []
-
-      const safeFetch = async (url: string) => {
-        try {
-          const res = await shopifySessionFetch(url)
-          if (!res.ok) {
-            const body = await res.json().catch(() => ({}))
-            return { error: body.message || `Status ${res.status}` }
-          }
-          return await res.json()
-        } catch (e) {
-          return { error: e instanceof Error ? e.message : 'Network error' }
-        }
-      }
-
-      const [overviewData, cartsData, campaignsData, healthData] = await Promise.all([
-        safeFetch(`/api/analytics/overview?storeId=${storeId}`),
-        safeFetch(`/api/carts?storeId=${storeId}`),
-        safeFetch(`/api/campaigns?storeId=${storeId}`),
-        safeFetch('/api/shopify/health'),
-      ])
-
-      if (!cancelled) {
-        if (overviewData.error) errors.push(`Analytics: ${overviewData.error}`)
-        else {
-          setOverview(overviewData.current?.overview || null)
-          setPrevOverview(overviewData.previous?.overview || null)
-          setChartData(overviewData.current?.chartData || [])
-          setChannelStats(overviewData.current?.channelStats || [])
-        }
-
-        if (cartsData.error) errors.push(`Carts: ${cartsData.error}`)
-        else setCarts(cartsData.carts || [])
-
-        if (campaignsData.error) errors.push(`Campaigns: ${campaignsData.error}`)
-        else setCampaigns(campaignsData.campaigns || [])
-
-        if (!healthData.error) setShopifyHealth(healthData)
-
-        setLoadError(errors.length > 0 ? errors.join(' | ') : null)
-        setLoadingData(false)
-      }
+    if (overviewData && overviewData.error) {
+      errors.push(`Analytics: ${overviewData.error}`)
+    } else if (overviewData && !overviewData.error) {
+      setOverview(overviewData.current?.overview || null)
+      setPrevOverview(overviewData.previous?.overview || null)
+      setChartData(overviewData.current?.chartData || [])
+      setChannelStats(overviewData.current?.channelStats || [])
     }
 
-    loadData()
-    return () => { cancelled = true }
-  }, [storeId])
+    if (cartsData && cartsData.error) errors.push(`Carts: ${cartsData.error}`)
+    else if (cartsData) setCarts(cartsData.carts || [])
+
+    if (campaignsData && campaignsData.error) errors.push(`Campaigns: ${campaignsData.error}`)
+    else if (campaignsData) setCampaigns(campaignsData.campaigns || [])
+
+    if (healthData && !healthData.error) setShopifyHealth(healthData)
+
+    setLoadError(errors.length > 0 ? errors.join(' | ') : null)
+  }, [overviewData, cartsData, campaignsData, healthData, storeId])
 
   const recentCarts = useMemo(
     () =>
@@ -189,7 +183,7 @@ export default function DashboardPage() {
   }
 
   const totalRevenue = chartData.reduce((sum, d) => sum + d.revenue, 0)
-  const isLoading = resolvingStore || loadingData
+  const isLoading = resolvingStore || combinedLoading
   const error = storeError || loadError
 
   return (
