@@ -1033,19 +1033,18 @@ export default function SubscriptionPage() {
 
             const option = planOptionFor(plan.id, billing)
             const periodUnavailable = !option?.available
-            const displayPrice = isFree
-              ? 0
-              : periodUnavailable
-                ? null
-                : option!.amount != null ? option.amount : null
-            // Shopify bills every 30 days; the annual tier is a committed rate
-            // for 12 cycles. WooCommerce bills a true annual subscription.
-            const period = billing === 'yearly'
-              ? isRazorpayBilling
-                ? '/year'
-                : '/30 days'
-              : '/30 days'
-            const committedTotal = billing === 'yearly' && !isRazorpayBilling ? option?.committedTotal ?? null : null
+
+            // Compute clean display prices
+            // Shopify bills every 30 days; yearly = 30-day fee × 12 cycles with discount
+            // WooCommerce/Razorpay bills a true annual subscription for yearly
+            const monthlyAmount = isFree ? 0 : option?.amount ?? plan.price
+            const yearlyAmount = isFree ? 0 : option?.amount ?? plan.yearlyPrice
+            const cycleAmount = billing === 'yearly' && !isRazorpayBilling
+              ? option?.cycleAmount ?? Math.round(yearlyAmount / 12 * 100) / 100
+              : monthlyAmount
+            const yearlyTotal = billing === 'yearly' && !isRazorpayBilling
+              ? option?.committedTotal ?? (option?.cycleAmount != null ? option.cycleAmount * 12 : plan.yearlyPrice)
+              : yearlyAmount
 
             // Determine what the button should do and look like
             const currentPlanPrice = currentPlan?.price ?? 0
@@ -1141,15 +1140,23 @@ export default function SubscriptionPage() {
                     <span className="text-xl font-semibold text-blue-300/50">{option?.reason ?? billingInfo?.purchaseDisabledReason ?? 'Billing unavailable'}</span>
                   ) : (
                     <>
-                      <span className={`text-4xl font-extrabold ${priceColor}`}>{formatMoney(displayPrice!)}</span>
-                      <span className="text-sm text-blue-300/50 pb-1">{period}</span>
+                      <span className={`text-4xl font-extrabold ${priceColor}`}>
+                        {billing === 'yearly' && !isRazorpayBilling ? formatMoney(yearlyTotal) : formatMoney(monthlyAmount)}
+                      </span>
+                      <span className="text-xs text-blue-300/50 pb-1">
+                        {billing === 'yearly' && !isRazorpayBilling
+                          ? `${formatMoney(cycleAmount)}/mo x 12 cycles (${formatMoney(yearlyTotal)} committed)`
+                          : billing === 'yearly'
+                          ? '/year'
+                          : '/mo'}
+                      </span>
                     </>
                   )}
                 </div>
 
-                {committedTotal != null && (
-                  <p className="text-xs text-emerald-400/80 mb-1 font-medium">
-                    {formatMoney(committedTotal)} committed for 12 months
+                {billing === 'yearly' && !isRazorpayBilling && yearlyTotal != null && (
+                  <p className="text-xs text-emerald-400/80 mb-2 font-medium">
+                    Committed total: {formatMoney(yearlyTotal)} for 12 months
                   </p>
                 )}
 
@@ -1164,9 +1171,16 @@ export default function SubscriptionPage() {
                 </p>
 
                 {/* Rev share */}
-                <p className="text-xs text-blue-300/40 mb-5">
-                  {isFree ? 'No revenue share on first 50 recoveries' : `${plan.revSharePercent}% revenue share on recovered revenue`}
+                <p className="text-xs text-blue-300/40 mb-3">
+                  {isFree ? 'No revenue share' : `${plan.revSharePercent}% revenue share on recovered revenue`}
                 </p>
+
+                {/* Revenue share cap — clearly displayed */}
+                {usageCap != null && (
+                  <p className="text-xs text-cyan-300/70 mb-5 font-medium">
+                    Revenue share capped at {formatMoney(usageCap)}/mo
+                  </p>
+                )}
 
                 {/* Feature list — INR copy is localised to the billing currency so
                     a USD shop never sees ₹ amounts. */}
