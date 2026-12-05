@@ -10,13 +10,20 @@ export type PendingChangeState = 'awaiting' | 'approved' | 'declined'
  *                 cancelling the old subscription). Keep everything as-is.
  * - `declined`  — the merchant declined, the charge expired, or it was
  *                 cancelled. The merchant keeps their CURRENT plan.
+ *
+ * Only the statuses Shopify documents as terminal are `declined`. Any other
+ * status (including a status this app does not know yet) keeps the pending
+ * state: discarding it on an unclear answer would let a second charge be
+ * created while the first one may still be alive.
  */
 export function pendingChangeState(rawStatus: string | null | undefined): PendingChangeState {
   const status = String(rawStatus || '').toUpperCase()
   if (!status) return 'awaiting'
   if (status === 'ACTIVE') return 'approved'
-  if (status === 'PENDING' || status === 'CANCELLING' || status === 'CANCEL_REQUESTED') return 'awaiting'
-  return 'declined'
+  if (status === 'CANCELLED' || status === 'DECLINED' || status === 'EXPIRED') return 'declined'
+  // PENDING, CANCELLING, CANCEL_REQUESTED, FROZEN, ACCEPTED (deprecated) and
+  // anything unknown: the charge is not provably gone.
+  return 'awaiting'
 }
 
 /**

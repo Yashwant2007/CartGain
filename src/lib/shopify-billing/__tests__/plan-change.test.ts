@@ -59,6 +59,10 @@ describe('pendingChangeState', () => {
     expect(pendingChangeState('PENDING')).toBe('awaiting')
     expect(pendingChangeState('CANCELLING')).toBe('awaiting')
     expect(pendingChangeState('CANCEL_REQUESTED')).toBe('awaiting')
+    // FROZEN (on hold) and the deprecated ACCEPTED are not terminal: the
+    // charge may still be alive, so the pending state must be kept.
+    expect(pendingChangeState('FROZEN')).toBe('awaiting')
+    expect(pendingChangeState('ACCEPTED')).toBe('awaiting')
   })
 
   it('treats a declined or expired charge as declined', () => {
@@ -71,6 +75,9 @@ describe('pendingChangeState', () => {
     expect(pendingChangeState(null)).toBe('awaiting')
     expect(pendingChangeState(undefined)).toBe('awaiting')
     expect(pendingChangeState('')).toBe('awaiting')
+    // A status this app does not know yet must never discard the pending
+    // state: that would let a second charge be created.
+    expect(pendingChangeState('SOMETHING_NEW')).toBe('awaiting')
   })
 })
 
