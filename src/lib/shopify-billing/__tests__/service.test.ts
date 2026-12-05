@@ -8,7 +8,7 @@ import {
   type ShopifyStore,
 } from '../service'
 import prisma from '@/lib/db'
-import { getActiveShopifySubscription } from '../subscriptions'
+import { getActiveShopifySubscription, getShopifySubscriptionById } from '../subscriptions'
 
 jest.mock('@/lib/db', () => ({
   __esModule: true,
@@ -217,5 +217,51 @@ describe('reconcileShopifySubscription', () => {
     expect(result).toEqual({ updated: true, status: 'cancelled' })
     expect(prismaMock.subscription.update).toHaveBeenCalledTimes(1)
     expect(prismaMock.subscription.update.mock.calls[0][0].data.plan).toBe('free')
+  })
+
+  it('never applies a pending plan before the merchant approved the charge', async () => {
+    prismaMock.subscription.findFirst.mockResolvedValue({
+      id: 'sub-3',
+      userId: 'user-1',
+      plan: 'growth',
+      status: 'active',
+      manualGrant: false,
+      pendingShopifySubscriptionId: 'gid://shopify/AppSubscription/pending',
+      pendingPlan: 'pro',
+      pendingBillingPeriod: 'monthly',
+      pendingAmount: 3999,
+      pendingCurrency: 'INR',
+      currentPeriodStart: new Date(),
+      annualCommitmentEnd: null,
+    })
+    // The by-id lookup says the replacement charge is still waiting.
+    ;(getShopifySubscriptionById as jest.Mock).mockResolvedValue({
+      missing: false,
+      subscription: {
+        id: 'gid://shopify/AppSubscription/pending',
+        name: 'CartGain Pro (monthly)',
+        status: 'pending',
+        rawStatus: 'PENDING',
+        currentPeriodEnd: null,
+        lineItemId: null,
+      },
+      error: null,
+    })
+    // Shopify also lists the unapproved charge among the shop's subscriptions.
+    activeMock.mockResolvedValue({
+      id: 'gid://shopify/AppSubscription/pending',
+      name: 'CartGain Pro (monthly)',
+      status: 'pending',
+      rawStatus: 'PENDING',
+      currentPeriodEnd: null,
+      lineItemId: null,
+    })
+
+    const result = await reconcileShopifySubscription(makeStore())
+
+    // The merchant keeps their current plan until the charge is approved.
+    expect(result).toEqual({ updated: false, status: 'active' })
+    const updates = prismaMock.subscription.update.mock.calls.map((call: any[]) => call[0].data)
+    expect(updates.some((data: any) => data.plan === 'pro')).toBe(false)
   })
 })

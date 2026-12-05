@@ -218,6 +218,7 @@ async function startShopifySubscription(params: StartShopifyParams): Promise<Nex
         {
           error: 'A plan change is already waiting for your approval in Shopify. Finish or cancel that one first.',
           code: 'PLAN_CHANGE_PENDING',
+          pendingConfirmationUrl: existingSub.pendingConfirmationUrl ?? null,
         },
         { status: 409 },
       )
@@ -239,10 +240,20 @@ async function startShopifySubscription(params: StartShopifyParams): Promise<Nex
       // Shopify could not answer (transport/API failure). Fail CLOSED: never
       // discard the pending state on an uncertain answer, because that could
       // create a second charge while the first is still awaiting approval.
+      // The merchant is never left without a way out though — the approval URL
+      // we stored when the charge was created is returned with it, so they can
+      // approve or cancel the pending change without contacting support.
+      console.error(
+        `[BILLING] could not verify pending plan change ${existingSub.pendingShopifySubscriptionId} for store ${store.domain}:`,
+        lookup.error || 'unknown Shopify error',
+      )
       return NextResponse.json(
         {
-          error: 'We could not verify your previous plan change with Shopify. Please try again in a moment.',
+          error:
+            'A plan change is already waiting for your approval in Shopify. Approve it or cancel it below — your current plan keeps running until then.',
           code: 'PLAN_CHANGE_PENDING',
+          pendingConfirmationUrl: existingSub.pendingConfirmationUrl ?? null,
+          verificationFailed: true,
         },
         { status: 409 },
       )
@@ -302,6 +313,10 @@ async function startShopifySubscription(params: StartShopifyParams): Promise<Nex
     currency: terms.currency,
     annualCommitmentEnd,
     startedAt: now,
+    // Shopify only returns this URL when the charge is created (the 2026-04
+    // AppSubscription node has no such field), so it is persisted here — it is
+    // the merchant's only way to approve the pending plan change.
+    confirmationUrl: created.confirmationUrl,
   })
 
   // The merchant keeps their CURRENT plan until Shopify confirms the new one,

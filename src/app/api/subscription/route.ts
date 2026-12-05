@@ -129,16 +129,19 @@ export async function GET(request: NextRequest) {
       ? !!resolved?.pendingPlanId
       : !!resolved?.hasPendingShopifyChange
 
-    // A Shopify plan change is approved on Shopify's own confirmation page. We
-    // look that page up so the merchant can finish the change from the
-    // dashboard instead of hunting for it (or contacting support).
+    // A Shopify plan change is approved on Shopify's own confirmation page. The
+    // URL is stored when the charge is created (the 2026-04 Admin API does not
+    // expose it on the AppSubscription node), so the merchant can finish the
+    // change from the dashboard instead of hunting for it (or contacting
+    // support). The live status is only used to tell the merchant whether the
+    // charge is still waiting, already approved, or dead.
     let pendingChangeConfirmationUrl: string | null = null
     let pendingChangeStatus: string | null = null
-    if (!isRazorpay && hasPendingChange && shopifyStore) {
+    if (!isRazorpay && hasPendingChange) {
+      pendingChangeConfirmationUrl = resolved?.pendingConfirmationUrl ?? null
       const pendingId = resolved?.pendingShopifySubscriptionId
-      if (pendingId) {
+      if (pendingId && shopifyStore) {
         const pendingLookup = await getShopifySubscriptionById(shopifyStore, pendingId).catch(() => null)
-        pendingChangeConfirmationUrl = pendingLookup?.subscription?.confirmationUrl ?? null
         pendingChangeStatus = pendingLookup?.subscription?.rawStatus ?? null
       }
     }

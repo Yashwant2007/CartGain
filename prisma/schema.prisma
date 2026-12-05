@@ -459,6 +459,12 @@ model Subscription {
   pendingCurrency          String?
   pendingAnnualCommitmentEnd DateTime?
   pendingStartedAt         DateTime?
+  // Shopify's own approval page for the pending charge. The 2026-04 Admin API
+  // does NOT expose this on the AppSubscription node — the URL is only returned
+  // by the appSubscriptionCreate mutation — so it is persisted when the charge
+  // is created. Without it a pending plan change could never be approved (or
+  // even explained) from the dashboard.
+  pendingConfirmationUrl   String?
   // A complimentary plan granted by us (dev store, partner, support case). It is
   // paid access without a gateway charge, so the Shopify reconcile must never
   // downgrade it and the entitlement must not expire it.

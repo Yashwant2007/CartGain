@@ -150,6 +150,11 @@ export default function SubscriptionPage() {
   const [showCancelConfirm, setShowCancelConfirm] = useState(false)
   const [cancelError, setCancelError] = useState<string | null>(null)
   const [activeCampaigns, setActiveCampaigns] = useState(0)
+  // A plan change that is already waiting for approval in Shopify. Shown as an
+  // inline notice with Approve / Cancel actions instead of a dead-end alert.
+  const [pendingChangeNotice, setPendingChangeNotice] = useState<string | null>(null)
+  // Approval URL returned by the API when the banner state is stale.
+  const [pendingApprovalOverride, setPendingApprovalOverride] = useState<string | null>(null)
 
   const abortFetchData = useRef<(() => void) | null>(null)
   const billingPeriodInitialized = useRef(false)
@@ -295,7 +300,7 @@ export default function SubscriptionPage() {
   const isShopifyPendingChange = !!subscription?.hasPendingChange
   // Shopify's own approval page for the pending charge, so the merchant can
   // finish the change from here instead of hunting for it.
-  const pendingApprovalUrl = subscription?.pendingChangeConfirmationUrl || null
+  const pendingApprovalUrl = subscription?.pendingChangeConfirmationUrl || pendingApprovalOverride || null
   const annualCommitmentEnd = subscription?.annualCommitmentEnd ? new Date(subscription.annualCommitmentEnd) : null
   const annualCommitmentDaysLeft = annualCommitmentEnd
     ? Math.max(0, Math.ceil((annualCommitmentEnd.getTime() - Date.now()) / 86400000))
@@ -421,7 +426,22 @@ export default function SubscriptionPage() {
       })
 
       const data = await res.json()
-      if (!res.ok) throw new Error(data.error || 'Failed to create subscription')
+      if (!res.ok) {
+        // A plan change that is already waiting for approval is not a failure:
+        // show the pending banner (with Approve / Cancel) instead of an alert
+        // that leaves the merchant with no way forward.
+        if (data?.code === 'PLAN_CHANGE_PENDING') {
+          setPendingChangeNotice(
+            data.pendingConfirmationUrl
+              ? 'A plan change is already waiting for your approval in Shopify. Approve it or cancel it below.'
+              : 'A plan change is already waiting for your approval in Shopify. Cancel it below to choose a different plan.',
+          )
+          if (data.pendingConfirmationUrl) setPendingApprovalOverride(data.pendingConfirmationUrl)
+          await fetchData()
+          return
+        }
+        throw new Error(data.error || 'Failed to create subscription')
+      }
 
       // Shopify hosts the approval page and handles the charge. Break out of
       // the Shopify-admin iframe and send the top window there; on return the
@@ -490,6 +510,11 @@ export default function SubscriptionPage() {
               {!isShopifyPendingChange && (subscription?.pendingAuthorizedAt
                 ? 'No further action is needed.'
                 : 'Open Razorpay Checkout once to authorize the scheduled change; no charge is taken now.')}
+              {isShopifyPendingChange && !pendingApprovalUrl && (
+                <span className="block mt-1 text-amber-200/90">
+                  The approval link for this charge is no longer available — cancel it to choose a different plan.
+                </span>
+              )}
             </p>
           </div>
           {!isShopifyPendingChange && !subscription?.pendingAuthorizedAt && (
@@ -834,6 +859,9 @@ export default function SubscriptionPage() {
                     Carts processed: {cartsUsed.toLocaleString('en-IN')} of {currentPlan.maxCarts.toLocaleString('en-IN')} ({Math.round(usagePercent)}%).
                     {nextPlan ? ` Upgrade to ${nextPlan.name} to keep recovering without interruption.` : ''}
                   </p>
+                  {pendingChangeNotice && (
+                    <p className="text-xs text-amber-200/90 mt-2">{pendingChangeNotice}</p>
+                  )}
                 </div>
                 {nextPlan && (
                   <button

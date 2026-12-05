@@ -57,8 +57,6 @@ export interface NormalizedShopifySubscription {
   rawStatus: string
   currentPeriodEnd: Date | null
   lineItemId: string | null
-  /** Merchant approval page for a charge that is still awaiting approval. */
-  confirmationUrl?: string | null
 }
 
 interface ActiveSubscriptionQuery {
@@ -122,9 +120,13 @@ export async function getActiveShopifySubscription(
   const subscriptions = data.currentAppInstallation?.activeSubscriptions || []
   if (subscriptions.length === 0) return null
 
-  // Prefer an ACTIVE subscription; fall back to the first (e.g. PENDING during
-  // the approval handshake) so callers can still reconcile pending state.
-  const chosen = subscriptions.find((s) => String(s.status).toUpperCase() === 'ACTIVE') || subscriptions[0]
+  // Prefer an ACTIVE subscription; fall back to the first non-PENDING one (e.g.
+  // CANCELLING, where paid access continues until the period ends). A charge
+  // that is still PENDING approval is NEVER the live subscription: treating it
+  // as one would grant the new plan before the merchant approved the charge.
+  const live = subscriptions.find((s) => String(s.status).toUpperCase() === 'ACTIVE')
+  const chosen = live || subscriptions.find((s) => String(s.status).toUpperCase() !== 'PENDING')
+  if (!chosen) return null
 
   const usageLine = chosen.lineItems.find((li) => li.plan?.pricingDetails?.__typename === 'AppUsagePricing')
 
@@ -146,7 +148,6 @@ const SUBSCRIPTION_BY_ID_QUERY = /* GraphQL */ `
         name
         status
         currentPeriodEnd
-        confirmationUrl
         lineItems {
           id
           plan {
@@ -168,8 +169,6 @@ interface SubscriptionByIdQuery {
     name: string
     status: string
     currentPeriodEnd: string | null
-    /** Where the merchant approves the charge. Only present while it is pending. */
-    confirmationUrl: string | null
     lineItems: Array<{
       id: string
       plan: {
@@ -182,6 +181,20 @@ interface SubscriptionByIdQuery {
 }
 
 /**
+ * The outcome of reading one AppSubscription by its gid.
+ *
+ * - `missing`   — Shopify answered and the subscription does not exist.
+ * - `error`     — Shopify could not answer (transport, API or schema error).
+ *                 Never treat this as "gone": the charge may still be alive.
+ */
+export interface ShopifySubscriptionLookup {
+  missing: boolean
+  subscription: NormalizedShopifySubscription | null
+  /** Why Shopify could not answer, when it could not. Server-side only. */
+  error: string | null
+}
+
+/**
  * Read one AppSubscription by its gid, whatever its status. `activeSubscriptions`
  * does not reliably include subscriptions that are still awaiting merchant
  * approval, so a pending plan change is tracked by gid and polled directly.
@@ -189,12 +202,19 @@ interface SubscriptionByIdQuery {
  * `missing` is only true when Shopify answered and the subscription does not
  * exist. A transport/API failure returns `missing: false` with a null
  * subscription so callers never discard state on an uncertain answer.
+ *
+ * NOTE: `AppSubscription` has no `confirmationUrl` field in the 2026-04 Admin
+ * API (the approval URL is only returned by the `appSubscriptionCreate`
+ * mutation), so the approval URL for a pending charge is persisted when the
+ * charge is created. Requesting the field here made Shopify reject the whole
+ * query, which looked like "Shopify could not verify your previous plan
+ * change" and left the merchant unable to approve or change their plan.
  */
 export async function getShopifySubscriptionById(
   store: ShopifyStoreRef,
   subscriptionId: string,
-): Promise<{ missing: boolean; subscription: NormalizedShopifySubscription | null }> {
-  if (!subscriptionId) return { missing: false, subscription: null }
+): Promise<ShopifySubscriptionLookup> {
+  if (!subscriptionId) return { missing: false, subscription: null, error: null }
 
   const { data, errors } = await shopifyGraphQL<SubscriptionByIdQuery>(
     store,
@@ -204,10 +224,10 @@ export async function getShopifySubscriptionById(
 
   if (errors.length) {
     if (isShopifyAuthFailure(errors)) throw new ShopifyReconnectRequiredError()
-    return { missing: false, subscription: null }
+    return { missing: false, subscription: null, error: errors.join('; ') }
   }
   const node = data?.node
-  if (!node?.id) return { missing: true, subscription: null }
+  if (!node?.id) return { missing: true, subscription: null, error: null }
 
   const usageLine = node.lineItems.find((li) => li.plan?.pricingDetails?.__typename === 'AppUsagePricing')
 
@@ -220,8 +240,8 @@ export async function getShopifySubscriptionById(
       rawStatus: String(node.status || '').toUpperCase(),
       currentPeriodEnd: node.currentPeriodEnd ? new Date(node.currentPeriodEnd) : null,
       lineItemId: usageLine?.id || null,
-      confirmationUrl: node.confirmationUrl ?? null,
     },
+    error: null,
   }
 }
 

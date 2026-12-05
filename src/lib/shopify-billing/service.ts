@@ -215,12 +215,29 @@ export async function reconcileShopifySubscription(
   }
 
   // ── 2. The live subscription ─────────────────────────────────────────────
-  const active = await getActiveShopifySubscription(store)
+  let active = await getActiveShopifySubscription(store)
+
+  // Defensive: a charge that is still waiting for the merchant's approval is
+  // NOT the live subscription. It must never overwrite the live Shopify
+  // subscription id or the local status (that would point our entitlement and
+  // revenue-share events at a charge the merchant has not paid for).
+  if (active && String(active.rawStatus || '').toUpperCase() === 'PENDING') {
+    active = null
+  }
 
   // The pending replacement is already the live one at Shopify, but the
   // by-id lookup has not caught up yet (webhook ordering). Apply the pending
   // plan now so the merchant is never billed for a plan we have not applied.
-  if (active && local.pendingShopifySubscriptionId && active.id === local.pendingShopifySubscriptionId) {
+  // Only a charge Shopify reports as ACTIVE counts as approved: a charge that
+  // is still PENDING must never grant the new plan before the merchant
+  // approves it.
+  const pendingChargeIsApproved = String(active?.rawStatus || '').toUpperCase() === 'ACTIVE'
+  if (
+    active &&
+    pendingChargeIsApproved &&
+    local.pendingShopifySubscriptionId &&
+    active.id === local.pendingShopifySubscriptionId
+  ) {
     const pendingPlan = local.pendingPlan || 'free'
     const pendingPeriod: BillingPeriod = local.pendingBillingPeriod === 'yearly' ? 'yearly' : 'monthly'
     await prisma.subscription.update({

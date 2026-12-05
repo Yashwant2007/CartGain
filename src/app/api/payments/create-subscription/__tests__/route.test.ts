@@ -300,16 +300,79 @@ describe('POST /api/payments/create-subscription', () => {
       shopDomain: 'test3cg.myshopify.com',
       shopifySubscriptionId: 'gid://shopify/AppSubscription/old',
       pendingShopifySubscriptionId: 'gid://shopify/AppSubscription/pending',
+      pendingConfirmationUrl: 'https://admin.shopify.com/charges/pending',
     })
     // Uncertain answer: Shopify did not confirm absence.
-    ;(getShopifySubscriptionById as jest.Mock).mockResolvedValue({ missing: false, subscription: null })
+    ;(getShopifySubscriptionById as jest.Mock).mockResolvedValue({
+      missing: false,
+      subscription: null,
+      error: 'Shopify GraphQL HTTP 500',
+    })
 
     const res = await POST(makeRequest())
 
     expect(res.status).toBe(409)
-    await expect(res.json()).resolves.toMatchObject({ code: 'PLAN_CHANGE_PENDING' })
+    await expect(res.json()).resolves.toMatchObject({
+      code: 'PLAN_CHANGE_PENDING',
+      // The merchant is never left without a way out: the approval page is
+      // returned with the error so they can approve or cancel the change.
+      pendingConfirmationUrl: 'https://admin.shopify.com/charges/pending',
+      verificationFailed: true,
+    })
     expect(prismaMock.subscription.update).not.toHaveBeenCalled()
     expect(createShopifyMock).not.toHaveBeenCalled()
+  })
+
+  it('persists the Shopify approval URL with the pending charge', async () => {
+    storeMock.mockResolvedValue({ ...STORE, isActive: true })
+    availabilityMock.mockReturnValue({ available: true, currency: 'INR', tokenState: 'ok' })
+    prismaMock.subscription.findFirst.mockResolvedValue({
+      id: 'sub-1',
+      provider: 'shopify',
+      status: 'active',
+      plan: 'growth',
+      shopDomain: 'test3cg.myshopify.com',
+      shopifySubscriptionId: 'gid://shopify/AppSubscription/old',
+      pendingShopifySubscriptionId: null,
+    })
+    createShopifyMock.mockResolvedValue({
+      shopifySubscriptionId: 'gid://shopify/AppSubscription/new',
+      confirmationUrl: 'https://admin.shopify.com/charges/new',
+    })
+
+    const res = await POST(makeRequest())
+
+    expect(res.status).toBe(200)
+    const upsertArg = prismaMock.subscription.upsert.mock.calls[0][0]
+    expect(upsertArg.update.pendingConfirmationUrl).toBe('https://admin.shopify.com/charges/new')
+  })
+
+  it('never dead-ends a merchant whose approval page is missing: the charge can still be cancelled', async () => {
+    storeMock.mockResolvedValue({ ...STORE, isActive: true })
+    availabilityMock.mockReturnValue({ available: true, currency: 'INR', tokenState: 'ok' })
+    prismaMock.subscription.findFirst.mockResolvedValue({
+      id: 'sub-1',
+      provider: 'shopify',
+      status: 'active',
+      plan: 'growth',
+      shopDomain: 'test3cg.myshopify.com',
+      shopifySubscriptionId: 'gid://shopify/AppSubscription/old',
+      pendingShopifySubscriptionId: 'gid://shopify/AppSubscription/pending',
+      pendingConfirmationUrl: null,
+    })
+    ;(getShopifySubscriptionById as jest.Mock).mockResolvedValue({
+      missing: false,
+      subscription: null,
+      error: 'Shopify GraphQL HTTP 500',
+    })
+
+    const res = await POST(makeRequest())
+
+    expect(res.status).toBe(409)
+    const body = await res.json()
+    expect(body.code).toBe('PLAN_CHANGE_PENDING')
+    expect(body.pendingConfirmationUrl).toBeNull()
+    expect(body.error).toMatch(/cancel/i)
   })
 
   it('sends the annual tier as a discounted 30-day subscription so usage charges stay allowed', async () => {

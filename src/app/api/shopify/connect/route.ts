@@ -58,7 +58,14 @@ export async function POST(req: NextRequest) {
       select: { id: true },
     })
     if (existingOwner) {
-      return NextResponse.json({ error: 'This Shopify store is already connected to another CartGain account' }, { status: 409 })
+      return NextResponse.json(
+        {
+          error:
+            'This Shopify store is already connected to another CartGain account. Sign in with that account to manage this store.',
+          code: 'STORE_CONNECTED_ELSEWHERE',
+        },
+        { status: 409 },
+      )
     }
 
     const apiKey = process.env.SHOPIFY_API_KEY

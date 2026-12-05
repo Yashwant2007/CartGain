@@ -85,7 +85,9 @@ export async function shopifyGraphQL<T>(
 
     if (!res.ok) {
       // 402 = shop frozen; 429 = throttled; other = unexpected.
-      return { data: null, errors: [`Shopify GraphQL HTTP ${res.status}`] }
+      const message = `Shopify GraphQL HTTP ${res.status}`
+      console.error(`[SHOPIFY_BILLING] ${message}`)
+      return { data: null, errors: [message] }
     }
 
     const json = await res.json().catch(() => null) as
@@ -94,7 +96,11 @@ export async function shopifyGraphQL<T>(
 
     if (!json) return { data: null, errors: ['Shopify returned an unreadable response.'] }
     if (json.errors?.length) {
-      return { data: null, errors: json.errors.map((e) => e?.message || 'Shopify GraphQL error') }
+      const messages = json.errors.map((e) => e?.message || 'Shopify GraphQL error')
+      // Logged server-side only: a GraphQL failure that silently degrades a
+      // billing decision is impossible to diagnose from the merchant's screen.
+      console.error('[SHOPIFY_BILLING] GraphQL error:', messages.join(' | '))
+      return { data: null, errors: messages }
     }
     if (!json.data) return { data: null, errors: ['Shopify returned no data.'] }
 

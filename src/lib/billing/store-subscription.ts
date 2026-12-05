@@ -44,6 +44,8 @@ export interface ResolvedStoreSubscription {
   hasPendingShopifyChange?: boolean
   /** The pending Shopify charge gid (Shopify only). */
   pendingShopifySubscriptionId?: string | null
+  /** Shopify's approval page for the pending charge (Shopify only). */
+  pendingConfirmationUrl?: string | null
   /** A complimentary plan granted by us — paid access without a gateway charge. */
   manualGrant?: boolean
 }
@@ -124,6 +126,7 @@ function normalizeShopifySubscription(row: any): ResolvedStoreSubscription {
     nextChargeAt: row.shopifyNextChargeAt ?? null,
     hasPendingShopifyChange: !!row.pendingShopifySubscriptionId,
     pendingShopifySubscriptionId: row.pendingShopifySubscriptionId ?? null,
+    pendingConfirmationUrl: row.pendingConfirmationUrl ?? null,
     manualGrant: row.manualGrant === true,
     pendingPlanId: row.pendingPlan ?? null,
     pendingBillingPeriod: row.pendingBillingPeriod ?? null,

@@ -170,6 +170,8 @@ function LoginContent() {
         '2FARequired': 'Two-factor authentication is required. Enter your password and the 6-digit code from your authenticator app.',
         '2FAInvalid': 'That two-factor code is invalid or expired. Please try again.',
         '2FAConfigError': 'Two-factor authentication is misconfigured on this account. Contact support.',
+        StoreConnectedElsewhere:
+          'This Shopify store is already connected to another CartGain account. Sign in with the account you use for this store to manage it.',
         Default: 'Sign-in failed. Please try again.',
       }
       setError(msg[err] ?? msg.Default)

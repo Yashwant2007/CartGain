@@ -36,6 +36,8 @@ export function pendingPlanChangeData(input: {
   currency: string
   annualCommitmentEnd: Date | null
   startedAt: Date
+  /** Shopify's approval page for the pending charge (persisted on creation). */
+  confirmationUrl?: string | null
 }) {
   return {
     pendingShopifySubscriptionId: input.shopifySubscriptionId,
@@ -45,6 +47,7 @@ export function pendingPlanChangeData(input: {
     pendingCurrency: input.currency,
     pendingAnnualCommitmentEnd: input.annualCommitmentEnd,
     pendingStartedAt: input.startedAt,
+    pendingConfirmationUrl: input.confirmationUrl ?? null,
   }
 }
 
@@ -58,6 +61,7 @@ export function clearPendingChangeData() {
     pendingCurrency: null,
     pendingAnnualCommitmentEnd: null,
     pendingStartedAt: null,
+    pendingConfirmationUrl: null,
   }
 }
 

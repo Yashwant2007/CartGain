@@ -220,6 +220,35 @@ export async function GET(req: NextRequest) {
         return redirectWithCleanup('/dashboard/integrations?shopify_error=Owner+email+not+available', baseUrl)
       }
 
+      // A shop that is already CONNECTED to a CartGain account stays with that
+      // account. This is resolved BEFORE anything is created: a second account
+      // (or a second connection) for the same shop would split the shop's
+      // data, and domain-keyed webhook routing could not tell the two apart.
+      // An unconnected signup placeholder on the same domain is not a claim of
+      // ownership (anyone can type a shop domain), so it must not block the
+      // real shop from installing.
+      const domainMatch = await findConnectedStoreByShopDomain(shop)
+      if (domainMatch) {
+        const ownerAccount = await prisma.user.findUnique({
+          where: { id: domainMatch.userId },
+          select: { email: true },
+        })
+        const ownerAccountEmail = ownerAccount?.email?.toLowerCase().trim() || null
+        if (ownerAccountEmail !== ownerEmail) {
+          // The shop is managed by a different CartGain account. We must not
+          // connect it twice, and we must not hand this person that account's
+          // dashboard (a shop employee is not the account owner). The only safe
+          // path is to sign in with the account that manages this store — so
+          // send them to sign-in with the shop context intact instead of
+          // dead-ending on a bare error.
+          const target = new URL('/login', baseUrl)
+          target.searchParams.set('error', 'StoreConnectedElsewhere')
+          target.searchParams.set('shop', shop)
+          if (embedHost) target.searchParams.set('host', embedHost)
+          return redirectWithCleanup(target.pathname + target.search, baseUrl)
+        }
+      }
+
       let user = await prisma.user.findUnique({ where: { email: ownerEmail } })
       if (!user) {
         user = await prisma.user.create({
@@ -230,15 +259,6 @@ export async function GET(req: NextRequest) {
         })
       }
       provisionedUserId = user.id
-
-      // Don't hijack a shop that's already CONNECTED to a different CartGain
-      // account. An unconnected signup placeholder on the same domain is not a
-      // claim of ownership (anyone can type a shop domain), so it must not block
-      // the real shop from installing; domain-keyed lookups ignore it.
-      const domainMatch = await findConnectedStoreByShopDomain(shop)
-      if (domainMatch && domainMatch.userId !== user.id) {
-        return redirectWithCleanup('/dashboard/integrations?shopify_error=Store+already+linked+to+another+account', baseUrl)
-      }
 
       // Reuse the merchant's existing store row instead of creating a second
       // one. A merchant who signed up on CartGain already owns a placeholder

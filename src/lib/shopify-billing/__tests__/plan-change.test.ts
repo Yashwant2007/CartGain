@@ -114,11 +114,26 @@ describe('pendingPlanChangeData', () => {
       'pendingAmount',
       'pendingAnnualCommitmentEnd',
       'pendingBillingPeriod',
+      'pendingConfirmationUrl',
       'pendingCurrency',
       'pendingPlan',
       'pendingShopifySubscriptionId',
       'pendingStartedAt',
     ])
+  })
+
+  it('stores the Shopify approval URL so the merchant can approve the pending charge', () => {
+    const data = pendingPlanChangeData({
+      shopifySubscriptionId: 'gid://shopify/AppSubscription/1',
+      plan: 'pro',
+      billingPeriod: 'monthly',
+      amount: 2499,
+      currency: 'INR',
+      annualCommitmentEnd: null,
+      startedAt,
+      confirmationUrl: 'https://admin.shopify.com/charges/1',
+    })
+    expect(data.pendingConfirmationUrl).toBe('https://admin.shopify.com/charges/1')
   })
 })
 
@@ -132,6 +147,7 @@ describe('clearPendingChangeData', () => {
     expect(data.pendingCurrency).toBeNull()
     expect(data.pendingAnnualCommitmentEnd).toBeNull()
     expect(data.pendingStartedAt).toBeNull()
+    expect(data.pendingConfirmationUrl).toBeNull()
   })
 })
 

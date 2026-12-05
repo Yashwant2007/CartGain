@@ -1,5 +1,5 @@
 import { mapShopifyStatus, shopifyBillingTestMode } from '../subscriptions'
-import { createShopifySubscription } from '../subscriptions'
+import { createShopifySubscription, getShopifySubscriptionById, getActiveShopifySubscription } from '../subscriptions'
 import { shopifyGraphQL } from '../client'
 
 jest.mock('../client', () => ({
@@ -76,7 +76,6 @@ describe('shopifyBillingTestMode', () => {
 
 describe('createShopifySubscription', () => {
   beforeEach(() => jest.clearAllMocks())
-
   it('asks Shopify to apply its standard replacement rules in the creation mutation', async () => {
     ;(shopifyGraphQL as jest.Mock).mockResolvedValue({
       errors: [],
@@ -154,5 +153,129 @@ describe('createShopifySubscription', () => {
       amount: '5000.00',
       currencyCode: 'INR',
     })
+  })
+})
+
+describe('getShopifySubscriptionById', () => {
+  beforeEach(() => jest.clearAllMocks())
+
+  const store = {
+    id: 'store-1',
+    domain: 'example.myshopify.com',
+    apiKey: 'encrypted',
+    shopifyRefreshToken: 'encrypted-refresh',
+    shopifyTokenExpiresAt: new Date(Date.now() + 60_000),
+  }
+
+  it('never asks for a confirmationUrl on the AppSubscription node (removed in 2026-04)', async () => {
+    ;(shopifyGraphQL as jest.Mock).mockResolvedValue({
+      errors: [],
+      data: {
+        node: {
+          id: 'gid://shopify/AppSubscription/1',
+          name: 'CartGain Pro (monthly)',
+          status: 'PENDING',
+          currentPeriodEnd: null,
+          lineItems: [
+            {
+              id: 'line-1',
+              plan: { pricingDetails: { __typename: 'AppUsagePricing', terms: 'Revenue share' } },
+            },
+          ],
+        },
+      },
+    })
+
+    const result = await getShopifySubscriptionById(store, 'gid://shopify/AppSubscription/1')
+
+    const query = (shopifyGraphQL as jest.Mock).mock.calls[0][1] as string
+    expect(query).not.toContain('confirmationUrl')
+    expect(result.missing).toBe(false)
+    expect(result.error).toBeNull()
+    expect(result.subscription?.rawStatus).toBe('PENDING')
+    expect(result.subscription?.lineItemId).toBe('line-1')
+  })
+
+  it('reports the Shopify error instead of pretending the charge is gone', async () => {
+    ;(shopifyGraphQL as jest.Mock).mockResolvedValue({
+      errors: ["Field 'confirmationUrl' doesn't exist on type 'AppSubscription'"],
+      data: null,
+    })
+
+    const result = await getShopifySubscriptionById(store, 'gid://shopify/AppSubscription/1')
+
+    expect(result.missing).toBe(false)
+    expect(result.subscription).toBeNull()
+    expect(result.error).toContain("Field 'confirmationUrl'")
+  })
+
+  it('reports a missing charge only when Shopify confirms it does not exist', async () => {
+    ;(shopifyGraphQL as jest.Mock).mockResolvedValue({ errors: [], data: { node: null } })
+
+    const result = await getShopifySubscriptionById(store, 'gid://shopify/AppSubscription/1')
+
+    expect(result.missing).toBe(true)
+    expect(result.error).toBeNull()
+  })
+})
+
+describe('getActiveShopifySubscription', () => {
+  beforeEach(() => jest.clearAllMocks())
+
+  const store = {
+    id: 'store-1',
+    domain: 'example.myshopify.com',
+    apiKey: 'encrypted',
+    shopifyRefreshToken: 'encrypted-refresh',
+    shopifyTokenExpiresAt: new Date(Date.now() + 60_000),
+  }
+
+  it('never treats a charge that is still awaiting approval as the live subscription', async () => {
+    ;(shopifyGraphQL as jest.Mock).mockResolvedValue({
+      errors: [],
+      data: {
+        currentAppInstallation: {
+          id: 'install-1',
+          activeSubscriptions: [
+            {
+              id: 'gid://shopify/AppSubscription/pending',
+              name: 'CartGain Pro (monthly)',
+              status: 'PENDING',
+              currentPeriodEnd: null,
+              lineItems: [],
+            },
+          ],
+        },
+      },
+    })
+
+    const result = await getActiveShopifySubscription(store)
+
+    expect(result).toBeNull()
+  })
+
+  it('still returns a subscription that is only being cancelled', async () => {
+    ;(shopifyGraphQL as jest.Mock).mockResolvedValue({
+      errors: [],
+      data: {
+        currentAppInstallation: {
+          id: 'install-1',
+          activeSubscriptions: [
+            {
+              id: 'gid://shopify/AppSubscription/cancelling',
+              name: 'CartGain Pro (monthly)',
+              status: 'CANCELLING',
+              currentPeriodEnd: '2026-12-31T00:00:00Z',
+              lineItems: [],
+            },
+          ],
+        },
+      },
+    })
+
+    const result = await getActiveShopifySubscription(store)
+
+    expect(result?.id).toBe('gid://shopify/AppSubscription/cancelling')
+    expect(result?.status).toBe('active')
   })
 })
