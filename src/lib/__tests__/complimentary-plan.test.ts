@@ -94,6 +94,23 @@ describe('complimentary plans', () => {
     expect(prismaMock.invoice.create).not.toHaveBeenCalled()
   })
 
+  it('rolls the usage window of a complimentary plan so its limits stay fresh', async () => {
+    const ended = new Date(Date.now() - DAY_MS)
+    prismaMock.subscription.findMany.mockResolvedValue([
+      manualGrantRow({ currentPeriodStart: new Date(ended.getTime() - 30 * DAY_MS), currentPeriodEnd: ended }),
+    ])
+
+    await processRevenueShareBilling()
+
+    const updates = prismaMock.subscription.update.mock.calls.map((call: any[]) => call[0].data)
+    const roll = updates.find((data: any) => data.currentPeriodStart instanceof Date)
+    expect(roll).toBeTruthy()
+    expect(roll.currentPeriodStart.getTime()).toBeGreaterThanOrEqual(Date.now() - 1000)
+    expect(roll.currentPeriodEnd.getTime()).toBeGreaterThan(roll.currentPeriodStart.getTime())
+    expect(roll.bargainSessionsUsed).toBe(0)
+    expect(roll.bargainDealsUsed).toBe(0)
+  })
+
   it('accrues no revenue share for a complimentary plan', () => {
     const gate: BargainGate = {
       storeId: 'store-1',

@@ -41,6 +41,43 @@ export function shouldInvoice(invoiceAmount: number, overageAmount: number, floo
  *
  * Fully idempotent: safe to call multiple times for the same subscription.
  */
+/**
+ * Advance the usage window of a complimentary plan.
+ *
+ * A complimentary plan is never charged, so there is nothing to invoice — but
+ * its plan limits still have to apply to a fresh window, exactly like a paid
+ * plan's. Without this the meters would freeze at the moment of the grant and
+ * the limits would slowly stop being enforced.
+ */
+export async function rollComplimentaryPeriod(subscription: {
+  id: string
+  currentPeriodStart: Date | null
+  currentPeriodEnd: Date
+}): Promise<void> {
+  const periodDays = Math.min(
+    366,
+    Math.max(
+      28,
+      Math.round((subscription.currentPeriodEnd.getTime() - (subscription.currentPeriodStart?.getTime() ?? subscription.currentPeriodEnd.getTime())) / 86400000),
+    ),
+  )
+  const nextStart = new Date(Math.max(subscription.currentPeriodEnd.getTime(), Date.now()))
+  const nextEnd = new Date(nextStart.getTime() + periodDays * 86400000)
+  await prisma.subscription.update({
+    where: { id: subscription.id },
+    data: {
+      currentPeriodStart: nextStart,
+      currentPeriodEnd: nextEnd,
+      bargainSessionsUsed: 0,
+      bargainDealsUsed: 0,
+      bargainOverageDeals: 0,
+      cartOverage: 0,
+      overageMessages: 0,
+      bargainAccruedValue: 0,
+    },
+  })
+}
+
 export async function processRevenueShareBilling(): Promise<BillingResult> {
   const result: BillingResult = { processed: 0, skipped: 0, errors: [] }
   const now = new Date()
@@ -65,8 +102,10 @@ export async function processRevenueShareBilling(): Promise<BillingResult> {
 
       // A complimentary plan (dev store, partner, support case) has no charge
       // behind it: there is no usage line item to settle against, so invoicing
-      // it would only create invoices that can never be paid.
+      // it would only create invoices that can never be paid. Its usage window
+      // still rolls, so the plan limits keep applying to a fresh window.
       if (subscription.manualGrant) {
+        await rollComplimentaryPeriod(subscription)
         result.skipped++
         continue
       }
