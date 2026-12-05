@@ -42,6 +42,10 @@ export interface ResolvedStoreSubscription {
   nextChargeAt?: Date | null
   /** True when a Shopify plan change is waiting for merchant approval. */
   hasPendingShopifyChange?: boolean
+  /** The pending Shopify charge gid (Shopify only). */
+  pendingShopifySubscriptionId?: string | null
+  /** A complimentary plan granted by us — paid access without a gateway charge. */
+  manualGrant?: boolean
 }
 
 export function isWooCommercePlatform(platform: string | null | undefined): boolean {
@@ -119,6 +123,8 @@ function normalizeShopifySubscription(row: any): ResolvedStoreSubscription {
     annualCommitmentEnd: row.annualCommitmentEnd ?? null,
     nextChargeAt: row.shopifyNextChargeAt ?? null,
     hasPendingShopifyChange: !!row.pendingShopifySubscriptionId,
+    pendingShopifySubscriptionId: row.pendingShopifySubscriptionId ?? null,
+    manualGrant: row.manualGrant === true,
     pendingPlanId: row.pendingPlan ?? null,
     pendingBillingPeriod: row.pendingBillingPeriod ?? null,
   }

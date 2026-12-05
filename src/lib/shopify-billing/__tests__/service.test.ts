@@ -1,16 +1,26 @@
 import {
   resolveShopifyStoreForUser,
   resolveShopifyStoreForDomain,
+  reconcileShopifySubscription,
   shopifyBillingAvailability,
   shopifyTokenState,
   subscriptionWebhookMatchesLocal,
   type ShopifyStore,
 } from '../service'
 import prisma from '@/lib/db'
+import { getActiveShopifySubscription } from '../subscriptions'
 
 jest.mock('@/lib/db', () => ({
   __esModule: true,
-  default: { store: { findMany: jest.fn(), findFirst: jest.fn() }, subscription: { findFirst: jest.fn() } },
+  default: {
+    store: { findMany: jest.fn(), findFirst: jest.fn() },
+    subscription: { findFirst: jest.fn(), update: jest.fn() },
+  },
+}))
+
+jest.mock('../subscriptions', () => ({
+  getActiveShopifySubscription: jest.fn(),
+  getShopifySubscriptionById: jest.fn(),
 }))
 
 const prismaMock = prisma as any
@@ -160,5 +170,52 @@ describe('subscriptionWebhookMatchesLocal', () => {
 
   it('rejects a delayed webhook for a replaced subscription id', () => {
     expect(subscriptionWebhookMatchesLocal('gid://shopify/AppSubscription/new', 'gid://shopify/AppSubscription/old')).toBe(false)
+  })
+})
+
+describe('reconcileShopifySubscription', () => {
+  const activeMock = getActiveShopifySubscription as jest.Mock
+
+  beforeEach(() => {
+    jest.clearAllMocks()
+  })
+
+  it('never downgrades a complimentary plan when Shopify has no active charge', async () => {
+    prismaMock.subscription.findFirst.mockResolvedValue({
+      id: 'sub-1',
+      userId: 'user-1',
+      plan: 'pro',
+      status: 'active',
+      manualGrant: true,
+      pendingShopifySubscriptionId: null,
+      currentPeriodStart: new Date(),
+      annualCommitmentEnd: null,
+    })
+    activeMock.mockResolvedValue(null)
+
+    const result = await reconcileShopifySubscription(makeStore())
+
+    expect(result).toEqual({ updated: false, status: 'active' })
+    expect(prismaMock.subscription.update).not.toHaveBeenCalled()
+  })
+
+  it('downgrades a paid plan when Shopify has no active charge', async () => {
+    prismaMock.subscription.findFirst.mockResolvedValue({
+      id: 'sub-2',
+      userId: 'user-1',
+      plan: 'pro',
+      status: 'active',
+      manualGrant: false,
+      pendingShopifySubscriptionId: null,
+      currentPeriodStart: new Date(),
+      annualCommitmentEnd: null,
+    })
+    activeMock.mockResolvedValue(null)
+
+    const result = await reconcileShopifySubscription(makeStore())
+
+    expect(result).toEqual({ updated: true, status: 'cancelled' })
+    expect(prismaMock.subscription.update).toHaveBeenCalledTimes(1)
+    expect(prismaMock.subscription.update.mock.calls[0][0].data.plan).toBe('free')
   })
 })

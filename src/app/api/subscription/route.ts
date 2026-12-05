@@ -15,6 +15,7 @@ import {
   type BillingCurrency,
 } from '@/lib/shopify-billing/plans'
 import { getAuthContext, unauthorizedResponse } from '@/lib/embedded-auth'
+import { getShopifySubscriptionById } from '@/lib/shopify-billing/subscriptions'
 import { evaluateSubscriptionEntitlement } from '@/lib/subscription-entitlement'
 import { isWooCommercePlatform, resolveBillingStore, resolveStoreSubscription } from '@/lib/billing/store-subscription'
 import {
@@ -127,6 +128,20 @@ export async function GET(request: NextRequest) {
     const hasPendingChange = isRazorpay
       ? !!resolved?.pendingPlanId
       : !!resolved?.hasPendingShopifyChange
+
+    // A Shopify plan change is approved on Shopify's own confirmation page. We
+    // look that page up so the merchant can finish the change from the
+    // dashboard instead of hunting for it (or contacting support).
+    let pendingChangeConfirmationUrl: string | null = null
+    let pendingChangeStatus: string | null = null
+    if (!isRazorpay && hasPendingChange && shopifyStore) {
+      const pendingId = resolved?.pendingShopifySubscriptionId
+      if (pendingId) {
+        const pendingLookup = await getShopifySubscriptionById(shopifyStore, pendingId).catch(() => null)
+        pendingChangeConfirmationUrl = pendingLookup?.subscription?.confirmationUrl ?? null
+        pendingChangeStatus = pendingLookup?.subscription?.rawStatus ?? null
+      }
+    }
     const canChangePeriod = entitlement.isPaid && currentPlanId !== null && currentPlanId !== 'free' && !hasPendingChange
     const changeBlockedReason = hasPendingChange
       ? 'A plan change is already in progress. Complete it before switching again.'
@@ -220,6 +235,9 @@ export async function GET(request: NextRequest) {
             annualCommitmentEnd: resolved.annualCommitmentEnd ?? null,
             nextChargeAt: resolved.nextChargeAt ?? null,
             hasPendingChange,
+            pendingChangeConfirmationUrl,
+            pendingChangeStatus,
+            manualGrant: resolved.manualGrant === true,
             cancelAtPeriodEnd: resolved.cancelAtPeriodEnd ?? false,
             pendingPlanId: resolved.pendingPlanId ?? null,
             pendingBillingPeriod: resolved.pendingBillingPeriod ?? null,

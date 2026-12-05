@@ -253,6 +253,13 @@ export async function reconcileShopifySubscription(
       return { updated: false, status: local.status }
     }
 
+    // A complimentary plan (dev store, partner, support case) has no Shopify
+    // charge behind it by design, so there is nothing to downgrade. It stays
+    // paid until we remove the grant.
+    if (local.manualGrant) {
+      return { updated: false, status: local.status }
+    }
+
     // Nothing active at Shopify (cancelled / expired / declined — or reverted
     // to a pre-subscription state). Downgrade to free so NO paid gate stays open
     // while the merchant is not being charged.

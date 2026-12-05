@@ -22,6 +22,12 @@ type SubscriptionData = {
   annualCommitmentEnd?: string | null
   nextChargeAt?: string | null
   hasPendingChange?: boolean
+  /** Shopify's approval page for the pending charge (Shopify only). */
+  pendingChangeConfirmationUrl?: string | null
+  /** Raw Shopify status of the pending charge (Shopify only). */
+  pendingChangeStatus?: string | null
+  /** A complimentary plan granted by us — paid access without a gateway charge. */
+  manualGrant?: boolean
   cancelAtPeriodEnd?: boolean
   pendingPlanId?: string | null
   pendingBillingPeriod?: string | null
@@ -287,6 +293,9 @@ export default function SubscriptionPage() {
   // Shopify approves a replacement charge in the Shopify admin, so there is
   // nothing to "authorize" from our side — the merchant just needs to approve.
   const isShopifyPendingChange = !!subscription?.hasPendingChange
+  // Shopify's own approval page for the pending charge, so the merchant can
+  // finish the change from here instead of hunting for it.
+  const pendingApprovalUrl = subscription?.pendingChangeConfirmationUrl || null
   const annualCommitmentEnd = subscription?.annualCommitmentEnd ? new Date(subscription.annualCommitmentEnd) : null
   const annualCommitmentDaysLeft = annualCommitmentEnd
     ? Math.max(0, Math.ceil((annualCommitmentEnd.getTime() - Date.now()) / 86400000))
@@ -317,6 +326,26 @@ export default function SubscriptionPage() {
       setTimeout(() => { fetchData() }, 2000)
     } catch (error) {
       setCancelError(error instanceof Error ? error.message : 'Failed to cancel')
+    } finally {
+      setCancelling(false)
+    }
+  }
+
+  const handleCancelPendingChange = async () => {
+    setCancelling(true)
+    setCancelError(null)
+    try {
+      const res = await shopifySessionFetch('/api/billing/shopify/cancel-pending-change', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ shopDomain: store?.domain }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Failed to cancel the plan change')
+      setPurchaseSuccess('your current plan')
+      setTimeout(() => { fetchData() }, 1500)
+    } catch (error) {
+      setCancelError(error instanceof Error ? error.message : 'Failed to cancel the plan change')
     } finally {
       setCancelling(false)
     }
@@ -472,6 +501,29 @@ export default function SubscriptionPage() {
               {processing === pendingPlanKey ? 'Opening checkout...' : 'Authorize plan change'}
             </button>
           )}
+          {isShopifyPendingChange && (
+            <div className="flex flex-col sm:flex-row gap-2">
+              {pendingApprovalUrl && (
+                <button
+                  onClick={() => {
+                    const top = (window.top || window) as Window
+                    top.location.href = pendingApprovalUrl
+                  }}
+                  disabled={processing !== null}
+                  className="px-5 py-2 rounded-lg text-xs font-medium whitespace-nowrap bg-gradient-to-r from-cyan-500 to-blue-500 text-white disabled:opacity-50 disabled:cursor-wait"
+                >
+                  Approve in Shopify
+                </button>
+              )}
+              <button
+                onClick={handleCancelPendingChange}
+                disabled={cancelling}
+                className="px-5 py-2 rounded-lg text-xs font-medium whitespace-nowrap bg-slate-700 text-blue-200 hover:bg-slate-600 transition disabled:opacity-50 disabled:cursor-wait"
+              >
+                {cancelling ? 'Cancelling...' : 'Cancel this change'}
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -489,7 +541,7 @@ export default function SubscriptionPage() {
         </div>
       )}
 
-      {!isExpired && renewalDueSoon && entitlement?.daysRemaining != null && (
+      {!isExpired && renewalDueSoon && !subscription?.manualGrant && entitlement?.daysRemaining != null && (
         <div className="bg-amber-900/20 border border-amber-500/30 rounded-xl p-5">
           <h2 className="text-sm font-semibold text-amber-200">
             {isRazorpayBilling
@@ -558,7 +610,9 @@ export default function SubscriptionPage() {
                 <>
                   <h2 className="text-lg font-semibold text-white">{currentPlan.name}</h2>
                   <p className="text-sm text-blue-300/60">
-                    {(() => {
+                    {subscription?.manualGrant ? (
+                      'Complimentary plan — granted by CartGain, so no Shopify charge is created.'
+                    ) : (() => {
                       const option = planOptionFor(currentPlan.id, billing)
                       if (!option?.available || option.amount == null) return 'Billing unavailable'
                       const cycle = currentCycleAmount ?? option.amount
@@ -1032,7 +1086,7 @@ export default function SubscriptionPage() {
             const isGrowth = plan.recommended === true
 
             const option = planOptionFor(plan.id, billing)
-            const periodUnavailable = !option?.available
+            const periodUnavailable = !option?.available && !isFree
 
             // Compute clean display prices
             // Shopify bills every 30 days; yearly = 30-day fee × 12 cycles with discount
@@ -1080,7 +1134,12 @@ export default function SubscriptionPage() {
             const btnLabel = (() => {
               if (processing === plan.id.toUpperCase()) return 'Processing...'
               if (cancelling && isFree) return 'Cancelling...'
-              if (isPendingPlan && !subscription?.pendingAuthorizedAt) return 'Authorize plan change'
+              if (isPendingPlan && !subscription?.pendingAuthorizedAt) {
+                // A Shopify plan change is approved on Shopify's own confirmation
+                // page, so we send the merchant there instead of starting a
+                // second charge.
+                return isShopifyPendingChange ? 'Approve in Shopify →' : 'Authorize plan change'
+              }
               if (hasPendingPlanChange && !isFree) return 'Plan change pending'
               if (periodUnavailable) return `Unavailable — ${option?.reason ?? billingInfo?.purchaseDisabledReason ?? 'Billing unavailable'}`
               if (isCurrentPlan) return isFree ? '✓ Current Plan (Free)' : '✓ Current Plan'
@@ -1093,6 +1152,11 @@ export default function SubscriptionPage() {
             const handleClick = () => {
               if (isCurrentPlan) return
               if (periodUnavailable) return
+              if (isPendingPlan && isShopifyPendingChange && pendingApprovalUrl) {
+                const top = (window.top || window) as Window
+                top.location.href = pendingApprovalUrl
+                return
+              }
               if (hasPendingPlanChange && isPendingPlan && subscription?.pendingAuthorizedAt) return
               if (isFree && isPaidUser) { setShowCancelConfirm(true); return }
               if (plan.price > 0) { handlePurchase(plan.id.toUpperCase() as PlanKey) }

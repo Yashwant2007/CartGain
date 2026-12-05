@@ -57,6 +57,8 @@ export interface NormalizedShopifySubscription {
   rawStatus: string
   currentPeriodEnd: Date | null
   lineItemId: string | null
+  /** Merchant approval page for a charge that is still awaiting approval. */
+  confirmationUrl?: string | null
 }
 
 interface ActiveSubscriptionQuery {
@@ -144,6 +146,7 @@ const SUBSCRIPTION_BY_ID_QUERY = /* GraphQL */ `
         name
         status
         currentPeriodEnd
+        confirmationUrl
         lineItems {
           id
           plan {
@@ -165,6 +168,8 @@ interface SubscriptionByIdQuery {
     name: string
     status: string
     currentPeriodEnd: string | null
+    /** Where the merchant approves the charge. Only present while it is pending. */
+    confirmationUrl: string | null
     lineItems: Array<{
       id: string
       plan: {
@@ -215,6 +220,7 @@ export async function getShopifySubscriptionById(
       rawStatus: String(node.status || '').toUpperCase(),
       currentPeriodEnd: node.currentPeriodEnd ? new Date(node.currentPeriodEnd) : null,
       lineItemId: usageLine?.id || null,
+      confirmationUrl: node.confirmationUrl ?? null,
     },
   }
 }

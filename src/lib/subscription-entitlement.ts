@@ -15,6 +15,12 @@ export interface SubscriptionEntitlementInput {
    * usage/limit metering window, not a subscription expiry date.
    */
   provider?: string | null
+  /**
+   * A complimentary plan granted by us (dev store, partner, support case).
+   * There is no gateway charge to expire, so the local period window never
+   * ends paid access.
+   */
+  manualGrant?: boolean | null
   /** The date the merchant is next charged (display + reminder only). */
   renewalAt?: Date | string | null
 }
@@ -56,11 +62,15 @@ export function evaluateSubscriptionEntitlement(
   // declined, expired) or frozen (payment failed). Only gateway-billed plans
   // (Razorpay/Woo) expire when their committed period ends.
   const providerIsShopify = (subscription?.provider || '').toLowerCase() === 'shopify'
+  // A complimentary plan has no charge behind it, so the local window is only a
+  // metering window and never an expiry.
+  const isManualGrant = subscription?.manualGrant === true
 
   const isExpired =
     isPaidPlan &&
     statusActive &&
     !providerIsShopify &&
+    !isManualGrant &&
     periodEnd !== null &&
     periodEnd.getTime() <= now.getTime()
 

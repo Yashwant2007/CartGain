@@ -459,6 +459,10 @@ model Subscription {
   pendingCurrency          String?
   pendingAnnualCommitmentEnd DateTime?
   pendingStartedAt         DateTime?
+  // A complimentary plan granted by us (dev store, partner, support case). It is
+  // paid access without a gateway charge, so the Shopify reconcile must never
+  // downgrade it and the entitlement must not expire it.
+  manualGrant             Boolean  @default(false)
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
 

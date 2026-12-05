@@ -95,4 +95,36 @@ describe('evaluateSubscriptionEntitlement', () => {
     expect(dueSoon.renewalDueSoon).toBe(true)
     expect(later.renewalDueSoon).toBe(false)
   })
+
+  it('never expires a complimentary plan, because no charge sits behind it', () => {
+    const result = evaluateSubscriptionEntitlement(
+      {
+        plan: 'pro',
+        status: 'active',
+        provider: 'shopify',
+        manualGrant: true,
+        currentPeriodEnd: daysFromNow(-400),
+      },
+      NOW,
+    )
+    expect(result.isPaid).toBe(true)
+    expect(result.isEntitled).toBe(true)
+    expect(result.isExpired).toBe(false)
+    expect(result.effectivePlanId).toBe('pro')
+  })
+
+  it('still revokes a complimentary plan that is no longer active', () => {
+    const result = evaluateSubscriptionEntitlement(
+      {
+        plan: 'pro',
+        status: 'cancelled',
+        provider: 'shopify',
+        manualGrant: true,
+        currentPeriodEnd: daysFromNow(20),
+      },
+      NOW,
+    )
+    expect(result.isPaid).toBe(false)
+    expect(result.effectivePlanId).toBe('free')
+  })
 })

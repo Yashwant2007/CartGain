@@ -88,6 +88,8 @@ export function appliedPlanChangeData(input: {
     shopifyLineItemId: input.shopifyLineItemId,
     status: 'active',
     overageEnabled: true,
+    // The merchant now has a real charge, so any complimentary grant ends.
+    manualGrant: false,
     ...clearPendingChangeData(),
   }
 }
