@@ -4,7 +4,7 @@ import { getAuthContext } from '@/lib/embedded-auth'
 import { checkRateLimit } from '@/lib/rate-limit'
 import { getPlan, resolvePlanId } from '@/lib/payment'
 import { resolveShopifyStoreForUser, shopifyBillingAvailability } from '@/lib/shopify-billing/service'
-import { createShopifySubscription, cancelShopifySubscription } from '@/lib/shopify-billing/subscriptions'
+import { createShopifySubscription, cancelShopifySubscription, getShopifySubscriptionById } from '@/lib/shopify-billing/subscriptions'
 import { ShopifyReconnectRequiredError } from '@/lib/shopify-billing/client'
 import { resolveShopifyPlanTerms } from '@/lib/shopify-billing/plans'
 import prisma from '@/lib/db'
@@ -35,6 +35,7 @@ jest.mock('@/lib/shopify-billing/plans', () => ({
 jest.mock('@/lib/shopify-billing/subscriptions', () => ({
   createShopifySubscription: jest.fn(),
   cancelShopifySubscription: jest.fn(),
+  getShopifySubscriptionById: jest.fn(),
 }))
 jest.mock('@/lib/shopify-billing/client', () => {
   class MockShopifyReconnectRequiredError extends Error {}
@@ -47,7 +48,7 @@ jest.mock('@/lib/analytics/track', () => ({ track: jest.fn() }))
 jest.mock('@/lib/observability/logger', () => ({ captureError: jest.fn() }))
 jest.mock('@/lib/db', () => ({
   __esModule: true,
-  default: { subscription: { findFirst: jest.fn(), upsert: jest.fn() } },
+  default: { subscription: { findFirst: jest.fn(), upsert: jest.fn(), update: jest.fn() } },
 }))
 
 const authMock = getAuthContext as jest.Mock
@@ -243,11 +244,71 @@ describe('POST /api/payments/create-subscription', () => {
       shopifySubscriptionId: 'gid://shopify/AppSubscription/old',
       pendingShopifySubscriptionId: 'gid://shopify/AppSubscription/pending',
     })
+    ;(getShopifySubscriptionById as jest.Mock).mockResolvedValue({
+      missing: false,
+      subscription: {
+        id: 'gid://shopify/AppSubscription/pending',
+        name: 'CartGain Growth (yearly)',
+        status: 'pending',
+        rawStatus: 'PENDING',
+        currentPeriodEnd: null,
+        lineItemId: null,
+      },
+    })
 
     const res = await POST(makeRequest())
 
     expect(res.status).toBe(409)
     await expect(res.json()).resolves.toMatchObject({ code: 'PLAN_CHANGE_PENDING' })
+    expect(createShopifyMock).not.toHaveBeenCalled()
+  })
+
+  it('clears a stale pending change that Shopify says is gone, so a new one can start', async () => {
+    storeMock.mockResolvedValue({ ...STORE, isActive: true })
+    availabilityMock.mockReturnValue({ available: true, currency: 'INR', tokenState: 'ok' })
+    prismaMock.subscription.findFirst.mockResolvedValue({
+      id: 'sub-1',
+      provider: 'shopify',
+      status: 'active',
+      plan: 'growth',
+      shopDomain: 'test3cg.myshopify.com',
+      shopifySubscriptionId: 'gid://shopify/AppSubscription/old',
+      pendingShopifySubscriptionId: 'gid://shopify/AppSubscription/pending',
+    })
+    ;(getShopifySubscriptionById as jest.Mock).mockResolvedValue({ missing: true, subscription: null })
+
+    const res = await POST(makeRequest())
+
+    expect(res.status).toBe(200)
+    expect(prismaMock.subscription.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'sub-1' },
+        data: expect.objectContaining({ pendingShopifySubscriptionId: null, pendingPlan: null }),
+      }),
+    )
+    expect(createShopifyMock).toHaveBeenCalled()
+  })
+
+  it('keeps the pending change when Shopify cannot answer, so no second charge is created', async () => {
+    storeMock.mockResolvedValue({ ...STORE, isActive: true })
+    availabilityMock.mockReturnValue({ available: true, currency: 'INR', tokenState: 'ok' })
+    prismaMock.subscription.findFirst.mockResolvedValue({
+      id: 'sub-1',
+      provider: 'shopify',
+      status: 'active',
+      plan: 'growth',
+      shopDomain: 'test3cg.myshopify.com',
+      shopifySubscriptionId: 'gid://shopify/AppSubscription/old',
+      pendingShopifySubscriptionId: 'gid://shopify/AppSubscription/pending',
+    })
+    // Uncertain answer: Shopify did not confirm absence.
+    ;(getShopifySubscriptionById as jest.Mock).mockResolvedValue({ missing: false, subscription: null })
+
+    const res = await POST(makeRequest())
+
+    expect(res.status).toBe(409)
+    await expect(res.json()).resolves.toMatchObject({ code: 'PLAN_CHANGE_PENDING' })
+    expect(prismaMock.subscription.update).not.toHaveBeenCalled()
     expect(createShopifyMock).not.toHaveBeenCalled()
   })
 

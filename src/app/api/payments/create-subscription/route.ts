@@ -10,8 +10,14 @@ import {
   annualCommitmentEndFrom,
   resolveShopifyPlanTerms,
 } from '@/lib/shopify-billing/plans'
-import { createShopifySubscription } from '@/lib/shopify-billing/subscriptions'
-import { pendingPlanChangeData } from '@/lib/shopify-billing/plan-change'
+import {
+  createShopifySubscription,
+  getShopifySubscriptionById,
+} from '@/lib/shopify-billing/subscriptions'
+import {
+  clearPendingChangeData,
+  pendingPlanChangeData,
+} from '@/lib/shopify-billing/plan-change'
 import { ShopifyReconnectRequiredError } from '@/lib/shopify-billing/client'
 import { track } from '@/lib/analytics/track'
 import { captureError } from '@/lib/observability/logger'
@@ -197,16 +203,50 @@ async function startShopifySubscription(params: StartShopifyParams): Promise<Nex
     )
   }
 
-  // A plan change is already waiting for merchant approval. Never stack a
-  // second Shopify charge on top of it.
+  // A plan change may already be waiting for merchant approval. Verify with
+  // Shopify before refusing: if the pending charge was declined, expired, or
+  // otherwise cleared by Shopify, the local pending state is stale and should
+  // be cleared so the merchant can start a new plan change (Shopify requirement
+  // 1.2.3 — merchants must be able to change plans without contacting support).
   if (existingSub?.pendingShopifySubscriptionId) {
-    return NextResponse.json(
-      {
-        error: 'A plan change is already waiting for your approval in Shopify. Finish or cancel that one first.',
-        code: 'PLAN_CHANGE_PENDING',
-      },
-      { status: 409 },
-    )
+    const lookup = await getShopifySubscriptionById(store, existingSub.pendingShopifySubscriptionId)
+    const rawStatus = lookup.subscription ? String(lookup.subscription.rawStatus).toUpperCase() : null
+    if (rawStatus && ['ACTIVE', 'PENDING'].includes(rawStatus)) {
+      // Shopify confirms the pending charge still exists — merchant must
+      // finish or cancel it first.
+      return NextResponse.json(
+        {
+          error: 'A plan change is already waiting for your approval in Shopify. Finish or cancel that one first.',
+          code: 'PLAN_CHANGE_PENDING',
+        },
+        { status: 409 },
+      )
+    }
+    if (rawStatus && ['DECLINED', 'EXPIRED', 'CANCELLED'].includes(rawStatus)) {
+      // Shopify confirms the charge is finished and dead. Discard the stale
+      // local pending state so the merchant can start a new plan change.
+      await prisma.subscription.update({
+        where: { id: existingSub.id },
+        data: clearPendingChangeData(),
+      })
+    } else if (lookup.missing) {
+      // Shopify confirms the charge no longer exists at all.
+      await prisma.subscription.update({
+        where: { id: existingSub.id },
+        data: clearPendingChangeData(),
+      })
+    } else {
+      // Shopify could not answer (transport/API failure). Fail CLOSED: never
+      // discard the pending state on an uncertain answer, because that could
+      // create a second charge while the first is still awaiting approval.
+      return NextResponse.json(
+        {
+          error: 'We could not verify your previous plan change with Shopify. Please try again in a moment.',
+          code: 'PLAN_CHANGE_PENDING',
+        },
+        { status: 409 },
+      )
+    }
   }
 
   // Migration path: a merchant on the Razorpay / direct track who now bills via
