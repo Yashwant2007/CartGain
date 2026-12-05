@@ -14,6 +14,11 @@ import {
 import { getShopifyApiKey } from '@/lib/shopify-app-bridge'
 import { bargainRequestMetrics, type StageLatency } from '@/lib/bargain/request-metrics'
 import { featureFlagSnapshot, type FeatureFlag } from '@/lib/feature-flags'
+import {
+  resolveOveragePrices,
+  resolveShopifyPlanTerms,
+  resolveUsageCap,
+} from '@/lib/shopify-billing/plans'
 
 export const dynamic = 'force-dynamic'
 
@@ -57,6 +62,11 @@ interface HealthStatus {
       // configured" diagnosable from the outside.
       apiKeyFingerprint: string | null
       appBridgeReady: boolean
+    }
+    billing: {
+      status: 'ok' | 'degraded'
+      /** True when the USD price set is complete, so a USD shop can subscribe. */
+      usdConfigured: boolean
     }
     version: string
     performance: { stages: StageLatency[] }
@@ -202,6 +212,31 @@ export async function GET() {
     configured: isWhatsAppConfigured(),
   }
 
+  // Billing configuration. A shop is billed in ITS OWN currency, so a missing
+  // USD price set does not break INR merchants — but it silently makes every
+  // USD shop un-buyable ("price not configured for this store currency"). The
+  // names are never exposed (the endpoint is unauthenticated); only whether the
+  // price set is complete is reported, so this class of misconfiguration is
+  // visible instead of invisible.
+  const usdBillingReady = Boolean(
+    resolveShopifyPlanTerms('growth', 'monthly', 'USD') &&
+    resolveShopifyPlanTerms('growth', 'yearly', 'USD') &&
+    resolveShopifyPlanTerms('pro', 'monthly', 'USD') &&
+    resolveShopifyPlanTerms('pro', 'yearly', 'USD') &&
+    resolveUsageCap('growth', 'USD') &&
+    resolveUsageCap('pro', 'USD') &&
+    resolveOveragePrices('growth', 'USD') &&
+    resolveOveragePrices('pro', 'USD'),
+  )
+  const billingStatus: HealthStatus['checks']['billing'] = {
+    // Never fatal: INR merchants (the majority) are unaffected by a USD gap.
+    status: usdBillingReady ? 'ok' : 'degraded',
+    usdConfigured: usdBillingReady,
+  }
+  if (!usdBillingReady) {
+    console.warn('[health] the USD billing price set is incomplete — USD shops cannot subscribe until it is configured')
+  }
+
   // Which Shopify app this deployment is configured for. The client id is
   // public information (it is rendered into the embedded app's HTML), so a
   // short fingerprint is enough to tell "the wrong app is wired up" from the
@@ -239,6 +274,7 @@ export async function GET() {
       ai: aiStatus,
       email: emailStatus,
       whatsapp: whatsappStatus,
+      billing: billingStatus,
       shopify: {
         apiKeyFingerprint: shopifyApiKeyFingerprint,
         appBridgeReady: Boolean(shopifyApiKey),

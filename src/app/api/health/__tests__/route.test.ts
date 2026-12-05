@@ -42,6 +42,20 @@ describe('GET /api/health — env reporting', () => {
     warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {})
     process.env = { ...snapshot() }
     for (const key of ALL_REQUIRED) process.env[key] = `value-${key}`
+    // A complete USD price set is the healthy baseline; the test that cares
+    // about an incomplete one deletes it explicitly.
+    process.env.SHOPIFY_BILLING_USD_GROWTH_MONTHLY = '14.99'
+    process.env.SHOPIFY_BILLING_USD_GROWTH_YEARLY = '149.90'
+    process.env.SHOPIFY_BILLING_USD_PRO_MONTHLY = '39.99'
+    process.env.SHOPIFY_BILLING_USD_PRO_YEARLY = '399.90'
+    process.env.SHOPIFY_BILLING_USD_GROWTH_USAGE_CAP = '60'
+    process.env.SHOPIFY_BILLING_USD_PRO_USAGE_CAP = '120'
+    process.env.SHOPIFY_BILLING_USD_GROWTH_OVERAGE_MESSAGE = '0.02'
+    process.env.SHOPIFY_BILLING_USD_GROWTH_OVERAGE_DEAL = '0.3'
+    process.env.SHOPIFY_BILLING_USD_GROWTH_OVERAGE_CART = '0.04'
+    process.env.SHOPIFY_BILLING_USD_PRO_OVERAGE_MESSAGE = '0.02'
+    process.env.SHOPIFY_BILLING_USD_PRO_OVERAGE_DEAL = '0.18'
+    process.env.SHOPIFY_BILLING_USD_PRO_OVERAGE_CART = '0.04'
   })
 
   afterEach(() => {
@@ -120,5 +134,39 @@ describe('GET /api/health — env reporting', () => {
     expect(body.featureFlags.BARGAIN_QUOTE).toBe(true)
     expect(JSON.stringify(body)).not.toContain('RAZORPAY_CUSTOMER_KEY_SECRET')
     expect(JSON.stringify(body)).not.toContain('super-secret')
+  })
+
+  it('reports an incomplete USD price set without ever degrading the app', async () => {
+    for (const key of Object.keys(process.env)) {
+      if (key.startsWith('SHOPIFY_BILLING_USD_')) delete process.env[key]
+    }
+
+    const body = await load()
+    expect(body.checks.billing.usdConfigured).toBe(false)
+    expect(body.checks.billing.status).toBe('degraded')
+    // INR merchants are unaffected, so the app must not go down over it.
+    expect(body.status).not.toBe('error')
+  })
+
+  it('reports a complete USD price set as ready', async () => {
+    process.env.SHOPIFY_BILLING_USD_GROWTH_MONTHLY = '14.99'
+    process.env.SHOPIFY_BILLING_USD_GROWTH_YEARLY = '149.90'
+    process.env.SHOPIFY_BILLING_USD_PRO_MONTHLY = '39.99'
+    process.env.SHOPIFY_BILLING_USD_PRO_YEARLY = '399.90'
+    process.env.SHOPIFY_BILLING_USD_GROWTH_USAGE_CAP = '60'
+    process.env.SHOPIFY_BILLING_USD_PRO_USAGE_CAP = '120'
+    process.env.SHOPIFY_BILLING_USD_GROWTH_OVERAGE_MESSAGE = '0.02'
+    process.env.SHOPIFY_BILLING_USD_GROWTH_OVERAGE_DEAL = '0.3'
+    process.env.SHOPIFY_BILLING_USD_GROWTH_OVERAGE_CART = '0.04'
+    process.env.SHOPIFY_BILLING_USD_PRO_OVERAGE_MESSAGE = '0.02'
+    process.env.SHOPIFY_BILLING_USD_PRO_OVERAGE_DEAL = '0.18'
+    process.env.SHOPIFY_BILLING_USD_PRO_OVERAGE_CART = '0.04'
+
+    const body = await load()
+    expect(body.checks.billing.usdConfigured).toBe(true)
+    expect(body.checks.billing.status).toBe('ok')
+    // The prices themselves must never be exposed by a public endpoint.
+    expect(JSON.stringify(body)).not.toContain('14.99')
+    expect(JSON.stringify(body)).not.toContain('SHOPIFY_BILLING')
   })
 })
