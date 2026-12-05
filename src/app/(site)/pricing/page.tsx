@@ -69,7 +69,11 @@ export default function PricingPage() {
   const displayPrice = (plan: (typeof PLANS)[keyof typeof PLANS]) =>
     plan.price === 0 ? 0 : billing === 'yearly' ? Math.round(plan.yearlyPrice / 12) : plan.price
   const periodLabel = (plan: (typeof PLANS)[keyof typeof PLANS]) =>
-    plan.price === 0 ? '' : billing === 'yearly' ? '/mo billed yearly' : '/mo'
+    plan.price === 0 ? '' : billing === 'yearly' ? '/mo x 12 cycles' : '/mo'
+  // The amount a merchant actually commits to for the annual term. Shopify
+  // bills it in 12 discounted 30-day cycles, so the yearly total is the real
+  // committed amount and not a single yearly invoice.
+  const yearlyTotal = (plan: (typeof PLANS)[keyof typeof PLANS]) => plan.yearlyPrice
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-950 via-blue-950 to-slate-900">
       {/* Nav */}
@@ -138,11 +142,11 @@ export default function PricingPage() {
               </button>
             </div>
             <p className="text-xs text-blue-300/40 mt-3">
-              Yearly prices shown per month. Growth ₹{displayPrice(PLANS.GROWTH).toLocaleString('en-IN')}/mo · Pro ₹{displayPrice(PLANS.PRO).toLocaleString('en-IN')}/mo
+              Yearly prices shown per month, with the committed total below. Growth ₹{displayPrice(PLANS.GROWTH).toLocaleString('en-IN')}/mo · Pro ₹{displayPrice(PLANS.PRO).toLocaleString('en-IN')}/mo
             </p>
             {billing === 'yearly' && (
               <p className="text-xs text-blue-300/40 mt-1">
-                The yearly rate is locked for 12 months. Shopify charges it in 30-day cycles, so the total you pay over the year is exactly the yearly price shown above.
+                The yearly rate is locked for 12 months. Shopify charges it in 30-day cycles, so the total you pay over the year is exactly the committed total shown on each card.
               </p>
             )}
             <p className="text-xs text-blue-300/40 mt-1">
@@ -187,6 +191,12 @@ export default function PricingPage() {
                       </>
                     )}
                   </div>
+
+                  {billing === 'yearly' && !isEnterprise && plan.price > 0 && (
+                    <p className="text-xs text-emerald-300/80 mb-3 font-medium">
+                      {fmtCurrency(yearlyTotal(plan))} committed for 12 cycles
+                    </p>
+                  )}
 
                   <div className="flex flex-wrap gap-1.5 mt-3 mb-5">
                     <span className={`text-[11px] px-2 py-0.5 rounded-full border ${style.chip}`}>{plan.revSharePercent}% rev share{plan.revShareCap > 0 ? ` · cap ${fmtCurrency(plan.revShareCap)}/mo` : ''}</span>
