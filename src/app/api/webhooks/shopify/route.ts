@@ -1258,6 +1258,10 @@ async function accrueRevenueShare(params: AccrueParams) {
   })
   if (!subscription) return
 
+  // A complimentary plan (dev store, partner, support case) has no charge
+  // behind it, so no revenue share is due — nothing could ever be settled.
+  if (subscription.manualGrant) return
+
   const planConfig = getPlan(subscription.plan)
   if (!planConfig || planConfig.revSharePercent <= 0) return
 

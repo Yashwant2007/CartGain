@@ -36,6 +36,12 @@ export interface BargainGate {
   dealsRemaining: number
   sessionsExhausted: boolean
   dealsExhausted: boolean
+  /**
+   * A complimentary plan (dev store, partner, support case): paid access with
+   * no charge behind it, so no revenue share is ever due — nothing could be
+   * settled at a gateway.
+   */
+  manualGrant: boolean
 }
 
 /**
@@ -103,6 +109,7 @@ export async function getBargainGate(storeId: string): Promise<BargainGate> {
     dealsRemaining,
     sessionsExhausted: sessionsUsed >= plan.bargainSessions,
     dealsExhausted: dealsUsed >= plan.bargainDeals,
+    manualGrant: subscription.manualGrant === true,
   }
 }
 
@@ -145,7 +152,11 @@ export function recordBargainDealOps(gate: BargainGate, sessionId: string, origi
     }
   }
 
-  const revSharePercent = gate.plan.revSharePercent
+  // A complimentary plan has no charge behind it, so no revenue share is due:
+  // nothing could ever be settled, and the dashboard must never show money
+  // that is never collected. The recovered value still accrues — that is a real
+  // metric of what the merchant recovered.
+  const revSharePercent = gate.manualGrant ? 0 : gate.plan.revSharePercent
   const revShareAmount = Math.round((finalPrice * revSharePercent) / 100 * 100) / 100
 
   ops.push(updateMeter({

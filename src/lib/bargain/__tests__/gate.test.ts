@@ -36,6 +36,7 @@ function makeGate(overrides: Partial<BargainGate> = {}): BargainGate {
     dealsRemaining: 30,
     sessionsExhausted: false,
     dealsExhausted: false,
+    manualGrant: false,
     ...overrides,
   }
 }

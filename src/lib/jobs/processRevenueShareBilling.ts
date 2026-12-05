@@ -63,6 +63,14 @@ export async function processRevenueShareBilling(): Promise<BillingResult> {
         continue
       }
 
+      // A complimentary plan (dev store, partner, support case) has no charge
+      // behind it: there is no usage line item to settle against, so invoicing
+      // it would only create invoices that can never be paid.
+      if (subscription.manualGrant) {
+        result.skipped++
+        continue
+      }
+
       // A pending invoice for this period means a previous sweep created the
       // ledger row but settlement did not finish. Resume it with the SAME
       // invoice id: the Shopify usage idempotency key is derived from it, so a

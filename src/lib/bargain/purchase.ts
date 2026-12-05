@@ -348,7 +348,7 @@ export async function attributeBargainPurchase(params: PurchaseAttribution): Pro
             data: { shopifyOrderId, purchasedAt: new Date() },
           })
         } else {
-          const rate = gate.plan.revSharePercent
+          const rate = gate.manualGrant ? 0 : gate.plan.revSharePercent
           if (rate > 0) {
             const revShareAmount = round2((base * rate) / 100)
             await tx.bargainRevenueShareEvent.create({

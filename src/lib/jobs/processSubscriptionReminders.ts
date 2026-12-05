@@ -138,6 +138,10 @@ export async function collectSubscriptionReminders(now: Date = new Date()): Prom
 
     if (!isPaidPlan(row.plan)) continue
 
+    // A complimentary plan (dev store, partner, support case) is never charged
+    // and never expires, so a renewal or expiry email would be false.
+    if (row.manualGrant) continue
+
     if (row.status === 'active' || row.status === 'pending') {
       const renewalAt = row.shopifyNextChargeAt || row.currentPeriodEnd
       const stage = renewalStage(renewalAt, now)
