@@ -5,7 +5,7 @@
   embedded in the page — the server is the only source of price truth.
 {% endcomment %}
 
-{% assign cg_design_mode = design_mode or request.design_mode %}
+{% assign cg_design_mode = request.design_mode %}
 {% assign currency = cart.currency.iso_code | default: shop.currency %}
 {% assign shop_domain = shop.permanent_domain %}
 {% assign first_item = cart.items[0] %}

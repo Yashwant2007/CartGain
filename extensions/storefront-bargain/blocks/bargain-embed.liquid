@@ -6,7 +6,7 @@
   bargain.js). Works on every theme including legacy / non-OS 2.0.
 {% endcomment %}
 
-{%- assign cg_design_mode = design_mode or request.design_mode -%}
+{%- assign cg_design_mode = request.design_mode -%}
 {%- if block.settings.enable_product and template contains 'product' -%}
   {%- assign cg_surface = 'product' -%}
   {%- assign v = product.selected_or_first_available_variant -%}

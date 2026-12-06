@@ -9,7 +9,7 @@
   here; the server re-derives them per session.
 {% endcomment %}
 
-{% assign cg_design_mode = design_mode or request.design_mode %}
+{% assign cg_design_mode = request.design_mode %}
 {% assign v = product.selected_or_first_available_variant %}
 {% assign pprice = v.price | times: 1.0 | divided_by: 100 %}
 {% assign currency = cart.currency.iso_code | default: shop.currency %}
