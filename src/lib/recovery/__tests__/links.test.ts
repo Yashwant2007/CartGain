@@ -165,10 +165,10 @@ describe('recovery links', () => {
         discountCode: 'GAINABC123',
         items: [{ productId: '42', variationId: '43' }],
       })
-    ).toBe('https://shop.example.com/cart/?coupon_code=GAINABC123&product_id=43')
+    ).toBe('https://shop.example.com/checkout/?coupon_code=GAINABC123')
   })
 
-  it('drops unsafe WooCommerce coupons and still links to the cart', () => {
+  it('drops unsafe WooCommerce coupons and still links to the checkout', () => {
     expect(
       buildPlatformCheckoutLink({
         platform: 'woocommerce',
@@ -176,7 +176,7 @@ describe('recovery links', () => {
         cartId: 'wc-cart-token',
         discountCode: '<script>',
       })
-    ).toBe('https://shop.example.com/cart/')
+    ).toBe('https://shop.example.com/checkout/')
   })
 
   it('delegates Shopify stores to the existing checkout link builder', () => {

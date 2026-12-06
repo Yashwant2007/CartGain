@@ -158,12 +158,10 @@ export function buildPlatformCheckoutLink(opts: {
 }): string {
   if (opts.platform === 'woocommerce') {
     const domain = normalizeDomain(opts.domain)
-    const url = new URL(`https://${domain}/cart/`)
+    const url = new URL(`https://${domain}/checkout/`)
     if (isSafeDiscountCode(opts.discountCode)) {
       url.searchParams.set('coupon_code', opts.discountCode)
     }
-    const productId = firstWooProductId(opts.items)
-    if (productId) url.searchParams.set('product_id', productId)
     return url.toString()
   }
   return buildStoreCheckoutLink({

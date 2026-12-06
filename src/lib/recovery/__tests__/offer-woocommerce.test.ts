@@ -34,7 +34,7 @@ beforeEach(() => {
   wooMock.mockResolvedValue({
     code: 'GAINABC123',
     source: 'minted',
-    purchaseUrl: 'https://shop.example.com/cart/?coupon_code=GAINABC123',
+    purchaseUrl: 'https://shop.example.com/checkout/?coupon_code=GAINABC123',
   })
   shopifyMock.mockResolvedValue({ status: 'created', verified: true })
 })

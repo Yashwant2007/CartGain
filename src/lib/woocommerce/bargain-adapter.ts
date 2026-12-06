@@ -481,11 +481,8 @@ export function buildWooCommerceCheckoutUrl(opts: {
   variantId?: string | null
 }): string {
   const domain = text(opts.domain)?.replace(/^https?:\/\//, '').replace(/\/$/, '') ?? ''
-  const url = new URL(`https://${domain}/cart/`)
+  const url = new URL(`https://${domain}/checkout/`)
   url.searchParams.set('coupon_code', opts.code)
-  const rawId = opts.variantId || opts.productId
-  const productId = rawId ? String(rawId).replace(/^woo-/, '').match(/\d+/)?.[0] : null
-  if (productId) url.searchParams.set('product_id', productId)
   return url.toString()
 }
 
