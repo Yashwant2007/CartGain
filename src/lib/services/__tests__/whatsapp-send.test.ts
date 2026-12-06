@@ -215,6 +215,100 @@ describe('sendWhatsAppMessage template shape', () => {
   })
 })
 
+describe('sendWhatsAppMessage failure handling', () => {
+  beforeEach(() => {
+    process.env.WHATSAPP_PHONE_NUMBER_ID = '1266364546554326'
+    process.env.WHATSAPP_BUSINESS_TOKEN = 'test-token'
+    delete process.env.WHATSAPP_TEMPLATE_PARAM_FORMAT
+    delete process.env.WHATSAPP_TEMPLATE_PARAM_NAMES
+    delete process.env.WHATSAPP_TEMPLATE_LANG
+    delete process.env.WHATSAPP_API_VERSION
+    delete process.env.WHATSAPP_SEND_TIMEOUT_MS
+    delete process.env.WHATSAPP_SEND_BUDGET_MS
+  })
+
+  afterAll(() => {
+    global.fetch = originalFetch
+  })
+
+  it('retries once when the Graph request times out', async () => {
+    const timeoutError = Object.assign(new Error('The operation was aborted due to timeout'), {
+      name: 'TimeoutError',
+    })
+    const fetchMock = jest
+      .fn()
+      .mockRejectedValueOnce(timeoutError)
+      .mockResolvedValueOnce(metaOk('wamid.timeout'))
+    global.fetch = fetchMock as any
+
+    const result = await sendWhatsAppMessage({
+      to: '+918708718426',
+      templateName: 'cart_reminders',
+      templateParams: { body: ['Priya', 'Saved.', 'Offer'] },
+    })
+
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(result.success).toBe(true)
+    expect(result.messageId).toBe('wamid.timeout')
+  })
+
+  it('reports a timeout instead of pretending the message was sent', async () => {
+    const timeoutError = Object.assign(new Error('The operation was aborted due to timeout'), {
+      name: 'TimeoutError',
+    })
+    global.fetch = jest.fn().mockRejectedValue(timeoutError) as any
+
+    const result = await sendWhatsAppMessage({
+      to: '+918708718426',
+      templateName: 'cart_reminders',
+      templateParams: { body: ['Priya'] },
+    })
+
+    expect(result.success).toBe(false)
+    expect(result.timedOut).toBe(true)
+    expect(result.error).toMatch(/timed out/i)
+  })
+
+  it('negotiates a different payload shape until Meta accepts one', async () => {
+    const fetchMock = jest
+      .fn()
+      .mockResolvedValueOnce(metaError(132000, 'Invalid parameter'))
+      .mockResolvedValueOnce(metaOk('wamid.shape'))
+    global.fetch = fetchMock as any
+
+    const result = await sendWhatsAppMessage({
+      to: '+918708718426',
+      templateName: 'cart_reminders',
+      templateParams: {
+        header: { type: 'image', imageUrl: 'https://cdn.shopify.com/board.jpg' },
+        body: ['Priya', 'Saved.'],
+        buttons: [{ type: 'url', text: 'Complete Purchase', url: 'cart_1?c=whatsapp' }],
+      },
+    })
+
+    expect(result.success).toBe(true)
+    expect(result.acceptedShape).toBeTruthy()
+    const retry = JSON.parse(fetchMock.mock.calls[1][1].body)
+    expect(retry.template.components.map((c: any) => c.type)).toEqual(['header', 'body'])
+  })
+
+  it('stops negotiating once the send budget is spent', async () => {
+    process.env.WHATSAPP_SEND_BUDGET_MS = '10000'
+    const fetchMock = jest.fn().mockResolvedValue(metaError(132000, 'Invalid parameter'))
+    global.fetch = fetchMock as any
+
+    const result = await sendWhatsAppMessage({
+      to: '+918708718426',
+      templateName: 'cart_reminders',
+      templateParams: { body: ['Priya', 'Saved.', 'Offer'] },
+    })
+
+    expect(result.success).toBe(false)
+    expect(fetchMock.mock.calls.length).toBeLessThanOrEqual(8)
+    expect(result.errorCode).toBe(132000)
+  })
+})
+
 describe('sendWhatsAppMessage credential aliases', () => {
   const originalToken = process.env.WHATSAPP_BUSINESS_TOKEN
   const originalAlias = process.env.WHATSAPP_ACCESS_TOKEN

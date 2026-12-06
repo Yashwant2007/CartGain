@@ -78,9 +78,17 @@
 
     var delay = parseInt(root.getAttribute('data-cg-delay') || '20', 10);
     if (isNaN(delay) || delay < 0) delay = 20;
+    var editorMode = root.getAttribute('data-cg-editor') === '1';
+    if (editorMode) delay = 0;
     var showTimer = window.setTimeout(function () {
       root.hidden = false;
     }, delay * 1000);
+
+    if (editorMode) {
+      var editorSubmit = form.querySelector('button[type="submit"]');
+      if (editorSubmit) editorSubmit.disabled = true;
+      setStatus(status, 'Preview only — reminders are sent on the live storefront.', 'success');
+    }
 
     function hide() {
       window.clearTimeout(showTimer);
@@ -95,6 +103,10 @@
 
     form.addEventListener('submit', function (event) {
       event.preventDefault();
+      if (editorMode) {
+        setStatus(status, 'Preview only — reminders are sent on the live storefront.', 'success');
+        return;
+      }
       setStatus(status, '');
 
       var name = nameInput ? nameInput.value.trim() : '';
@@ -161,26 +173,24 @@
             return data;
           });
         })
-        .then(function () {
+        .then(function (data) {
           window.clearTimeout(showTimer);
           safeSet(window.localStorage, doneKey, '1');
-          if (whatsapp) {
-            setStatus(
-              status,
-              'Saved. We will send your WhatsApp reminder when you leave.',
-              'success',
-            );
-            if (submit) submit.textContent = 'Reminder saved';
-            window.setTimeout(function () {
-              root.hidden = true;
-            }, 30000);
-          } else {
-            setStatus(status, 'Saved. We will remind you if you leave.', 'success');
-            if (submit) submit.textContent = 'Reminder saved';
-            window.setTimeout(function () {
-              root.hidden = true;
-            }, 3200);
+          if (submit) submit.textContent = 'Reminder saved';
+          var whatsappOk = data && data.whatsappSent === true;
+          var emailOk = data && data.emailSent === true;
+          var message = 'Saved. We will remind you if you leave.';
+          if (whatsapp && !whatsappOk && emailOk) {
+            message = 'Saved. We could not send WhatsApp yet, so we will email you instead.';
+          } else if (whatsapp && whatsappOk && !emailOk) {
+            message = 'Saved. We will send your WhatsApp reminder when you leave.';
+          } else if (whatsapp && whatsappOk && emailOk) {
+            message = 'Saved. We will send your WhatsApp and email reminders when you leave.';
           }
+          setStatus(status, message, 'success');
+          window.setTimeout(function () {
+            root.hidden = true;
+          }, whatsapp ? 30000 : 3200);
         })
         .catch(function (error) {
           if (submit) submit.disabled = false;

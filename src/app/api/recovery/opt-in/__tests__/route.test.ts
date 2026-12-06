@@ -7,6 +7,7 @@ import { recordRecipientConsent } from '@/lib/recovery/recipients'
 import { createOrUpdateJourney } from '@/lib/recovery/journeys/service'
 import { checkSimpleRateLimit } from '@/lib/rate-limit'
 import { buildProductContext } from '@/lib/bargain/product-fetcher'
+import { sendOptInConfirmation, sendRecoveryReminder } from '@/lib/recovery/send'
 
 jest.mock('@/lib/db', () => ({
   __esModule: true,
@@ -38,11 +39,18 @@ jest.mock('@/lib/bargain/product-fetcher', () => ({
   buildProductContext: jest.fn(),
 }))
 
+jest.mock('@/lib/recovery/send', () => ({
+  sendRecoveryReminder: jest.fn(),
+  sendOptInConfirmation: jest.fn(),
+}))
+
 const prismaMock = prisma as any
 const consentMock = recordRecipientConsent as jest.Mock
 const journeyMock = createOrUpdateJourney as jest.Mock
 const rateMock = checkSimpleRateLimit as jest.Mock
 const productContextMock = buildProductContext as jest.Mock
+const reminderMock = sendRecoveryReminder as jest.Mock
+const confirmationMock = sendOptInConfirmation as jest.Mock
 
 function makeRequest(body: Record<string, unknown> = {}) {
   return new Request('https://cart-gain.com/api/recovery/opt-in', {
@@ -87,6 +95,22 @@ beforeEach(() => {
     price: 1499,
     variantId: 'gid://shopify/ProductVariant/2',
     currency: 'INR',
+  })
+  reminderMock.mockResolvedValue({
+    ok: true,
+    channel: 'both',
+    emailSent: true,
+    whatsappSent: true,
+    whatsappError: null,
+    emailError: null,
+  })
+  confirmationMock.mockResolvedValue({
+    ok: true,
+    channel: 'both',
+    emailSent: true,
+    whatsappSent: true,
+    whatsappError: null,
+    emailError: null,
   })
 })
 
@@ -327,6 +351,97 @@ describe('POST /api/recovery/opt-in', () => {
     rateMock.mockResolvedValueOnce({ allowed: false, retryAfter: 60 })
     const res = await POST(makeRequest())
     expect(res.status).toBe(429)
+  })
+
+  it('sends the reminder on BOTH channels for a linked cart and reports the outcome', async () => {
+    prismaMock.cart.findUnique.mockResolvedValue({
+      id: 'cart-row-1',
+      customerEmail: null,
+      customerPhone: null,
+      customerName: null,
+      convertedAt: null,
+      isRecovered: false,
+    })
+
+    const res = await POST(
+      makeRequest({ source: 'storefront_cart', cartToken: 'cart-token-1' }),
+    )
+    const body = await res.json()
+
+    expect(res.status).toBe(200)
+    expect(reminderMock).toHaveBeenCalledTimes(1)
+    expect(reminderMock).toHaveBeenCalledWith(
+      expect.objectContaining({ cartId: 'cart-row-1', journeyId: 'journey-1' }),
+    )
+    expect(body).toMatchObject({
+      ok: true,
+      emailSent: true,
+      whatsappSent: true,
+      reminderSent: true,
+    })
+  })
+
+  it('reports a failed WhatsApp send instead of pretending it worked', async () => {
+    prismaMock.cart.findUnique.mockResolvedValue({
+      id: 'cart-row-1',
+      customerEmail: null,
+      customerPhone: null,
+      customerName: null,
+      convertedAt: null,
+      isRecovered: false,
+    })
+    reminderMock.mockResolvedValue({
+      ok: true,
+      channel: 'email',
+      emailSent: true,
+      whatsappSent: false,
+      whatsappError: 'WhatsApp request timed out after 30000ms',
+      emailError: null,
+    })
+
+    const res = await POST(
+      makeRequest({ source: 'storefront_cart', cartToken: 'cart-token-1' }),
+    )
+    const body = await res.json()
+
+    expect(res.status).toBe(200)
+    expect(body.whatsappSent).toBe(false)
+    expect(body.emailSent).toBe(true)
+    expect(body.whatsappError).toContain('timed out')
+  })
+
+  it('falls back to the opt-in confirmation when there is no cart to remind about', async () => {
+    const res = await POST(makeRequest())
+    const body = await res.json()
+
+    expect(res.status).toBe(200)
+    expect(reminderMock).not.toHaveBeenCalled()
+    expect(confirmationMock).toHaveBeenCalledTimes(1)
+    expect(body.emailSent).toBe(true)
+    expect(body.whatsappSent).toBe(true)
+  })
+
+  it('never throws when the send fails outright', async () => {
+    reminderMock.mockRejectedValue(new Error('boom'))
+    confirmationMock.mockRejectedValue(new Error('boom'))
+    prismaMock.cart.findUnique.mockResolvedValue({
+      id: 'cart-row-1',
+      customerEmail: null,
+      customerPhone: null,
+      customerName: null,
+      convertedAt: null,
+      isRecovered: false,
+    })
+
+    const res = await POST(
+      makeRequest({ source: 'storefront_cart', cartToken: 'cart-token-1' }),
+    )
+    const body = await res.json()
+
+    expect(res.status).toBe(200)
+    expect(body.ok).toBe(true)
+    expect(body.whatsappSent).toBe(false)
+    expect(body.emailSent).toBe(false)
   })
 
   it('answers CORS preflight for the storefront', async () => {

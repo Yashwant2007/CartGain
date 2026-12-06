@@ -5,6 +5,7 @@
   embedded in the page — the server is the only source of price truth.
 {% endcomment %}
 
+{% assign cg_design_mode = design_mode or request.design_mode %}
 {% assign currency = cart.currency.iso_code | default: shop.currency %}
 {% assign shop_domain = shop.permanent_domain %}
 {% assign first_item = cart.items[0] %}
@@ -48,15 +49,15 @@
   {{ block.shopify_attributes }}
   data-cg-surface="cart"
   data-cg-customer-name="{% if customer %}{{ customer.first_name | escape }}{% endif %}"
-  {% unless request.design_mode %}data-cg-inline="true"{% endunless %}
-  data-cg-src="{{ widget_src | escape }}"
+  {% unless cg_design_mode %}data-cg-inline="true"{% endunless %}
+  {%- unless cg_design_mode %} data-cg-src="{{ widget_src | escape }}"{% endunless %}
   data-cg-variant="{{ first_item.variant.id }}"
   data-cg-variants=""
   data-cg-cart="{{ cg_cart_context | escape }}"
   data-accent="{{ block.settings.accent | default: '#1d4ed8' | escape }}"
   style="--cg-accent: {{ block.settings.accent | default: '#1d4ed8' }};"
 >
-  {% if request.design_mode %}
+  {% if cg_design_mode %}
     <div class="cg-bargain-cta cg-bargain-cta--preview">
       <span class="cg-bargain-cta__txt">{{ block.settings.heading }}</span>
       <span class="cg-bargain-cta__chev" aria-hidden="true">›</span>
@@ -66,19 +67,22 @@
     <div class="cg-bargain-inline" data-cg-inline-mount></div>
   {% endif %}
 </div>
-<script
-  src="{{ 'behavioral-tracker.js' | asset_url }}"
-  defer
-  data-cg-store-id="{{ shop.permanent_domain }}"
-  data-cg-shop-domain="{{ shop.permanent_domain }}"
-></script>
-{% render 'cg-recovery-capture',
+{% unless cg_design_mode %}
+  <script
+    src="{{ 'behavioral-tracker.js' | asset_url }}"
+    defer
+    data-cg-store-id="{{ shop.permanent_domain }}"
+    data-cg-shop-domain="{{ shop.permanent_domain }}"
+  ></script>
+{% endunless %}
+{%- render 'cg-recovery-capture',
   surface: 'cart',
   enabled: block.settings.recovery_capture,
   delay: block.settings.recovery_delay,
   heading: block.settings.recovery_heading,
   copy: block.settings.recovery_copy,
-  accent: block.settings.accent
+  accent: block.settings.accent,
+  editor: cg_design_mode
 %}
 
 {% schema %}

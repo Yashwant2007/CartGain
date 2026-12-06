@@ -9,8 +9,10 @@ import {
   isWhatsAppConfigured,
   resolveWhatsAppAccessToken,
   resolveWhatsAppAppSecret,
+  resolveWhatsAppUtilityTemplateName,
   resolveWhatsAppVerifyToken,
 } from '@/lib/whatsapp/config'
+import { whatsappSendTimeoutMs } from '@/lib/services/whatsapp'
 import { getShopifyApiKey } from '@/lib/shopify-app-bridge'
 import { bargainRequestMetrics, type StageLatency } from '@/lib/bargain/request-metrics'
 import { featureFlagSnapshot, type FeatureFlag } from '@/lib/feature-flags'
@@ -54,6 +56,21 @@ interface HealthStatus {
       appSecret: boolean
       verifyToken: boolean
       configured: boolean
+      /**
+       * Which approved template the recovery sender will use, and the payload
+       * shape it will build. The names are not secrets (they are Meta template
+       * identifiers) and reporting them makes a payload mismatch diagnosable
+       * from outside instead of looking like a silent send failure.
+       */
+      utilityTemplate: string | null
+      reminderTemplate: string | null
+      followupTemplate: string | null
+      urgentTemplate: string | null
+      paramFormat: 'named' | 'positional' | null
+      paramNames: string | null
+      imageHeader: boolean
+      button: boolean
+      sendTimeoutMs: number
     }
     shopify: {
       // Which app this deployment talks to. The client id is public (it ships
@@ -210,6 +227,20 @@ export async function GET() {
     appSecret: Boolean(resolveWhatsAppAppSecret()),
     verifyToken: Boolean(resolveWhatsAppVerifyToken()),
     configured: isWhatsAppConfigured(),
+    utilityTemplate: resolveWhatsAppUtilityTemplateName() || null,
+    reminderTemplate: process.env.WHATSAPP_TEMPLATE_REMINDER || null,
+    followupTemplate: process.env.WHATSAPP_TEMPLATE_FOLLOWUP || null,
+    urgentTemplate: process.env.WHATSAPP_TEMPLATE_URGENT || null,
+    paramFormat:
+      (process.env.WHATSAPP_TEMPLATE_PARAM_FORMAT || '').trim().toLowerCase() === 'named'
+        ? 'named'
+        : (process.env.WHATSAPP_TEMPLATE_PARAM_FORMAT || '').trim()
+          ? 'positional'
+          : null,
+    paramNames: process.env.WHATSAPP_TEMPLATE_PARAM_NAMES || null,
+    imageHeader: process.env.WHATSAPP_TEMPLATE_IMAGE_HEADER === 'true',
+    button: Boolean(process.env.WHATSAPP_TEMPLATE_BUTTON_BASE),
+    sendTimeoutMs: whatsappSendTimeoutMs(),
   }
 
   // Billing configuration. A shop is billed in ITS OWN currency, so a missing

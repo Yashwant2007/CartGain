@@ -37,6 +37,7 @@
     data-cg-product-url="{{ cg_product_url | escape }}"
     data-cg-product-image="{{ cg_product_image | escape }}"
     data-cg-delay="{{ delay | default: 20 }}"
+    {%- if editor %} data-cg-editor="1"{% endif %}
     data-cg-heading="{{ heading | default: 'Want us to save this for you?' | escape }}"
     data-cg-copy="{{ copy | default: 'Get a reminder if you leave without finishing. No spam.' | escape }}"
     style="--cg-reminder-accent: {{ accent | default: '#1d4ed8' }};"
@@ -70,6 +71,9 @@
           <span>Send me a WhatsApp reminder</span>
         </label>
         <button type="submit" class="cg-reminder__submit">Send my reminder</button>
+        {%- if editor %}
+        <p class="cg-reminder__legal">Theme editor preview — the form is disabled here and never sends a message.</p>
+        {%- endif %}
         <p class="cg-reminder__legal">
           You will only be contacted on the channels you choose above. Reply STOP or unsubscribe at any time. <a href="https://cart-gain.com/privacy" target="_blank" rel="noopener">Privacy</a>
         </p>

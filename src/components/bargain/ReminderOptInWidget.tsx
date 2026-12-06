@@ -27,6 +27,10 @@ export default function ReminderOptInWidget({
   const [consentWhatsApp, setConsentWhatsApp] = useState(false)
   const [status, setStatus] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle')
   const [errorMsg, setErrorMsg] = useState('')
+  const [channels, setChannels] = useState<{ email: boolean; whatsapp: boolean }>({
+    email: false,
+    whatsapp: false,
+  })
 
   const hasContact = Boolean(email.trim() || phone.trim())
   const hasConsent = consentEmail || consentWhatsApp
@@ -52,9 +56,11 @@ export default function ReminderOptInWidget({
         }),
       })
       const data = await res.json().catch(() => ({}))
-      if (res.ok && data.reminderSent) {
-        setStatus('sent')
-      } else if (res.ok) {
+      if (res.ok) {
+        setChannels({
+          email: data.emailSent === true,
+          whatsapp: data.whatsappSent === true,
+        })
         // The preference was saved even when the immediate send could not
         // happen — the shopper still gets the scheduled reminder.
         setStatus('sent')
@@ -76,8 +82,16 @@ export default function ReminderOptInWidget({
         </div>
         <h3 className="text-xl font-semibold text-white mb-2">Your reminder is on its way</h3>
         <p className="text-blue-300/70 text-sm mb-6 max-w-md">
-          We&rsquo;ll message you about your cart at {storeName}. You can stop these messages at any time using the
-          unsubscribe link in any email or WhatsApp message we send.
+          {channels.email && channels.whatsapp
+            ? 'We sent your cart reminder by email and WhatsApp.'
+            : channels.whatsapp
+              ? 'We sent your cart reminder on WhatsApp.'
+              : channels.email
+                ? 'We sent your cart reminder by email.'
+                : `We saved your preference and will message you about your cart at ${storeName}.`}
+        </p>
+        <p className="text-blue-300/70 text-sm mb-6 max-w-md">
+          You can stop these messages at any time using the unsubscribe link in any email or WhatsApp message we send.
         </p>
         <button
           type="button"

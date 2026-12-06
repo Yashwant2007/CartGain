@@ -18,14 +18,7 @@ export interface WhatsAppMessageOptions {
   templateLanguage?: string
 }
 
-export async function sendWhatsAppMessage({
-  to,
-  content,
-  mediaUrl,
-  templateName,
-  templateParams,
-  templateLanguage,
-}: WhatsAppMessageOptions): Promise<{
+export interface WhatsAppSendResult {
   success: boolean
   messageId?: string
   error?: string
@@ -36,7 +29,130 @@ export async function sendWhatsAppMessage({
   traceId?: string
   /** Raw parsed Meta response - only returned to the test route. */
   providerResponse?: unknown
-}> {
+  /** True when the Graph request itself timed out (not a Meta rejection). */
+  timedOut?: boolean
+  /** The payload shape Meta accepted, when a template was sent. */
+  acceptedShape?: string
+}
+
+export function whatsappSendTimeoutMs(): number {
+  const raw = Number(process.env.WHATSAPP_SEND_TIMEOUT_MS || '')
+  if (!Number.isFinite(raw) || raw <= 0) return 30000
+  return Math.min(60000, Math.max(5000, raw))
+}
+
+/**
+ * Total time the template-shape negotiation may take for ONE message. The
+ * sender tries a few payload shapes until Meta accepts one, so the budget
+ * keeps a single send well inside a serverless request.
+ */
+export function whatsappSendBudgetMs(): number {
+  const raw = Number(process.env.WHATSAPP_SEND_BUDGET_MS || '')
+  if (!Number.isFinite(raw) || raw <= 0) return 45000
+  return Math.min(60000, Math.max(10000, raw))
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+type TemplateShape = {
+  header: boolean
+  button: boolean
+  bodyCount: number
+  named: boolean
+}
+
+function templateComponents(
+  templateParams: WhatsAppTemplateParams | undefined,
+  shape: TemplateShape,
+  paramNames: string[],
+): any[] {
+  const components: any[] = []
+
+  if (shape.header && templateParams?.header) {
+    const headerParam: any = { type: 'header' }
+    if (templateParams.header.type === 'image') {
+      headerParam.parameters = [
+        { type: 'image', image: { link: templateParams.header.imageUrl } },
+      ]
+    } else {
+      headerParam.parameters = [
+        { type: 'text', text: sanitizeTemplateText(templateParams.header.text, 60) },
+      ]
+    }
+    components.push(headerParam)
+  }
+
+  const bodyValues = templateParams?.body || []
+  const bodyCount = Math.max(0, Math.min(shape.bodyCount, bodyValues.length))
+  if (bodyCount > 0) {
+    components.push({
+      type: 'body',
+      parameters: bodyValues.slice(0, bodyCount).map((param, index) => ({
+        type: 'text',
+        ...(shape.named ? { parameter_name: paramNames[index] || `param${index + 1}` } : {}),
+        text: sanitizeTemplateText(param),
+      })),
+    })
+  }
+
+  if (shape.button && templateParams?.buttons?.length) {
+    templateParams.buttons.forEach((btn, idx) => {
+      components.push({
+        type: 'button',
+        sub_type: btn.type === 'url' ? 'url' : 'quick_reply',
+        index: idx,
+        parameters: btn.type === 'url'
+          ? [{ type: 'text', text: sanitizeTemplateText(btn.url || '', 2000) }]
+          : [{ type: 'payload', payload: sanitizeTemplateText(btn.text, 256) }],
+      })
+    })
+  }
+
+  return components
+}
+
+function templateShapeCandidates(
+  templateParams: WhatsAppTemplateParams | undefined,
+  envNamed: boolean,
+): Array<{ shape: TemplateShape; label: string }> {
+  const bodyValues = templateParams?.body || []
+  const full = bodyValues.length
+  const counts = full > 1 ? [full, 1] : [full]
+  const formats = envNamed ? [true, false] : [false, true]
+  const componentShapes: Array<{ header: boolean; button: boolean; label: string }> = [
+    { header: true, button: true, label: 'header+button' },
+    { header: true, button: false, label: 'header' },
+    { header: false, button: true, label: 'button' },
+    { header: false, button: false, label: 'body-only' },
+  ]
+  const candidates: Array<{ shape: TemplateShape; label: string }> = []
+  for (const bodyCount of counts) {
+    for (const named of formats) {
+      for (const component of componentShapes) {
+        candidates.push({
+          shape: { header: component.header, button: component.button, bodyCount, named },
+          label: `${component.label}/body=${bodyCount}/${named ? 'named' : 'positional'}`,
+        })
+      }
+    }
+  }
+  return candidates
+}
+
+function isTemplateShapeError(code: number | undefined): boolean {
+  return code === 132000 || code === 131008 || code === 132012 || code === 132001
+}
+
+export async function sendWhatsAppMessage({
+  to,
+  content,
+  mediaUrl,
+  templateName,
+  templateParams,
+  templateLanguage,
+}: WhatsAppMessageOptions): Promise<WhatsAppSendResult> {
   // Vercel/env files often keep the quotes or a trailing newline; both make
   // the Graph call fail with a cryptic (#100)/OAuth error.
   const cleanEnv = (value: string | undefined): string =>
@@ -58,66 +174,155 @@ export async function sendWhatsAppMessage({
 
     if (templateName) {
       body.type = 'template'
-      const components: any[] = []
+      const paramNames = (process.env.WHATSAPP_TEMPLATE_PARAM_NAMES || 'name,body,discount')
+        .split(',')
+        .map((name) => name.trim())
+        .filter(Boolean)
+      const envNamed =
+        (process.env.WHATSAPP_TEMPLATE_PARAM_FORMAT || '').trim().toLowerCase() === 'named'
+      const language = templateLanguage || process.env.WHATSAPP_TEMPLATE_LANG || 'en'
 
-      if (templateParams?.header) {
-        const headerParam: any = { type: 'header' }
-        if (templateParams.header.type === 'image') {
-          headerParam.parameters = [
-            { type: 'image', image: { link: templateParams.header.imageUrl } },
-          ]
-        } else {
-          headerParam.parameters = [
-            { type: 'text', text: sanitizeTemplateText(templateParams.header.text, 60) },
-          ]
-        }
-        components.push(headerParam)
-      }
+      const graphVersion = process.env.WHATSAPP_API_VERSION || 'v22.0'
+      const timeoutMs = whatsappSendTimeoutMs()
+      const endpoint = `https://graph.facebook.com/${graphVersion}/${phoneNumberId}/messages`
 
-      if (templateParams?.body?.length) {
-        // Templates created in WhatsApp Manager default to NAMED parameters
-        // ({{name}}, {{body}}, {{discount}}); positional {{1}} templates use
-        // the plain shape. Sending the wrong one is a 132000/100 rejection.
-        const namedFormat =
-          (process.env.WHATSAPP_TEMPLATE_PARAM_FORMAT || '').trim().toLowerCase() === 'named'
-        const paramNames = (process.env.WHATSAPP_TEMPLATE_PARAM_NAMES || 'name,body,discount')
-          .split(',')
-          .map((name) => name.trim())
-          .filter(Boolean)
-        components.push({
-          type: 'body',
-          parameters: templateParams.body.map((param, index) => ({
-            type: 'text',
-            ...(namedFormat ? { parameter_name: paramNames[index] || `param${index + 1}` } : {}),
-            text: sanitizeTemplateText(param),
-          })),
-        })
-      }
-
-      if (templateParams?.footer) {
-        components.push({
-          type: 'footer',
-          parameters: [{ type: 'text', text: sanitizeTemplateText(templateParams.footer, 60) }],
-        })
-      }
-
-      if (templateParams?.buttons?.length) {
-        templateParams.buttons.forEach((btn, idx) => {
-          components.push({
-            type: 'button',
-            sub_type: btn.type === 'url' ? 'url' : 'quick_reply',
-            index: idx,
-            parameters: btn.type === 'url'
-              ? [{ type: 'text', text: sanitizeTemplateText(btn.url || '', 2000) }]
-              : [{ type: 'payload', payload: sanitizeTemplateText(btn.text, 256) }],
+      const post = async (payload: any): Promise<{
+        ok: boolean
+        json: any
+        error?: string
+        timedOut?: boolean
+      }> => {
+        try {
+          const response = await fetch(endpoint, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${accessToken}`,
+            },
+            body: JSON.stringify(payload),
+            signal: AbortSignal.timeout(timeoutMs),
           })
-        })
+          const json = await response.json().catch(() => ({}))
+          return { ok: response.ok, json }
+        } catch (error: any) {
+          const message = String(error?.message || error)
+          const timedOut =
+            error?.name === 'TimeoutError' || /aborted due to timeout|timed out/i.test(message)
+          return {
+            ok: false,
+            json: {},
+            error: timedOut
+              ? `WhatsApp request timed out after ${timeoutMs}ms`
+              : `WhatsApp request failed: ${message}`,
+            timedOut,
+          }
+        }
       }
 
-      body.template = {
-        name: templateName,
-        language: { code: templateLanguage || process.env.WHATSAPP_TEMPLATE_LANG || 'en' },
-        components,
+      const candidates = templateShapeCandidates(templateParams, envNamed).slice(0, 8)
+      const budgetMs = whatsappSendBudgetMs()
+      const startedAt = Date.now()
+      let attempt: Awaited<ReturnType<typeof post>> | null = null
+      let acceptedShape: string | undefined
+      let lastError: string | undefined
+
+      for (const candidate of candidates) {
+        if (Date.now() - startedAt > budgetMs) break
+        const payload = {
+          ...body,
+          template: {
+            name: templateName,
+            language: { code: language },
+            components: templateComponents(templateParams, candidate.shape, paramNames),
+          },
+        }
+        attempt = await post(payload)
+        if (attempt.ok) {
+          acceptedShape = candidate.label
+          break
+        }
+        lastError = attempt.error || attempt.json?.error?.message || 'Failed to send WhatsApp message'
+
+        if (attempt.timedOut) {
+          // One retry for a hung request, but never past the total budget.
+          if (Date.now() - startedAt + timeoutMs > budgetMs) break
+          attempt = await post(payload)
+          if (attempt.ok) {
+            acceptedShape = candidate.label
+            break
+          }
+          lastError = attempt.error || lastError
+          break
+        }
+
+        const code = attempt.json?.error?.code
+        const errorMessage = String(attempt.json?.error?.message || '')
+
+        const imageProblem =
+          code === 131053 || code === 132012 || /header|image/i.test(errorMessage)
+        const headerComponent = payload.template.components.find((c: any) => c.type === 'header')
+        const currentImage = headerComponent?.parameters?.[0]?.image?.link
+        const fallbackImage =
+          process.env.WHATSAPP_TEMPLATE_HEADER_IMAGE_URL || 'https://cart-gain.com/logo.png'
+        if (imageProblem && currentImage && currentImage !== fallbackImage) {
+          headerComponent.parameters[0].image.link = fallbackImage
+          const imageAttempt = await post(payload)
+          if (imageAttempt.ok) {
+            acceptedShape = `${candidate.label}/fallback-image`
+            attempt = imageAttempt
+            break
+          }
+          attempt = imageAttempt
+          lastError =
+            imageAttempt.error || imageAttempt.json?.error?.message || lastError
+          continue
+        }
+
+        if (code === 132001) {
+          const enPayload = {
+            ...payload,
+            template: { ...payload.template, language: { code: 'en_US' } },
+          }
+          const languageAttempt = await post(enPayload)
+          if (languageAttempt.ok) {
+            acceptedShape = `${candidate.label}/en_US`
+            attempt = languageAttempt
+            break
+          }
+          attempt = languageAttempt
+          lastError =
+            languageAttempt.error || languageAttempt.json?.error?.message || lastError
+          continue
+        }
+
+        if (!isTemplateShapeError(code)) break
+      }
+
+      const data = attempt?.json || {}
+      const messageId = data?.messages?.[0]?.id
+      if (attempt?.ok && messageId) {
+        return {
+          success: true,
+          messageId,
+          providerResponse: data,
+          acceptedShape,
+        }
+      }
+      const errorCode = data?.error?.code
+      const errorMessage =
+        attempt?.error || data?.error?.message || lastError || 'Failed to send WhatsApp message'
+      console.warn(
+        `[WHATSAPP] template ${templateName} rejected (code=${errorCode ?? 'unknown'}): ${errorMessage}`,
+      )
+      return {
+        success: false,
+        error: errorMessage,
+        errorCode,
+        errorSubcode: data?.error?.error_subcode,
+        errorDetails: data?.error?.error_data?.details,
+        traceId: data?.error?.fbtrace_id,
+        providerResponse: data,
+        timedOut: attempt?.timedOut === true,
       }
     } else if (mediaUrl) {
       body.type = 'image'
@@ -130,80 +335,45 @@ export async function sendWhatsAppMessage({
     // Graph versions are sunset on a schedule; v18 is long dead and answers
     // cryptic (#100) errors. Keep this current (override with env if needed).
     const graphVersion = process.env.WHATSAPP_API_VERSION || 'v22.0'
-    const post = async (payload: any) => {
-      const response = await fetch(
-        `https://graph.facebook.com/${graphVersion}/${phoneNumberId}/messages`,
-        {
+    const timeoutMs = whatsappSendTimeoutMs()
+    const endpoint = `https://graph.facebook.com/${graphVersion}/${phoneNumberId}/messages`
+    const post = async (payload: any): Promise<{
+      ok: boolean
+      json: any
+      error?: string
+      timedOut?: boolean
+    }> => {
+      try {
+        const response = await fetch(endpoint, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${accessToken}`,
           },
           body: JSON.stringify(payload),
-          signal: AbortSignal.timeout(10000),
+          signal: AbortSignal.timeout(timeoutMs),
+        })
+        const json = await response.json().catch(() => ({}))
+        return { ok: response.ok, json }
+      } catch (error: any) {
+        const message = String(error?.message || error)
+        const timedOut =
+          error?.name === 'TimeoutError' || /aborted due to timeout|timed out/i.test(message)
+        return {
+          ok: false,
+          json: {},
+          error: timedOut
+            ? `WhatsApp request timed out after ${timeoutMs}ms`
+            : `WhatsApp request failed: ${message}`,
+          timedOut,
         }
-      )
-      const json = await response.json().catch(() => ({}))
-      return { ok: response.ok, json }
+      }
     }
 
     let attempt = await post(body)
-
-    // A product photo we cannot hand Meta (webp upload, temporarily
-    // unreachable CDN) must not sink the whole recovery: replace ONLY the
-    // header image with the configured brand fallback and retry once. This
-    // runs before the component retries below (which drop the header, and the
-    // approved templates all require one).
-    if (!attempt.ok && templateName) {
-      const err = attempt.json?.error
-      const code = err?.code
-      const message = String(err?.message || '')
-      const imageProblem =
-        code === 131053 ||
-        code === 132012 ||
-        /header|image/i.test(message)
-      const header = (body.template?.components || []).find((c: any) => c.type === 'header')
-      const currentImage = header?.parameters?.[0]?.image?.link
-      const fallbackImage =
-        process.env.WHATSAPP_TEMPLATE_HEADER_IMAGE_URL || 'https://cart-gain.com/logo.png'
-      if (imageProblem && currentImage && currentImage !== fallbackImage) {
-        header.parameters[0].image.link = fallbackImage
-        console.warn(
-          `WhatsApp rejected the product image (${code || 'unknown'}) — retrying with the fallback image`,
-        )
-        attempt = await post(body)
-      }
-    }
-
-    // Compatibility retries. Meta's wording is opaque, so translate the two
-    // approval mismatches we can actually fix:
-    //   132001 = template not found for that language → try en_US
-    //   132000/131008 = component/param mismatch → drop the button first (the
-    //   common case: the approved template has a static button), then drop the
-    //   header only if it still fails. The approved recovery templates all
-    //   require an image header, so the header must be the last thing removed.
-    if (!attempt.ok && templateName) {
-      const codeOf = () => attempt.json?.error?.code
-      if (codeOf() === 132001) {
-        body.template.language.code = 'en_US'
-        attempt = await post(body)
-      }
-      if (codeOf() === 132000 || codeOf() === 131008) {
-        const components: any[] = body.template?.components || []
-        const withoutButton = components.filter((c) => c.type !== 'button')
-        if (withoutButton.length !== components.length) {
-          body.template.components = withoutButton
-          attempt = await post(body)
-        }
-      }
-      if (codeOf() === 132000 || codeOf() === 131008) {
-        const components: any[] = body.template?.components || []
-        const withoutHeader = components.filter((c) => c.type !== 'header')
-        if (withoutHeader.length !== components.length) {
-          body.template.components = withoutHeader
-          attempt = await post(body)
-        }
-      }
+    if (!attempt.ok && attempt.timedOut) {
+      await sleep(500)
+      attempt = await post(body)
     }
 
     const data = attempt.json
@@ -213,16 +383,17 @@ export async function sendWhatsAppMessage({
     }
     return {
       success: false,
-      error: data?.error?.message || 'Failed to send WhatsApp message',
+      error: attempt.error || data?.error?.message || 'Failed to send WhatsApp message',
       errorCode: data?.error?.code,
       errorSubcode: data?.error?.error_subcode,
       errorDetails: data?.error?.error_data?.details,
       traceId: data?.error?.fbtrace_id,
       providerResponse: data,
+      timedOut: attempt.timedOut === true,
     }
   } catch (error: any) {
     console.error('WhatsApp send error:', error)
-    return { success: false, error: error.message }
+    return { success: false, error: error?.message || 'Failed to send WhatsApp message' }
   }
 }
 

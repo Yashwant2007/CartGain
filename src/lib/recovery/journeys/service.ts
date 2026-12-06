@@ -1,11 +1,13 @@
 import prisma from '@/lib/db'
 import { isValidEmail } from '@/lib/utils'
+import { normalizeWhatsAppPhone } from '@/lib/recovery/eligibility'
 
 function normalizePhoneLocal(phone: string): string | null {
   if (typeof phone !== 'string') return null
-  const digits = phone.replace(/\D/g, '')
-  if (digits.length < 8 || digits.length > 15) return null
-  return `+${digits}`
+  // The same canonical E.164 form the consent registry uses, so a phone
+  // captured by a webhook and the same phone typed on the storefront resolve
+  // to ONE identity row instead of two.
+  return normalizeWhatsAppPhone(phone)
 }
 
 export type JourneyType = 'product_browse' | 'add_to_cart' | 'checkout_abandon' | 'payment_failed'

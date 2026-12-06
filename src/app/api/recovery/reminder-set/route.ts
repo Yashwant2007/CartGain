@@ -201,7 +201,16 @@ export async function POST(request: NextRequest) {
     // The shopper pressed "send my reminder": deliver it now instead of
     // waiting for the next sweep. The cart copy comes from our own row, never
     // from the request body.
-    let reminder: { ok: boolean; channel: string; reason?: string } | null = null
+    type ReminderOutcome = {
+      ok: boolean
+      channel: string
+      reason?: string
+      emailSent?: boolean
+      whatsappSent?: boolean
+      whatsappError?: string | null
+      emailError?: string | null
+    }
+    let reminder: ReminderOutcome | null = null
     if (linkedCart && (emailApplied || whatsappApplied)) {
       reminder = await sendRecoveryReminder({
         cartId: linkedCart.id,
@@ -210,7 +219,10 @@ export async function POST(request: NextRequest) {
         cart: linkedCart as any,
         journeyId: journey?.id || null,
         meta: {},
-      }).catch(() => null)
+      }).catch((error) => {
+        console.warn('[RECOVERY_REMINDER_SET] send failed:', error?.message || error)
+        return null
+      })
     } else {
       // No cart to remind about: still confirm the opt-in so the shopper has
       // proof that we saved their preference.
@@ -218,10 +230,15 @@ export async function POST(request: NextRequest) {
         identity,
         store: store as any,
         channels: { email: emailApplied, whatsapp: whatsappApplied },
-      }).catch(() => null)
+      }).catch((error) => {
+        console.warn('[RECOVERY_REMINDER_SET] confirmation failed:', error?.message || error)
+        return null
+      })
       reminder = confirmation
     }
 
+    const emailSent = reminder?.emailSent === true
+    const whatsappSent = reminder?.whatsappSent === true
     return json({
       ok: Boolean(reminder?.ok),
       email: emailApplied,
@@ -229,6 +246,10 @@ export async function POST(request: NextRequest) {
       linkedCart: Boolean(linkedCart),
       reminderSent: Boolean(reminder?.ok),
       channel: reminder?.channel || 'none',
+      emailSent,
+      whatsappSent,
+      whatsappError: reminder?.whatsappError ?? null,
+      emailError: reminder?.emailError ?? null,
       journeyId: journey?.id || null,
       message: reminder?.ok
         ? 'Reminder sent - check your inbox or WhatsApp.'

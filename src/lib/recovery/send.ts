@@ -37,6 +37,10 @@ export type SendReminderResult = {
   channel: 'email' | 'whatsapp' | 'both' | 'none'
   reason?: string
   messageId?: string | null
+  emailSent?: boolean
+  whatsappSent?: boolean
+  whatsappError?: string | null
+  emailError?: string | null
 }
 
 export type ConfirmOptInResult = {
@@ -44,6 +48,10 @@ export type ConfirmOptInResult = {
   channel: 'email' | 'whatsapp' | 'both' | 'none'
   reason?: string
   messageId?: string | null
+  emailSent?: boolean
+  whatsappSent?: boolean
+  whatsappError?: string | null
+  emailError?: string | null
 }
 
 function safeHttpUrl(value: unknown): string | null {
@@ -255,6 +263,8 @@ export async function sendRecoveryReminder({
   const email = identity?.email
   const sentChannels: Array<'whatsapp' | 'email'> = []
   let lastMessageId: string | undefined = undefined
+  let whatsappError: string | null = null
+  let emailError: string | null = null
 
   // ── WhatsApp: utility template first, then marketing / free-form ──────────
   const whatsappGate = await canSendToIdentity(identity, 'whatsapp')
@@ -325,11 +335,36 @@ export async function sendRecoveryReminder({
               data: { journeyId, storeId: store.id, channel: 'whatsapp', status: 'sent', scheduledFor: now, sentAt: new Date(), providerId: lastMessageId },
             })
           }
+        } else {
+          whatsappError = result.error || 'whatsapp_send_failed'
+          console.warn(
+            `[recovery] WhatsApp send failed for store=${store.id} code=${result.errorCode ?? 'unknown'} error=${whatsappError}`,
+          )
+          if (journeyId) {
+            await prisma.recoveryReminder
+              .create({
+                data: {
+                  journeyId,
+                  storeId: store.id,
+                  channel: 'whatsapp',
+                  status: 'skipped',
+                  scheduledFor: now,
+                  failedAt: new Date(),
+                  reasonCode: result.errorCode ? `meta_${result.errorCode}` : 'whatsapp_send_failed',
+                },
+              })
+              .catch(() => {})
+          }
         }
+      } else {
+        whatsappError = `blocked:${decision.action.reason}`
       }
-    } catch {
-      // WhatsApp send failure is non-fatal; email still attempts below.
+    } catch (error: any) {
+      whatsappError = error?.message || 'whatsapp_send_error'
+      console.warn(`[recovery] WhatsApp send error for store=${store.id}: ${whatsappError}`)
     }
+  } else if (phone) {
+    whatsappError = `blocked:${whatsappGate.reason || 'not_eligible'}`
   }
 
   // ── Email: same personalised body, direct checkout + bargain links ───────
@@ -375,9 +410,13 @@ export async function sendRecoveryReminder({
             data: { journeyId, storeId: store.id, channel: 'email', status: 'sent', scheduledFor: now, sentAt: new Date(), providerId: lastMessageId },
           })
         }
+      } else {
+        emailError = result.error || 'email_send_failed'
+        console.warn(`[recovery] email send failed for store=${store.id}: ${emailError}`)
       }
-    } catch {
-      // Email send failure is non-fatal.
+    } catch (error: any) {
+      emailError = error?.message || 'email_send_error'
+      console.warn(`[recovery] email send error for store=${store.id}: ${emailError}`)
     }
   }
 
@@ -387,6 +426,10 @@ export async function sendRecoveryReminder({
     channel: sentChannels.length === 2 ? 'both' : sentChannels[0] || 'none',
     reason: didSend ? undefined : 'no_channel_available',
     messageId: lastMessageId ?? null,
+    emailSent: sentChannels.includes('email'),
+    whatsappSent: sentChannels.includes('whatsapp'),
+    whatsappError,
+    emailError,
   }
 }
 
@@ -414,6 +457,9 @@ export async function sendOptInConfirmation({
   const currencySymbol = currencySymbolFor(store?.currency || 'USD')
   let didSend = false
   let lastMessageId: string | undefined = undefined
+  let whatsappError: string | null = null
+  let emailError: string | null = null
+  const sentChannels: Array<'whatsapp' | 'email'> = []
 
   // ── WhatsApp: utility template confirmation ───────────────────────────────
   const phone = identity?.phone
@@ -432,11 +478,21 @@ export async function sendOptInConfirmation({
       })
       if (result.success || result.messageId) {
         didSend = true
+        sentChannels.push('whatsapp')
         lastMessageId = result.messageId ?? undefined
+      } else {
+        whatsappError = result.error || 'whatsapp_send_failed'
+        console.warn(
+          `[recovery] opt-in WhatsApp confirmation failed code=${result.errorCode ?? 'unknown'} error=${whatsappError}`,
+        )
       }
-    } catch {
-      // Non-fatal; email still attempts below.
+    } catch (error: any) {
+      whatsappError = error?.message || 'whatsapp_send_error'
+      console.warn(`[recovery] opt-in WhatsApp confirmation error: ${whatsappError}`)
     }
+  } else if (channels.whatsapp && phone) {
+    whatsappError = whatsappConfigured ? 'no_utility_template' : 'whatsapp_not_configured'
+    console.warn(`[recovery] opt-in WhatsApp confirmation skipped: ${whatsappError}`)
   }
 
   // ── Email: simple confirmation ────────────────────────────────────────────
@@ -487,17 +543,27 @@ export async function sendOptInConfirmation({
       })
       if (result.success || result.messageId) {
         didSend = true
+        sentChannels.push('email')
         lastMessageId = result.messageId ?? undefined
+      } else {
+        emailError = result.error || 'email_send_failed'
+        console.warn(`[recovery] opt-in email confirmation failed: ${emailError}`)
       }
-    } catch {
-      // Non-fatal.
+    } catch (error: any) {
+      emailError = error?.message || 'email_send_error'
+      console.warn(`[recovery] opt-in email confirmation error: ${emailError}`)
     }
   }
 
   return {
     ok: didSend,
-    channel: didSend ? (phone && email ? 'both' : phone ? 'whatsapp' : 'email') : 'none',
+    channel:
+      sentChannels.length === 2 ? 'both' : sentChannels[0] || 'none',
     reason: didSend ? undefined : 'no_channel_available',
     messageId: lastMessageId ?? null,
+    emailSent: sentChannels.includes('email'),
+    whatsappSent: sentChannels.includes('whatsapp'),
+    whatsappError,
+    emailError,
   }
 }

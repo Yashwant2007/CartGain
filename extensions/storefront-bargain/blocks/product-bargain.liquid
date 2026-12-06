@@ -9,6 +9,7 @@
   here; the server re-derives them per session.
 {% endcomment %}
 
+{% assign cg_design_mode = design_mode or request.design_mode %}
 {% assign v = product.selected_or_first_available_variant %}
 {% assign pprice = v.price | times: 1.0 | divided_by: 100 %}
 {% assign currency = cart.currency.iso_code | default: shop.currency %}
@@ -48,17 +49,17 @@
   class="cg-bargain-block"
   data-cg-bargain-root
   data-cg-surface="product"
-  {% unless request.design_mode %}data-cg-inline="true"{% endunless %}
+  {% unless cg_design_mode %}data-cg-inline="true"{% endunless %}
   data-cg-shop="{{ shop.permanent_domain }}"
   data-cg-customer-name="{% if customer %}{{ customer.first_name | escape }}{% endif %}"
   {{ block.shopify_attributes }}
-  data-cg-src="{{ widget_src | escape }}"
+  {%- unless cg_design_mode %} data-cg-src="{{ widget_src | escape }}"{% endunless %}
   data-cg-variant="{{ v.id }}"
   data-cg-variants="{{ vjson | escape }}"
   data-accent="{{ block.settings.accent | default: '#1d4ed8' | escape }}"
   style="--cg-accent: {{ block.settings.accent | default: '#1d4ed8' }};"
 >
-  {% if request.design_mode %}
+  {% if cg_design_mode %}
     <!-- Theme editor preview: show a static representation of the CTA
          (the drawer + live widget are disabled in the theme editor). -->
     <div class="cg-bargain-cta cg-bargain-cta--preview">
@@ -72,6 +73,7 @@
     <div class="cg-bargain-inline" data-cg-inline-mount></div>
   {% endif %}
 </div>
+{% unless cg_design_mode %}
   <script src="{{ 'dwell.js' | asset_url }}" defer></script>
   <script
     src="{{ 'behavioral-tracker.js' | asset_url }}"
@@ -79,13 +81,15 @@
     data-cg-store-id="{{ shop.permanent_domain }}"
     data-cg-shop-domain="{{ shop.permanent_domain }}"
   ></script>
-  {% render 'cg-recovery-capture',
+{% endunless %}
+{%- render 'cg-recovery-capture',
   surface: 'product',
   enabled: block.settings.recovery_capture,
   delay: block.settings.recovery_delay,
   heading: block.settings.recovery_heading,
   copy: block.settings.recovery_copy,
-  accent: block.settings.accent
+  accent: block.settings.accent,
+  editor: cg_design_mode
 %}
 
 {% schema %}

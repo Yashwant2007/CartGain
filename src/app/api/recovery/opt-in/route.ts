@@ -10,12 +10,8 @@ import {
   recordRecipientConsent,
 } from '@/lib/recovery/recipients'
 import { createOrUpdateJourney } from '@/lib/recovery/journeys/service'
-import { recoveryAppBase } from '@/lib/recovery/links'
-import { buildOptOutUrl } from '@/lib/opt-out'
+import { sendOptInConfirmation, sendRecoveryReminder } from '@/lib/recovery/send'
 import { buildProductContext } from '@/lib/bargain/product-fetcher'
-import { sendWhatsAppMessage } from '@/lib/services/whatsapp'
-import { sendEmail } from '@/lib/services/email'
-import { resolveWhatsAppUtilityTemplateName, isWhatsAppConfigured } from '@/lib/whatsapp/config'
 
 export const dynamic = 'force-dynamic'
 
@@ -40,18 +36,6 @@ function text(value: unknown, max: number): string | null {
 
 function json(body: unknown, status = 200) {
   return NextResponse.json(body, { status, headers: CORS_HEADERS })
-}
-
-// The confirmation email interpolates the shopper name and the verified product
-// title. A name is customer-supplied and a product title is merchant-supplied,
-// so both must be escaped before they reach the HTML body.
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
 }
 
 export async function OPTIONS() {
@@ -275,7 +259,14 @@ export async function POST(request: NextRequest) {
     // Any channel the shopper just opted into should fire the immediate
     // checkout reminder. Previously only WhatsApp did, so an "Email me my
     // cart" opt-in from the checkout extension scheduled nothing at all.
-    if ((emailApplied || whatsappApplied) && linkedCartId && linkedCartPending) {
+    // The dedupe is per channel: a WhatsApp message 2h ago must not stop the
+    // email reminder the shopper just asked for (and vice versa).
+    const channelsWanted = [
+      ...(whatsappApplied ? (['whatsapp'] as const) : []),
+      ...(emailApplied ? (['email'] as const) : []),
+    ]
+    let journeyId: string | null = null
+    if (channelsWanted.length > 0 && linkedCartId && linkedCartPending) {
       const recent = await prisma.recoveryJourney.findFirst({
         where: {
           storeId,
@@ -284,7 +275,7 @@ export async function POST(request: NextRequest) {
           status: { in: ['SCHEDULED', 'SENT'] },
           reminders: {
             some: {
-              channel: 'whatsapp',
+              channel: { in: [...channelsWanted] },
               sentAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
             },
           },
@@ -292,7 +283,7 @@ export async function POST(request: NextRequest) {
         select: { id: true },
       })
       if (!recent) {
-        await createOrUpdateJourney({
+        const journey = await createOrUpdateJourney({
           storeId,
           journeyType: 'checkout_abandon',
           customerIdentityId: identity.id,
@@ -307,68 +298,87 @@ export async function POST(request: NextRequest) {
             cartUrl: `https://${shop}/cart/${encodeURIComponent(cartToken!)}`,
           },
         })
+        journeyId = journey?.id || null
         reminderScheduled = true
       }
     }
 
-    // Immediate confirmation so the shopper (and the reviewer) sees proof that
-    // the reminder was saved. WhatsApp uses the approved UTILITY template (not
-    // marketing, so it is not subject to the per-user marketing limit) and email
-    // sends a plain receipt. Marketing reminders still follow via the sweep job.
-    const confirmName = name || 'there'
-    const confirmProduct = productTitle || 'your item'
-    // One signed link that suppresses every contact we just stored. Binding it
-    // to email and/or phone means the exact channels the customer opted into
-    // can be unsubscribed with one click; it points at our real opt-out route,
-    // never a dead `?cg_optout=1` on the merchant storefront. Consent is already
-    // saved, so a missing link secret must not turn a successful opt-in into a
-    // 500 — fall back to a plain "reply STOP" email without the link.
-    let optOutUrl: string | null = null
-    try {
-      optOutUrl = buildOptOutUrl(recoveryAppBase(), {
-        storeId,
-        email: emailApplied ? identityEmail : null,
-        phone: whatsappApplied ? identityPhone : null,
+    // The shopper pressed "send my reminder": deliver it NOW on every channel
+    // they consented to, and keep the scheduled journey alive for follow-ups.
+    // The sends are awaited (never fire-and-forget): a serverless function
+    // stops executing once the response is returned, so an un-awaited send
+    // was silently dropped.
+    const channels = { email: emailApplied, whatsapp: whatsappApplied }
+    let whatsappSent = false
+    let emailSent = false
+    let whatsappError: string | null = null
+    let emailError: string | null = null
+    let reminderSent = false
+
+    if (linkedCartId && linkedCartPending && (emailApplied || whatsappApplied)) {
+      const store = await prisma.store.findFirst({
+        where: { id: storeId },
+        select: {
+          id: true,
+          name: true,
+          domain: true,
+          currency: true,
+          platform: true,
+          isActive: true,
+        },
       })
-    } catch {
-      optOutUrl = null
-    }
-    if (whatsappApplied && identityPhone) {
-      const templateName = resolveWhatsAppUtilityTemplateName()
-      if (!isWhatsAppConfigured() || !templateName) {
-        console.warn('[RECOVERY_OPT_IN] WhatsApp not configured or no utility template; skipping confirmation')
-      } else {
-        sendWhatsAppMessage({
-          to: identityPhone,
-          templateName,
-          templateParams: { body: [confirmName] },
-          templateLanguage: process.env.WHATSAPP_TEMPLATE_LANG || 'en',
-        }).catch((err) =>
-          console.error('[RECOVERY_OPT_IN] WhatsApp confirm failed:', err?.message || err)
-        )
+      const cart = await prisma.cart.findUnique({
+        where: { id: linkedCartId },
+      })
+      if (store && cart) {
+        const reminder = await sendRecoveryReminder({
+          cartId: cart.id,
+          identity,
+          store: store as any,
+          cart: cart as any,
+          journeyId,
+          meta: { source },
+        }).catch((error) => {
+          console.warn('[RECOVERY_OPT_IN] immediate reminder failed:', error?.message || error)
+          return null
+        })
+        if (reminder) {
+          whatsappSent = reminder.whatsappSent === true
+          emailSent = reminder.emailSent === true
+          whatsappError = reminder.whatsappError ?? null
+          emailError = reminder.emailError ?? null
+          reminderSent = reminder.ok === true
+        }
       }
     }
-    if (emailApplied && identityEmail) {
-      const safeName = escapeHtml(confirmName)
-      const safeProduct = escapeHtml(confirmProduct)
-      const unsubHtml = optOutUrl
-        ? `<p><a href="${escapeHtml(optOutUrl)}">Unsubscribe</a></p>`
-        : `<p>Reply STOP to stop these reminders.</p>`
-      const unsubText = optOutUrl
-        ? ` Unsubscribe: ${optOutUrl}`
-        : ' Reply STOP to stop these reminders.'
-      sendEmail({
-        to: identityEmail,
-        subject: `Your reminder is set, ${confirmName}`,
-        html: `<p>Hi ${safeName},</p><p>Your reminder for <strong>${safeProduct}</strong> is saved. We'll email you a reminder shortly.</p>${unsubHtml}`,
-        text: `Hi ${confirmName}, your reminder for ${confirmProduct} is saved. We'll email you a reminder shortly.${unsubText}`,
-      }).catch((err) => console.error('[RECOVERY_OPT_IN] email confirm failed', err?.message || err))
+
+    if (!reminderSent) {
+      const confirmation = await sendOptInConfirmation({
+        identity,
+        store: { id: storeId, name: shop, currency: 'USD' },
+        channels,
+      }).catch((error) => {
+        console.warn('[RECOVERY_OPT_IN] confirmation failed:', error?.message || error)
+        return null
+      })
+      if (confirmation) {
+        whatsappSent = confirmation.whatsappSent === true
+        emailSent = confirmation.emailSent === true
+        whatsappError = confirmation.whatsappError ?? null
+        emailError = confirmation.emailError ?? null
+        reminderSent = confirmation.ok === true
+      }
     }
 
     return json({
       ok: true,
       email: emailApplied,
       whatsapp: whatsappApplied,
+      emailSent,
+      whatsappSent,
+      reminderSent,
+      whatsappError,
+      emailError,
       linkedCart,
       reminderScheduled,
     })
