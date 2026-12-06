@@ -457,14 +457,19 @@ export async function cancelShopifySubscription(
   }
 
   const status = String(appSubscription?.status || '').toUpperCase()
-  if (status !== 'CANCELLED' && status !== 'EXPIRED') {
+  // Shopify may return CANCELLING / CANCEL_REQUESTED immediately after the
+  // cancel request is accepted. Once Shopify has accepted the cancellation,
+  // the merchant will not be charged again for this pending charge, so treat
+  // those statuses as a successful cancellation too. Only a non-terminal
+  // response (e.g. still ACTIVE) means the cancel did not go through.
+  if (status !== 'CANCELLED' && status !== 'EXPIRED' && status !== 'CANCELLING' && status !== 'CANCEL_REQUESTED') {
     console.error('[SHOPIFY_BILLING] appSubscriptionCancel returned unexpected status', {
       shop: store.domain,
       subscriptionId: shopifySubscriptionId,
       status: status || 'missing',
     })
   }
-  return status === 'CANCELLED' || status === 'EXPIRED'
+  return status === 'CANCELLED' || status === 'EXPIRED' || status === 'CANCELLING' || status === 'CANCEL_REQUESTED'
 }
 
 export interface UsageRecordResult {

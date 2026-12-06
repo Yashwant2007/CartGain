@@ -1,5 +1,5 @@
 import { mapShopifyStatus, shopifyBillingTestMode } from '../subscriptions'
-import { createShopifySubscription, getShopifySubscriptionById, getActiveShopifySubscription } from '../subscriptions'
+import { createShopifySubscription, cancelShopifySubscription, getShopifySubscriptionById, getActiveShopifySubscription } from '../subscriptions'
 import { shopifyGraphQL } from '../client'
 
 jest.mock('../client', () => ({
@@ -277,5 +277,102 @@ describe('getActiveShopifySubscription', () => {
 
     expect(result?.id).toBe('gid://shopify/AppSubscription/cancelling')
     expect(result?.status).toBe('active')
+  })
+})
+
+describe('cancelShopifySubscription', () => {
+  const store = {
+    id: 'store-1',
+    domain: 'example.myshopify.com',
+    apiKey: 'encrypted',
+    shopifyRefreshToken: 'encrypted-refresh',
+    shopifyTokenExpiresAt: new Date(Date.now() + 60_000),
+  }
+
+  beforeEach(() => jest.clearAllMocks())
+
+  it('treats CANCELLING as a successful cancellation (Shopify accepted the request)', async () => {
+    ;(shopifyGraphQL as jest.Mock).mockResolvedValue({
+      errors: [],
+      data: {
+        appSubscriptionCancel: {
+          appSubscription: { id: 'gid://shopify/AppSubscription/1', status: 'CANCELLING' },
+          userErrors: [],
+        },
+      },
+    })
+
+    const result = await cancelShopifySubscription(store, 'gid://shopify/AppSubscription/1')
+    expect(result).toBe(true)
+  })
+
+  it('treats CANCEL_REQUESTED as a successful cancellation', async () => {
+    ;(shopifyGraphQL as jest.Mock).mockResolvedValue({
+      errors: [],
+      data: {
+        appSubscriptionCancel: {
+          appSubscription: { id: 'gid://shopify/AppSubscription/1', status: 'CANCEL_REQUESTED' },
+          userErrors: [],
+        },
+      },
+    })
+
+    const result = await cancelShopifySubscription(store, 'gid://shopify/AppSubscription/1')
+    expect(result).toBe(true)
+  })
+
+  it('treats CANCELLED as a successful cancellation', async () => {
+    ;(shopifyGraphQL as jest.Mock).mockResolvedValue({
+      errors: [],
+      data: {
+        appSubscriptionCancel: {
+          appSubscription: { id: 'gid://shopify/AppSubscription/1', status: 'CANCELLED' },
+          userErrors: [],
+        },
+      },
+    })
+
+    const result = await cancelShopifySubscription(store, 'gid://shopify/AppSubscription/1')
+    expect(result).toBe(true)
+  })
+
+  it('returns false when Shopify does not confirm cancellation (still ACTIVE)', async () => {
+    ;(shopifyGraphQL as jest.Mock).mockResolvedValue({
+      errors: [],
+      data: {
+        appSubscriptionCancel: {
+          appSubscription: { id: 'gid://shopify/AppSubscription/1', status: 'ACTIVE' },
+          userErrors: [],
+        },
+      },
+    })
+
+    const result = await cancelShopifySubscription(store, 'gid://shopify/AppSubscription/1')
+    expect(result).toBe(false)
+  })
+
+  it('returns true when Shopify reports the charge is already gone (userErrors)', async () => {
+    ;(shopifyGraphQL as jest.Mock).mockResolvedValue({
+      errors: [],
+      data: {
+        appSubscriptionCancel: {
+          appSubscription: null,
+          userErrors: [{ field: 'id', message: 'Subscription does not exist or is already cancelled' }],
+        },
+      },
+    })
+
+    const result = await cancelShopifySubscription(store, 'gid://shopify/AppSubscription/1')
+    expect(result).toBe(true)
+  })
+
+  it('returns false on GraphQL errors', async () => {
+    ;(shopifyGraphQL as jest.Mock).mockResolvedValue({
+      errors: [{ message: 'Internal Server Error' }],
+      data: null,
+    })
+
+    const result = await cancelShopifySubscription(store, 'gid://shopify/AppSubscription/1')
+    expect(result).toBe(false)
   })
 })
