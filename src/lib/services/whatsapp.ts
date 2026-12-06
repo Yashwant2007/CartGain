@@ -150,7 +150,14 @@ function templateShapeCandidates(
 const MAX_TEMPLATE_ATTEMPTS = 24
 
 function isTemplateShapeError(code: number | undefined): boolean {
-  return code === 132000 || code === 131008 || code === 132012 || code === 132001
+  return (
+    code === 132000 ||
+    code === 131008 ||
+    code === 132012 ||
+    code === 132001 ||
+    code === 132018 ||
+    code === 132005
+  )
 }
 
 /**
@@ -186,6 +193,17 @@ function nextTemplateCandidate(
         candidate.shape.header === shape.header &&
         candidate.shape.button === shape.button &&
         candidate.shape.bodyCount < shape.bodyCount,
+    )
+  }
+  if (/issue with the parameters|parameter_name|parameter name|parameter format/i.test(message)) {
+    // The parameter NAMES do not fit this template: the same values sent
+    // positionally are the next thing to try.
+    return find(
+      (candidate) =>
+        candidate.shape.named !== shape.named &&
+        candidate.shape.bodyCount === shape.bodyCount &&
+        candidate.shape.header === shape.header &&
+        candidate.shape.button === shape.button,
     )
   }
   if (/header|image/.test(message)) {

@@ -308,6 +308,29 @@ describe('sendWhatsAppMessage failure handling', () => {
     expect(result.errorCode).toBe(132000)
   })
 
+  it('flips from named to positional parameters when Meta rejects the parameter names', async () => {
+    process.env.WHATSAPP_TEMPLATE_PARAM_FORMAT = 'named'
+    const fetchMock = jest
+      .fn()
+      .mockResolvedValueOnce(metaError(132018, "There's an issue with the parameters in your template"))
+      .mockResolvedValueOnce(metaOk('wamid.positional'))
+    global.fetch = fetchMock as any
+
+    const result = await sendWhatsAppMessage({
+      to: '+918708718426',
+      templateName: 'cart_reminders',
+      templateParams: { body: ['Priya', 'Saved.', 'Offer'] },
+    })
+
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    const retry = JSON.parse(fetchMock.mock.calls[1][1].body)
+    for (const param of retry.template.components[0].parameters) {
+      expect(param.parameter_name).toBeUndefined()
+    }
+    expect(result.success).toBe(true)
+    expect(result.messageId).toBe('wamid.positional')
+  })
+
   it('jumps straight to a lower parameter count when Meta reports a count mismatch', async () => {
     const fetchMock = jest
       .fn()
