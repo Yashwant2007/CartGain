@@ -17,4 +17,8 @@ module.exports = {
     }],
   },
   testMatch: ['**/__tests__/**/*.test.ts', '**/__tests__/**/*.test.tsx'],
+  // Clear mock usage between tests so parallel suites cannot leak mocked
+  // fetch/prisma/redis state into each other (the source of intermittent
+  // full-suite failures; each suite passes in isolation).
+  clearMocks: true,
 }
