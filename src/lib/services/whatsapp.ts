@@ -146,6 +146,9 @@ function templateShapeCandidates(
   return candidates
 }
 
+/** Hard ceiling on Meta calls for one template send (the budget is the other bound). */
+const MAX_TEMPLATE_ATTEMPTS = 24
+
 function isTemplateShapeError(code: number | undefined): boolean {
   return code === 132000 || code === 131008 || code === 132012 || code === 132001
 }
@@ -280,17 +283,20 @@ export async function sendWhatsAppMessage({
         }
       }
 
-      const candidates = templateShapeCandidates(templateParams, envNamed).slice(0, 16)
+      const candidates = templateShapeCandidates(templateParams, envNamed)
       const budgetMs = whatsappSendBudgetMs()
       const startedAt = Date.now()
       let attempt: Awaited<ReturnType<typeof post>> | null = null
       let acceptedShape: string | undefined
       let lastError: string | undefined
+      let attempts = 0
 
       let index = 0
       while (index < candidates.length) {
         if (Date.now() - startedAt > budgetMs) break
+        if (attempts >= MAX_TEMPLATE_ATTEMPTS) break
         const candidate = candidates[index]
+        attempts += 1
         const payload = {
           ...body,
           template: {
@@ -381,7 +387,7 @@ export async function sendWhatsAppMessage({
       const errorMessage =
         attempt?.error || data?.error?.message || lastError || 'Failed to send WhatsApp message'
       console.warn(
-        `[WHATSAPP] template ${templateName} rejected (code=${errorCode ?? 'unknown'}): ${errorMessage}`,
+        `[WHATSAPP] template ${templateName} rejected (code=${errorCode ?? 'unknown'} attempts=${attempts} shape=${acceptedShape || 'none'}): ${errorMessage}`,
       )
       return {
         success: false,

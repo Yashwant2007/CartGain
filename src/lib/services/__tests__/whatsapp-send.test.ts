@@ -304,7 +304,7 @@ describe('sendWhatsAppMessage failure handling', () => {
     })
 
     expect(result.success).toBe(false)
-    expect(fetchMock.mock.calls.length).toBeLessThanOrEqual(16)
+    expect(fetchMock.mock.calls.length).toBeLessThanOrEqual(24)
     expect(result.errorCode).toBe(132000)
   })
 
