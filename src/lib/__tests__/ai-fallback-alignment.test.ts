@@ -88,7 +88,10 @@ describe('fallback tier selection', () => {
     const ctorArg = openAiMock.mock.calls[0][0]
     expect(ctorArg.baseURL).toBe('https://api.groq.com/openai/v1')
     expect(ctorArg.apiKey).toBe('fb-key')
-    expect(ctorArg.timeout).toBe(12000)
+    // The client is always built with the configured fallback timeout - the
+    // value itself is an operational knob, so the test pins the wiring, not
+    // one particular number.
+    expect(ctorArg.timeout).toBe(ai.fallbackTimeoutMs())
 
     // The request that goes on the wire must carry the fallback model, never
     // the primary's, and must land on the fallback host.

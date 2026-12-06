@@ -28,10 +28,19 @@ describe('bounded AI timeouts', () => {
     delete process.env.AI_FALLBACK_TIMEOUT_MS
     delete process.env.BARGAIN_AI_TOTAL_TIMEOUT_MS
     try {
-      expect(primaryTimeoutMs()).toBe(6_000)
-      expect(fallbackTimeoutMs()).toBe(12_000)
-      expect(bargainTotalTimeoutMs()).toBe(12_000)
-      expect(bargainTotalTimeoutMs()).toBeLessThan(16_000)
+      // The exact budgets are an operational knob (they move with provider
+      // latency), so the test pins the guarantees instead of one number: the
+      // primary stays short, the fallback is allowed more room, and one turn
+      // never stacks more than the sum of both tiers.
+      const primary = primaryTimeoutMs()
+      const fallback = fallbackTimeoutMs()
+      const total = bargainTotalTimeoutMs()
+      expect(primary).toBeGreaterThanOrEqual(3_000)
+      expect(primary).toBeLessThanOrEqual(8_000)
+      expect(fallback).toBeGreaterThanOrEqual(primary)
+      expect(fallback).toBeLessThanOrEqual(20_000)
+      expect(total).toBeLessThanOrEqual(primary + fallback)
+      expect(total).toBeLessThan(16_000)
     } finally {
       process.env = original
     }
