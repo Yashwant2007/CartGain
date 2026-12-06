@@ -119,7 +119,12 @@ function templateShapeCandidates(
 ): Array<{ shape: TemplateShape; label: string }> {
   const bodyValues = templateParams?.body || []
   const full = bodyValues.length
-  const counts = full > 1 ? [full, 1] : [full]
+  // The parameter COUNT is the most common mismatch ("Number of parameters does
+  // not match the expected number of params"), so every count from the full
+  // set down to none is tried, and the configured format is tried first for
+  // each count.
+  const counts: number[] = []
+  for (let count = full; count >= 0; count--) counts.push(count)
   const formats = envNamed ? [true, false] : [false, true]
   const componentShapes: Array<{ header: boolean; button: boolean; label: string }> = [
     { header: true, button: true, label: 'header+button' },
@@ -143,6 +148,62 @@ function templateShapeCandidates(
 
 function isTemplateShapeError(code: number | undefined): boolean {
   return code === 132000 || code === 131008 || code === 132012 || code === 132001
+}
+
+/**
+ * Pick the next payload shape to try after Meta rejected one.
+ *
+ * Meta's error text names the mismatch ("Number of parameters does not match
+ * the expected number of params", "…header…", "…button…"), so the next
+ * candidate fixes exactly that: one fewer body parameter, or the header
+ * dropped, or the button dropped. Without this the sender would walk the whole
+ * candidate list and burn the budget before reaching the right shape.
+ */
+function nextTemplateCandidate(
+  candidates: Array<{ shape: TemplateShape; label: string }>,
+  current: { shape: TemplateShape; label: string },
+  errorMessage: string,
+): number {
+  const currentIndex = candidates.findIndex((candidate) => candidate.label === current.label)
+  if (currentIndex === -1) return currentIndex + 1
+  const message = errorMessage.toLowerCase()
+  const shape = current.shape
+
+  const find = (predicate: (candidate: (typeof candidates)[number]) => boolean): number => {
+    for (let i = currentIndex + 1; i < candidates.length; i++) {
+      if (predicate(candidates[i])) return i
+    }
+    return currentIndex + 1
+  }
+
+  if (/number of parameters|expected number of params|param(?:eter)? count|too many parameters|not enough parameters/i.test(message)) {
+    return find(
+      (candidate) =>
+        candidate.shape.named === shape.named &&
+        candidate.shape.header === shape.header &&
+        candidate.shape.button === shape.button &&
+        candidate.shape.bodyCount < shape.bodyCount,
+    )
+  }
+  if (/header|image/.test(message)) {
+    return find(
+      (candidate) =>
+        candidate.shape.named === shape.named &&
+        candidate.shape.bodyCount === shape.bodyCount &&
+        candidate.shape.button === shape.button &&
+        !candidate.shape.header,
+    )
+  }
+  if (/button/.test(message)) {
+    return find(
+      (candidate) =>
+        candidate.shape.named === shape.named &&
+        candidate.shape.bodyCount === shape.bodyCount &&
+        candidate.shape.header === shape.header &&
+        !candidate.shape.button,
+    )
+  }
+  return currentIndex + 1
 }
 
 export async function sendWhatsAppMessage({
@@ -219,15 +280,17 @@ export async function sendWhatsAppMessage({
         }
       }
 
-      const candidates = templateShapeCandidates(templateParams, envNamed).slice(0, 8)
+      const candidates = templateShapeCandidates(templateParams, envNamed).slice(0, 16)
       const budgetMs = whatsappSendBudgetMs()
       const startedAt = Date.now()
       let attempt: Awaited<ReturnType<typeof post>> | null = null
       let acceptedShape: string | undefined
       let lastError: string | undefined
 
-      for (const candidate of candidates) {
+      let index = 0
+      while (index < candidates.length) {
         if (Date.now() - startedAt > budgetMs) break
+        const candidate = candidates[index]
         const payload = {
           ...body,
           template: {
@@ -275,6 +338,7 @@ export async function sendWhatsAppMessage({
           attempt = imageAttempt
           lastError =
             imageAttempt.error || imageAttempt.json?.error?.message || lastError
+          index += 1
           continue
         }
 
@@ -292,10 +356,15 @@ export async function sendWhatsAppMessage({
           attempt = languageAttempt
           lastError =
             languageAttempt.error || languageAttempt.json?.error?.message || lastError
+          index += 1
           continue
         }
 
         if (!isTemplateShapeError(code)) break
+        // Meta names the mismatch in the error text ("Number of parameters does
+        // not match…", "…header…", "…button…"), so jump straight to the
+        // candidate that fixes THAT instead of walking the whole list.
+        index = nextTemplateCandidate(candidates, candidate, errorMessage)
       }
 
       const data = attempt?.json || {}

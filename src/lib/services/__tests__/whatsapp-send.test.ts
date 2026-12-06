@@ -292,7 +292,7 @@ describe('sendWhatsAppMessage failure handling', () => {
     expect(retry.template.components.map((c: any) => c.type)).toEqual(['header', 'body'])
   })
 
-  it('stops negotiating once the send budget is spent', async () => {
+  it('stops negotiating once the candidate budget is spent', async () => {
     process.env.WHATSAPP_SEND_BUDGET_MS = '10000'
     const fetchMock = jest.fn().mockResolvedValue(metaError(132000, 'Invalid parameter'))
     global.fetch = fetchMock as any
@@ -304,8 +304,30 @@ describe('sendWhatsAppMessage failure handling', () => {
     })
 
     expect(result.success).toBe(false)
-    expect(fetchMock.mock.calls.length).toBeLessThanOrEqual(8)
+    expect(fetchMock.mock.calls.length).toBeLessThanOrEqual(16)
     expect(result.errorCode).toBe(132000)
+  })
+
+  it('jumps straight to a lower parameter count when Meta reports a count mismatch', async () => {
+    const fetchMock = jest
+      .fn()
+      .mockResolvedValueOnce(
+        metaError(132000, 'Number of parameters does not match the expected number of params'),
+      )
+      .mockResolvedValueOnce(metaOk('wamid.two'))
+    global.fetch = fetchMock as any
+
+    const result = await sendWhatsAppMessage({
+      to: '+918708718426',
+      templateName: 'reminder_set',
+      templateParams: { body: ['Priya', 'Saved.', 'Offer'] },
+    })
+
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    const retry = JSON.parse(fetchMock.mock.calls[1][1].body)
+    expect(retry.template.components[0].parameters).toHaveLength(2)
+    expect(result.success).toBe(true)
+    expect(result.messageId).toBe('wamid.two')
   })
 })
 
