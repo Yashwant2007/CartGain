@@ -286,11 +286,11 @@ describe('living shopkeeper stage', () => {
     )
     const css = Array.from(container.querySelectorAll('style')).map((n) => n.textContent ?? '').join('\n')
     expect(css).toContain('.cg-stage.cg-stage--side {')
-    expect(css).toContain('width: 208px;')
-    expect(css).toContain('height: 226px;')
-    expect(css).toContain('width: 140px;')
-    expect(css).toContain('transform: scale(.84);')
-    expect(css).toContain('margin: -4px 0 -30px;')
+    expect(css).toContain('width: 272px;')
+    expect(css).toContain('height: 276px;')
+    expect(css).toContain('width: 160px;')
+    expect(css).toContain('transform: scale(.9);')
+    expect(css).toContain('margin: -3px 0 -20px;')
   })
 
   it('does not substitute a flat character when the 3D stage is not enabled', () => {

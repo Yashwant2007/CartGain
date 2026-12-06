@@ -22,7 +22,6 @@ import {
   REQUEST_TIMEOUT_MS,
   THINKING_DELAY_MS,
   TICK_MS,
-  useCompactChatLayout,
   useConversationAutoScroll,
   wait,
 } from '@/components/bargain/conversation-utils'
@@ -173,7 +172,6 @@ export default function StorefrontBargainWidget({
   // The "thinking" dots are held back until the delivered tick has landed, so
   // the sequence reads naturally: message → delivered tick → thinking → reply.
   const [showThinking, setShowThinking] = useState(false)
-  const compactChat = useCompactChatLayout()
   const {
     unread: conversationUnread,
     handleScroll: handleConversationScroll,
@@ -717,7 +715,28 @@ export default function StorefrontBargainWidget({
         }
 
         @media (max-width: 640px), (pointer: coarse) {
-          .cgf-conversation-shell > .cg-stage.cg-stage--side { display: none }
+          /* The shopkeeper stays visible on phones - the rail narrows and the
+             avatar scales instead of disappearing. */
+          .cgf-conversation-shell > .cg-stage.cg-stage--side {
+            display: flex;
+            width: 104px;
+            min-width: 104px;
+            padding: 6px 0 8px;
+          }
+          .cgf-conversation-shell > .cg-stage.cg-stage--side .cg-stage-avatar {
+            width: 104px;
+            height: 104px;
+            align-items: flex-start;
+            justify-content: center;
+            transform: none;
+            margin: 0;
+            overflow: visible;
+          }
+          .cgf-conversation-shell > .cg-stage.cg-stage--side .cg-stage-avatar > * {
+            transform: scale(.52);
+            transform-origin: top center;
+          }
+          .cgf-conversation-shell > .cg-stage.cg-stage--side .cg-stage-copy { display: none }
           .cgf-chat-log { padding: 10px }
         }
         @media (prefers-reduced-motion: reduce) {
@@ -739,7 +758,6 @@ export default function StorefrontBargainWidget({
       )}
 
       <div className="cgf-conversation-shell flex items-stretch" data-cgf-conversation-shell="">
-        {!compactChat && (
         <ShopkeeperStage
           side
           personality={avatarPersonality}
@@ -759,7 +777,6 @@ export default function StorefrontBargainWidget({
           targetRef={scrollRef}
           forbiddenRefs={[composerInputRef]}
         />
-        )}
 
         <div className="min-w-0 flex-1">
           {step === 'intro' && (

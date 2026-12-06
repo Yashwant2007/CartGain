@@ -45,7 +45,7 @@ describe('shared conversation rhythm', () => {
   it('pins the timing values used by every widget', () => {
     expect(TICK_MS).toBe(50)
     expect(THINKING_DELAY_MS).toBe(0)
-    expect(REQUEST_TIMEOUT_MS).toBe(16_000)
+    expect(REQUEST_TIMEOUT_MS).toBe(12_000)
     expect(minThinkingMs('hi')).toBe(0)
     expect(minThinkingMs('a'.repeat(200))).toBe(30)
     expect(minThinkingMs('hello')).toBe(1)
@@ -107,7 +107,7 @@ describe('BargainWidget compact chrome', () => {
     expect(css).toContain('.cartgain-bargain .cg-private-note { display: none }')
   })
 
-  it('keeps a readable product strip in embedded mode and frees chat width on small screens', () => {
+  it('keeps a readable product strip in embedded mode and keeps the shopkeeper visible on small screens', () => {
     const { container } = render(<BargainWidget {...baseProps} />)
     const strip = container.querySelector('[data-cg-product-strip]')
     expect(strip?.textContent).toContain('Trail Runner')
@@ -116,7 +116,14 @@ describe('BargainWidget compact chrome', () => {
       .map((node) => node.textContent ?? '')
       .join('\n')
     expect(css).toContain('@container cgwidget (max-width: 520px)')
-    expect(css).toContain('.cartgain-bargain .cg-conversation-shell > .cg-stage.cg-stage--side { display: none }')
+    // The shopkeeper is NOT hidden on phones any more - the rail narrows and
+    // the avatar scales down instead of disappearing.
+    expect(css).not.toContain('.cartgain-bargain .cg-conversation-shell > .cg-stage.cg-stage--side { display: none }')
+    expect(css).toContain('.cartgain-bargain .cg-conversation-shell > .cg-stage.cg-stage--side {')
+    expect(css).toContain('width: 150px;')
+    expect(css).toContain('width: 140px;')
+    expect(css).toContain('height: 156px;')
+    expect(css).not.toContain('transform: scale(.52);')
   })
 
   it('keeps the conversation and composer visible without a suggestion panel', () => {

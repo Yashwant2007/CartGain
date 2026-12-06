@@ -277,11 +277,11 @@ const STAGE_CSS = `
   display: flex;
   flex-direction: column;
   align-self: stretch;
-  width: 208px;
+  width: 272px;
   height: auto;
   min-height: 0;
-  gap: 4px;
-  padding: 8px 0 10px;
+  gap: 6px;
+  padding: 10px 0 12px;
   border-bottom: 0;
   border-right: 1px solid #eef2f7;
   background: linear-gradient(180deg, #f8fafc 0%, #ffffff 78%);
@@ -290,25 +290,26 @@ const STAGE_CSS = `
 .cg-stage.cg-stage--side::before,
 .cg-stage.cg-stage--side .cg-stage-spot { display: none; }
 .cg-stage.cg-stage--side .cg-stage-avatar {
-  width: 208px;
-  height: 226px;
+  width: 252px;
+  height: 276px;
   align-items: center;
   justify-content: center;
-  margin: 0 auto 6px;
+  margin: 0 auto 8px;
 }
 .cg-stage.cg-stage--side .cg-stage-copy {
   width: 100%;
   flex: 0 0 auto;
   align-items: center;
   text-align: center;
-  gap: 3px;
+  gap: 4px;
   padding: 0 10px;
 }
+.cg-stage.cg-stage--side .cg-stage-name { font-size: 15px; }
 .cg-stage.cg-stage--side .cg-stage-line {
   max-width: 100%;
-  font-size: 11px;
-  line-height: 1.35;
-  -webkit-line-clamp: 2;
+  font-size: 12.5px;
+  line-height: 1.4;
+  -webkit-line-clamp: 3;
 }
 @media (max-width: 640px), (pointer: coarse) {
   .cg-stage { gap: 6px; padding: 2px 8px; height: 170px; min-height: 170px; }
@@ -318,24 +319,24 @@ const STAGE_CSS = `
   .cg-stage-avatar::after { width: 56px; height: 8px; }
   .cg-stage.cg-stage--compact .cg-stage-avatar { width: 128px; height: 140px; }
   .cg-stage.cg-stage--compact .cg-stage-avatar > * { transform: scale(.8); }
-  .cg-stage.cg-stage--side { width: 140px; padding: 8px 0; }
+  .cg-stage.cg-stage--side { width: 160px; padding: 8px 0; }
   .cg-stage.cg-stage--side .cg-stage-avatar {
-    width: 184px;
-    height: 210px;
-    transform: scale(.84);
+    width: 172px;
+    height: 190px;
+    transform: scale(.9);
     transform-origin: top center;
-    margin: -4px 0 -30px;
+    margin: -3px 0 -20px;
   }
   .cg-stage.cg-stage--side .cg-stage-copy { display: flex; }
 }
 @container cgwidget (max-width: 520px) {
-  .cg-stage.cg-stage--side { width: 140px; padding: 8px 0; }
+  .cg-stage.cg-stage--side { width: 160px; padding: 8px 0; }
   .cg-stage.cg-stage--side .cg-stage-avatar {
-    width: 184px;
-    height: 210px;
-    transform: scale(.84);
+    width: 172px;
+    height: 190px;
+    transform: scale(.9);
     transform-origin: top center;
-    margin: -4px 0 -30px;
+    margin: -3px 0 -20px;
   }
   .cg-stage.cg-stage--side .cg-stage-copy { display: none; }
 }

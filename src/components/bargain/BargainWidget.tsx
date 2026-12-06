@@ -67,7 +67,6 @@ import {
   REQUEST_TIMEOUT_MS,
   THINKING_DELAY_MS,
   TICK_MS,
-  useCompactChatLayout,
   useConversationAutoScroll,
   useVisualViewportMetrics,
   wait,
@@ -504,7 +503,6 @@ export default function BargainWidget({
 
   const thinking = loading && decision !== 'accept'
   const thinkingVisible = thinking && showThinking
-  const compactChat = useCompactChatLayout()
   const viewport = useVisualViewportMetrics()
   const {
     unread: conversationUnread,
@@ -2741,7 +2739,35 @@ export default function BargainWidget({
 
         /* Keyboard-up resilience on coarse pointers: keep composer reachable */
         @media (max-width: 680px), (pointer: coarse) {
-          .cartgain-bargain .cg-conversation-shell > .cg-stage.cg-stage--side { display: none }
+          /* The shopkeeper keeps proper presence on phones - a visible rail with
+             a readable avatar instead of a tiny corner circle, while the
+             conversation owns most of the width and the composer stays
+             reachable above the keyboard. */
+          .cartgain-bargain .cg-conversation-shell > .cg-stage.cg-stage--side {
+            display: flex;
+            width: 150px;
+            min-width: 150px;
+            padding: 8px 0 10px;
+          }
+          .cartgain-bargain .cg-conversation-shell > .cg-stage.cg-stage--side .cg-stage-avatar {
+            width: 140px;
+            height: 156px;
+            align-items: center;
+            justify-content: center;
+            transform: none;
+            margin: 0 auto 6px;
+            overflow: visible;
+          }
+          .cartgain-bargain .cg-conversation-shell > .cg-stage.cg-stage--side .cg-stage-avatar > * {
+            transform: none;
+            transform-origin: top center;
+          }
+          .cartgain-bargain .cg-conversation-shell > .cg-stage.cg-stage--side .cg-stage-name { font-size: 13px; }
+          .cartgain-bargain .cg-conversation-shell > .cg-stage.cg-stage--side .cg-stage-line {
+            font-size: 11px;
+            -webkit-line-clamp: 2;
+          }
+          .cartgain-bargain .cg-conversation-shell > .cg-stage.cg-stage--side .cg-stage-copy { display: none; }
           .cartgain-bargain .cg-fab { left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); width: auto; justify-content: center }
           .cartgain-bargain .cg-panel-fixed {
             left: 0; right: 0; bottom: 0; top: auto;
