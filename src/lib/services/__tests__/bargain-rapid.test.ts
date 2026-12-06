@@ -31,13 +31,29 @@ describe('negotiateStep rapid low-information path', () => {
 
   beforeEach(() => jest.clearAllMocks())
 
-  it('answers a greeting without touching the model provider', async () => {
+  it('sends a greeting to the model instead of serving a canned template', async () => {
+    // AI FIRST: a greeting is a real conversation, so the shopkeeper must be
+    // allowed to answer it with the product in mind.
     const result = await negotiateStep(ctx('hello'), [], 'hello')
+
+    expect(getAiClient).toHaveBeenCalled()
+    expect(result.tactic).not.toBe('rapid_reply')
+  })
+
+  it('answers pure noise deterministically without touching the model provider', async () => {
+    const result = await negotiateStep(ctx('asdfghjkl'), [], 'asdfghjkl')
 
     expect(result.decision).toBe('chat')
     expect(result.tactic).toBe('rapid_reply')
     expect(result.counterOffer ?? null).toBeNull()
     expect((result.metadata as any)?.aiSource).toBe('reflex')
+    expect(getAiClient).not.toHaveBeenCalled()
+  })
+
+  it('answers emoji-only noise deterministically without touching the model provider', async () => {
+    const result = await negotiateStep(ctx('😍😂'), [], '😍😂')
+
+    expect(result.tactic).toBe('rapid_reply')
     expect(getAiClient).not.toHaveBeenCalled()
   })
 
@@ -54,14 +70,14 @@ describe('negotiateStep rapid low-information path', () => {
   })
 
   it('does not rapid-reply after a deal is accepted', async () => {
-    const result = await negotiateStep(ctx('hello', { dealAccepted: true, acceptedPrice: 900 }), [], 'hello')
+    const result = await negotiateStep(ctx('asdfghjkl', { dealAccepted: true, acceptedPrice: 900 }), [], 'asdfghjkl')
 
     expect(getAiClient).toHaveBeenCalled()
     expect(result.tactic).not.toBe('rapid_reply')
   })
 
   it('does not rapid-reply when claims manipulation was detected', async () => {
-    const result = await negotiateStep(ctx('hello', { claims: { manipulation: true } as any }), [], 'hello')
+    const result = await negotiateStep(ctx('asdfghjkl', { claims: { manipulation: true } as any }), [], 'asdfghjkl')
 
     expect(getAiClient).toHaveBeenCalled()
     expect(result.tactic).not.toBe('rapid_reply')

@@ -164,7 +164,7 @@ const RE = {
     /\b(too|very|so|way)\s+(expensive|high|costly|steep)|can'?t\s+(afford|believe)|unfair|ridiculous|overpriced|outrageous|frustrat|annoy(ed|ing)?|u\s*serious|are\s+you\s+(kidding|serious)|this\s+is\s+(too\s+)?much|nah(,|!|\.)? |no\s+way|waste|kitna\s+expensive|bahut\s+mehnga|nahi\s+milega|too\s+much\b/i,
   skeptical: /really\?|too\s+good\s+to\s+be\s+true|is\s+this\s+(real|genuine|legit)|legit\?|suspicious|sounds\s+(fishy|fake)|scam|fake\?|sure\?|serious\?|authentic\?|original\?|genuine\?/i,
   hesitant:
-    /i\s+(guess|think|suppose|maybe|imagine)|maybe|perhaps|not\s+(so\s+)?sure|not\s+really\s+sure|confused|hmm|kya\s+karun|soch(?:ta|ti|raha|rahi)|\bthink\s+about|let\s+me\s+(think|see|check)|weighing|little\s+(hesitant|unsure|tight)/i,
+    /(not\s+(so\s+)?sure|not\s+really\s+sure|not\s+ready|unsure|confused|hmm|kya\s+karun|soch(?:ta|ti|raha|rahi)|\bthink\s+about|need\s+to\s+think|let\s+me\s+(think|see|check|decide)|weighing|little\s+(hesitant|unsure|tight)|hesitant|haven'?t\s+decided|decide\s+later|come\s+back\s+later|sleep\s+on\s+it|(maybe|perhaps)\s+later)/i,
   apologetic: /\b(sorry|apolog(y|ies|ize|ise)|my\s+bad|excuse\s+me|pardon|maaf\s+(karo|kijiye))/i,
   playful: /(haha|lol|lmao|hehe|:\)|xd|😅|😄|😜|🤣|😂|jk\b|kidding|bro\b|dude\b|chalo|arre|yaar\b)/i,
   excited: /\b(amazing|awesome|excited|love\s+(it|this)|great\s+deal|yay|finally|wow|can'?t\s+wait|so\s+(happy|excited)|😍|dil\s+khus)/i,

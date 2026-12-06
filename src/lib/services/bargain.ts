@@ -29,7 +29,7 @@ import {
   type NegotiationContext as EngineNegotiationContext,
   type NegotiationGoalContext,
 } from '@/lib/bargain/engine'
-import { productContextToPromptBlock, type ProductContext } from '@/lib/bargain/product-context'
+import { productContextToPromptBlock, productContextToCompactPromptBlock, type ProductContext } from '@/lib/bargain/product-context'
 import { voicePromptBlock, type BrandVoice } from '@/lib/conversation/voice'
 import { shippingPromptBlock, type ShippingConfig } from '@/lib/bargain/shipping'
 import { paymentPromptBlock } from '@/lib/bargain/payment'
@@ -38,7 +38,7 @@ import { detectLanguage, detectLanguageRequest } from '@/lib/bargain/language'
 import { deriveConversationState, conversationStateGuidance } from '@/lib/bargain/conversation-state'
 import { validateReplyClaimAdherence } from '@/lib/bargain/claims'
 import { rapidReplyForTurn } from '@/lib/bargain/rapid-reply'
-import { buildSalesPitch, roleplayFramingFor, strengthenComparisonPitch, verifiedProductFact } from '@/lib/bargain/sales-pitch'
+import { buildSalesPitch, roleplayFramingFor, strengthenComparisonPitch, strengthenSalesPitchReply, verifiedProductFact } from '@/lib/bargain/sales-pitch'
 import {
   buildUniversalConversationState,
   composeUniversalDeterministicReply,
@@ -54,7 +54,8 @@ import {
   type NegotiationStyle,
 } from '@/lib/bargain/merchant-modes'
 import { analyzeSocialSignals, socialSignalsToPromptBlock, type SocialSignals } from '@/lib/bargain/behavior'
-import { liveTurnPromptBlock, type LiveTurnAnalysis } from '@/lib/bargain/live-turn'
+import { liveTurnPromptBlock, isDegenerateReflexMode, type LiveTurnAnalysis } from '@/lib/bargain/live-turn'
+import { buildSellingBridge } from '@/lib/bargain/selling-bridge'
 import { normalizeReplyForMemory, sessionMemoryPromptBlock, semanticReplySimilarity, type SessionMemory } from '@/lib/bargain/session-memory'
 import { adaptivePromptBlock, type AdaptiveContext } from '@/lib/bargain/learning/behavior-context'
 import { applyLearningCounterBias } from '@/lib/bargain/learning/strategies'
@@ -188,6 +189,32 @@ function avoidReplyRepetition(
   const fallbackNorm = normForCompare(fallback)
   return fallbackNorm && !recentNorms.has(fallbackNorm) ? fallback : reply
 }
+/**
+ * A deterministic reflex reply that repeats what the shopkeeper already said
+ * reads like a bot with a stuck record. When the canned line matches a recent
+ * assistant reply, the turn is handed to the model instead of repeating the
+ * same sentence.
+ */
+function reflexReplyRepeats(
+  reply: string,
+  history: { role: 'customer' | 'ai'; content: string }[],
+  ctx: NegotiationContext,
+): boolean {
+  const normalized = normalizeReplyForMemory(reply)
+  if (!normalized) return false
+  const recent = [
+    ...history.filter((m) => m.role === 'ai').slice(-4).map((m) => m.content),
+    ...(ctx.sessionMemory?.recentAiReplies ?? []),
+  ]
+  return recent.some((previous) => {
+    if (!previous) return false
+    const previousNorm = normalizeReplyForMemory(previous)
+    if (!previousNorm) return false
+    if (previousNorm === normalized) return true
+    return semanticReplySimilarity(previous, reply) > 0.85
+  })
+}
+
 export function extractJsonObject(raw: string): Record<string, unknown> | null {
   if (!raw) return null
   const text = raw.trim()
@@ -2723,6 +2750,81 @@ export function buildSystemPrompt(
     contextParts.push('\n' + liveTurnBlock)
   }
 
+  // The selling bridge and the verified product facts come FIRST in the
+  // per-turn context. They are what turns a generic model into a shopkeeper who
+  // knows THIS product and can answer a greeting, a joke or a "convince me"
+  // with something real. On the token-constrained path a bounded product block
+  // is used so the essential facts survive the context budget.
+  const sellingBridge = buildSellingBridge({
+    product: ctx.product,
+    productTitle: ctx.productTitle,
+    need: ctx.intent?.need ?? null,
+    persona: ctx.persona,
+    liveTurnMode: ctx.liveTurn?.mode ?? null,
+  })
+  if (sellingBridge) {
+    contextParts.push('\n' + sellingBridge)
+  }
+
+  // Verified product intelligence  -  the ONLY product facts the model may cite
+  if (ctx.product) {
+    contextParts.push('\n' + (compact
+      ? productContextToCompactPromptBlock(ctx.product, currencySymbol)
+      : productContextToPromptBlock(ctx.product, currencySymbol)))
+  }
+
+  // Deterministic shopper-intent classification for the current message
+  if (ctx.intent) {
+    contextParts.push('\n' + shopperIntentToPromptBlock(ctx.intent))
+    // Personality-aware strategy for THIS turn's intent. A shopper who only
+    // wants product information must never be answered with a discount, no
+    // matter which shopkeeper they are talking to.
+    const strategyInstruction = ctx.shopkeeperPersonality
+      ? strategyIntentInstruction(
+          ctx.shopkeeperPersonality,
+          ctx.intent.intent,
+          ctx.intent.category,
+        )
+      : null
+    if (strategyInstruction) contextParts.push(strategyInstruction)
+  }
+
+  // Deterministic conversation state (Phase 9)  -  one clear instruction for
+  // THIS turn so the shopkeeper never loops, contradicts itself, or claims an
+  // order is complete. Derived purely from authoritative signals.
+  {
+    const convoState = deriveConversationState({
+      sessionStatus: ctx.dealAccepted ? 'accepted' : 'active',
+      attemptsUsed: ctx.attemptsUsed,
+      walkoutTriggered: ctx.walkoutTriggered,
+      dealAccepted: ctx.dealAccepted,
+      intent: ctx.intent?.intent ?? null,
+      objection: ctx.intent?.objection ?? null,
+      offersPriceSignal: ctx.intent?.offersPriceSignal,
+      recommendationsEnabled: ctx.recommendationsEnabled,
+    })
+    contextParts.push(`\nCONVERSATION STATE: ${convoState}\n- ${conversationStateGuidance(convoState)}`)
+  }
+
+  // Scenario playbook  -  human, psychological, conversion-focused handling.
+  // Each scenario maps to the best reply style; pick the one that fits this
+  // turn. Never combine multiple into one message.
+  contextParts.push(`SCENARIO PLAYBOOK (pick the best fit for THIS turn; one scenario per reply):
+- Price complaint / "too expensive": acknowledge, reframe value, counter with a reason. Never argue the number.
+- Lowball (far below floor): warm decline + a fair counter; tease gently if playful, stay firm if strict. Do NOT repeat a rejected number.
+- Walk-away threat: de-escalate, offer a genuine final concession or graceful exit. Never chase desperately.
+- Buying signal ("ok", "deal", "take it"): close warmly and fast. Confirm price, code, checkout. No extra pitch.
+- Question about product: answer honestly from known facts. Do not invent specs; pivot to value.
+- Silence / short reply: one gentle nudge, then wait. Never stack messages.
+- Complaint about service/delivery: empathize first, then solve. Do not discount to fix a service issue.
+- Repeat visitor (same product again): acknowledge warmly, skip re-introductions. Do NOT re-list features; get to price.
+- Budget mismatch: discover budget in ONE question, then either meet it or pivot to alternatives ONCE.
+- Hesitation: reduce risk (return policy, warranty, free shipping) instead of more discount.
+- Anger: de-escalate, short, calm, no emoji. Offer human help if needed.
+- Stalling: mention a real close time or verified stock fact only if you have one; otherwise leave the door open warmly.
+- Greeting, joke, banter or a personal story: answer the person first, in one short line, then use ONE verified product fact to make it useful. Never force a price turn.
+Tone rules: human, professional, confident, never robotic. Friendly/playful may use 0-1 natural emoji when it fits; strict uses none. No repeated names, openings, phrases, or CTAs within a session.`)
+
   const promptFlavors = ctx.liveTurn?.contextFlavors
     ?? (ctx.liveTurn?.contextFlavor ? [ctx.liveTurn.contextFlavor] : [])
   const culturalBlock = liveTurnBlock.includes('CULTURAL CONTEXT:')
@@ -3008,11 +3110,6 @@ export function buildSystemPrompt(
     contextParts.push(strategyPromptBlock(ctx.shopkeeperPersonality))
   }
 
-  // Verified product intelligence  -  the ONLY product facts the model may cite
-  if (ctx.product) {
-    contextParts.push('\n' + productContextToPromptBlock(ctx.product, currencySymbol))
-  }
-
   if (ctx.claims?.promptBlock) {
     contextParts.push('\n' + ctx.claims.promptBlock)
   }
@@ -3029,57 +3126,6 @@ export function buildSystemPrompt(
     contextParts.push(`RELATABLE CONTEXT: ${seasonLine} ${highlightHint} Reference the season/occasion only if genuinely relevant; never fabricate scarcity, reviews, or trends.`)
   }
 
-  // Deterministic shopper-intent classification for the current message
-  if (ctx.intent) {
-    contextParts.push('\n' + shopperIntentToPromptBlock(ctx.intent))
-    // Personality-aware strategy for THIS turn's intent. A shopper who only
-    // wants product information must never be answered with a discount, no
-    // matter which shopkeeper they are talking to.
-    const strategyInstruction = ctx.shopkeeperPersonality
-      ? strategyIntentInstruction(
-          ctx.shopkeeperPersonality,
-          ctx.intent.intent,
-          ctx.intent.category,
-        )
-      : null
-    if (strategyInstruction) contextParts.push(strategyInstruction)
-  }
-
-  // Deterministic conversation state (Phase 9)  -  one clear instruction for
-  // THIS turn so the shopkeeper never loops, contradicts itself, or claims an
-  // order is complete. Derived purely from authoritative signals.
-  {
-    const convoState = deriveConversationState({
-      sessionStatus: ctx.dealAccepted ? 'accepted' : 'active',
-      attemptsUsed: ctx.attemptsUsed,
-      walkoutTriggered: ctx.walkoutTriggered,
-      dealAccepted: ctx.dealAccepted,
-      intent: ctx.intent?.intent ?? null,
-      objection: ctx.intent?.objection ?? null,
-      offersPriceSignal: ctx.intent?.offersPriceSignal,
-      recommendationsEnabled: ctx.recommendationsEnabled,
-    })
-    contextParts.push(`\nCONVERSATION STATE: ${convoState}\n- ${conversationStateGuidance(convoState)}`)
-  }
-
-  // Scenario playbook  -  human, psychological, conversion-focused handling.
-  // Each scenario maps to the best reply style; pick the one that fits this
-  // turn. Never combine multiple into one message.
-  contextParts.push(`SCENARIO PLAYBOOK (pick the best fit for THIS turn; one scenario per reply):
-- Price complaint / "too expensive": acknowledge, reframe value, counter with a reason. Never argue the number.
-- Lowball (far below floor): warm decline + a fair counter; tease gently if playful, stay firm if strict. Do NOT repeat a rejected number.
-- Walk-away threat: de-escalate, offer a genuine final concession or graceful exit. Never chase desperately.
-- Buying signal ("ok", "deal", "take it"): close warmly and fast. Confirm price, code, checkout. No extra pitch.
-- Question about product: answer honestly from known facts. Do not invent specs; pivot to value.
-- Silence / short reply: one gentle nudge, then wait. Never stack messages.
-- Complaint about service/delivery: empathize first, then solve. Do not discount to fix a service issue.
-- Repeat visitor (same product again): acknowledge warmly, skip re-introductions. Do NOT re-list features; get to price.
-- Budget mismatch: discover budget in ONE question, then either meet it or pivot to alternatives ONCE.
-- Hesitation: reduce risk (return policy, warranty, free shipping) instead of more discount.
-- Anger: de-escalate, short, calm, no emoji. Offer human help if needed.
-- Stalling: mention a real close time or verified stock fact only if you have one; otherwise leave the door open warmly.
-Tone rules: human, professional, confident, never robotic. Friendly/playful may use 0-1 natural emoji when it fits; strict uses none. No repeated names, openings, phrases, or CTAs within a session.`)
-
   // Recommendation guidance  -  only surfaced when the merchant enables it
   if (ctx.recommendationsEnabled) {
     contextParts.push(
@@ -3095,8 +3141,11 @@ Tone rules: human, professional, confident, never robotic. Friendly/playful may 
 
   // On the compact (token-budgeted) path, cap the dynamic context so a long
   // product description or history note cannot push the whole request back over
-  // the provider's per-minute token limit. The mastery is already trimmed.
-  const COMPACT_CONTEXT_CHAR_BUDGET = 3000
+  // the provider's per-minute token limit. The budget is sized so the blocks
+  // that make the reply product-aware (live turn, selling bridge, product
+  // context, shopper intent, conversation state, playbook) always survive - they
+  // are pushed first.
+  const COMPACT_CONTEXT_CHAR_BUDGET = 4600
   let specialContextBody = contextParts.join('\n\n')
   if (compact && specialContextBody.length > COMPACT_CONTEXT_CHAR_BUDGET) {
     specialContextBody = specialContextBody.slice(0, COMPACT_CONTEXT_CHAR_BUDGET) + '…'
@@ -3578,21 +3627,27 @@ export async function negotiateStep(
   }
   // ── END ABUSE DETECTION ──
 
-  const rapidReply = ctx.liveTurn?.compact && ctx.liveTurn.noPrice && ctx.liveTurn.mode !== 'trend_talk'
+  // ── AI FIRST ──
+  // Canned reflex copy is a FALLBACK, never the default. Only turns with
+  // nothing to negotiate (keyboard mash, emoji noise, prompt probing, abuse)
+  // are answered deterministically; every other conversational turn goes to
+  // the primary model so it can actually understand the product and the
+  // shopper instead of serving the same template every time.
+  const rapidReply = isDegenerateReflexMode(ctx.liveTurn?.mode)
     && validatedOffer == null
     && !ctx.dealAccepted && !ctx.walkoutTriggered && !ctx.bundleRequested && !ctx.claims?.manipulation
     ? rapidReplyForTurn({
-        mode: ctx.liveTurn.mode,
+        mode: ctx.liveTurn!.mode,
         language: ctx.language,
         productTitle: ctx.productTitle,
         persona: ctx.persona,
         emojiBudget: ctx.persona === 'strict_negotiator' ? 0 : ctx.persona === 'playful_friend' ? 2 : 1,
         message: customerMessage,
-        contextFlavor: ctx.liveTurn.contextFlavor,
-        contextFlavors: ctx.liveTurn.contextFlavors,
+        contextFlavor: ctx.liveTurn!.contextFlavor,
+        contextFlavors: ctx.liveTurn!.contextFlavors,
       })
     : null
-  if (rapidReply) return rapidReply
+  if (rapidReply && !reflexReplyRepeats(rapidReply.reply, history, ctx)) return rapidReply
 
   const universalState = buildUniversalConversationState({
     message: customerMessage,
@@ -3605,13 +3660,22 @@ export async function negotiateStep(
     language: ctx.language,
   })
   ctx.universalPrompt = ctx.universalPrompt ?? universalPromptBlock(universalState)
+  // The universal layer still goes into the system prompt as guidance, but it
+  // only ANSWERS the shopper deterministically for the one case where a
+  // clarification question is the correct reply. Everything else (greetings,
+  // jokes, social references, emotions) is handled by the model, which can
+  // read the product and sell it.
   const universalReply = composeUniversalDeterministicReply(universalState, {
     product: ctx.product,
     productTitle: ctx.productTitle,
     persona: ctx.persona,
     language: ctx.language,
   })
-  if (universalReply) return universalReply
+  if (
+    universalReply
+    && universalReply.tactic === 'value_budget_clarification'
+    && !reflexReplyRepeats(universalReply.reply, history, ctx)
+  ) return universalReply
 
   // ── ABSURD OFFER: reply in persona, NEVER counter ──
   // An offer so far below the merchant's floor is not a bid to answer with a
@@ -3668,22 +3732,12 @@ export async function negotiateStep(
   }
 
   const bestPriceIntent = ctx.intent ?? analyzeIntent(customerMessage)
-  const asksForSalesPitch = bestPriceIntent.salesPitchRequest || analyzeIntent(customerMessage).salesPitchRequest
-  if (asksForSalesPitch && validatedOffer == null) {
-    return {
-      reply: buildSalesPitch({
-        persona: ctx.persona,
-        product: ctx.product,
-        productTitle: ctx.productTitle,
-        listedPrice: `${ctx.currencySymbol}${ctx.originalPrice.toFixed(2)}`,
-        roleplay: roleplayFramingFor(customerMessage),
-      }),
-      decision: 'chat',
-      tactic: 'value_pitch',
-      sentiment: ctx.persona === 'strict_negotiator' ? 'firm' : ctx.persona === 'playful_friend' ? 'playful' : 'warm',
-      metadata: { aiSource: 'reflex', salesPitchRequest: true },
-    }
-  }
+  const asksForSalesPitch = bestPriceIntent.salesPitchRequest === true
+  // A "convince me" / "pitch me" turn is NOT answered with a template any more:
+  // the model gets the selling bridge, the verified product facts and the
+  // intent guidance, and its reply is then grounded in a verified fact (see
+  // strengthenSalesPitchReply below). The template stays as the offline
+  // fallback in chatFallback().
   if (bestPriceIntent.asksBestPrice && validatedOffer == null) {
     const standing = conversationAnalysis.lastAIOffer
     const candidate = standing != null && standing > quotedFloor(ctx) && standing < ctx.originalPrice
@@ -3727,7 +3781,11 @@ export async function negotiateStep(
       decision: 'chat',
       tactic: 'ai_unavailable',
       sentiment: 'neutral',
-      metadata: { aiSource: 'emergency', failureCategory: 'provider_unavailable' },
+      metadata: {
+        aiSource: 'emergency',
+        failureCategory: 'provider_unavailable',
+        salesPitchRequest: asksForSalesPitch || undefined,
+      },
     }
   }
   const ai = resolved.client
@@ -3781,6 +3839,7 @@ export async function negotiateStep(
         aiLatencyMs: 0,
         aiTotalLatencyMs: Date.now() - requestStartedAt,
         failureCategory: 'timeout',
+        salesPitchRequest: asksForSalesPitch || undefined,
       },
     }
   }
@@ -3842,6 +3901,7 @@ export async function negotiateStep(
             aiLatencyMs,
             aiTotalLatencyMs: Date.now() - requestStartedAt,
             failureCategory: 'malformed_output',
+            salesPitchRequest: asksForSalesPitch || undefined,
           },
         }
       }
@@ -3993,6 +4053,14 @@ export async function negotiateStep(
       reply = strengthenComparisonPitch(reply, ctx)
     }
 
+    // A sales-pitch turn ("convince me", "why should I buy this") must actually
+    // sell: if the model did not ground the reply in a verified product fact
+    // and a next step, it is grounded here instead of being sent out as an
+    // empty "it is a great product".
+    if (asksForSalesPitch && !ctx.dealAccepted) {
+      reply = strengthenSalesPitchReply(reply, ctx)
+    }
+
     const pressureGuard = scrubPressureLanguage(reply, PRESSURE_SAFE_REPLY[ctx.persona] ?? PRESSURE_SAFE_REPLY.friendly_shopkeeper)
     reply = pressureGuard.reply
     const rawTactic = typeof parsed.tactic === 'string' ? parsed.tactic : 'conversational'
@@ -4089,6 +4157,7 @@ export async function negotiateStep(
         aiTotalLatencyMs: Date.now() - requestStartedAt,
         failureCategory: failure.category,
         aiFallbackReason: trace?.fallbackReason ?? failure.category,
+        salesPitchRequest: asksForSalesPitch || undefined,
       },
     }
   }

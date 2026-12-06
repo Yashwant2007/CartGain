@@ -97,23 +97,39 @@ afterAll(() => {
 })
 
 describe('primary outage is absorbed inside the same request', () => {
-  it('answers a pure convince-me request without calling any provider', async () => {
+  it('lets the model answer a convince-me request, and keeps the pitch honest when it is down', async () => {
     ;(globalThis as any).__nextCreate = jest.fn(async () => {
-      throw new Error('provider should not be called for a deterministic value pitch')
+      throw new Error('provider unavailable')
     })
 
     const res = await negotiateStep(ctx(), [], 'broooo convince me to buy this product', undefined, 'sess-value-pitch')
 
+    // The model IS asked now (AI first) - the template is only the offline
+    // fallback, and the sales-pitch flag survives the degraded path.
+    expect(sentModels.length).toBeGreaterThan(0)
     expect(res.reply).toMatch(/Fair question/i)
     expect(res.reply).not.toMatch(/what price are you thinking/i)
-    expect((res.metadata as any)?.aiSource).toBe('reflex')
+    expect((res.metadata as any)?.aiSource).toBe('emergency')
     expect((res.metadata as any)?.salesPitchRequest).toBe(true)
-    expect(sentModels).toEqual([])
+  })
+
+  it('answers a conversational turn with the model reply instead of a canned template', async () => {
+    ;(globalThis as any).__nextCreate = jest.fn(async () => ({
+      choices: [{ message: { content: JSON.stringify({ reply: 'Hey! The Trail Shoes are great for long walks - want the details?', decision: 'chat' }) } }],
+      usage: { prompt_tokens: 10, completion_tokens: 5 },
+    }))
+
+    const res = await negotiateStep(ctx({ productTitle: 'Trail Shoes' }), [], 'hello', undefined, 'sess-greeting')
+
+    expect(res.reply).toContain('Trail Shoes')
+    expect(res.reply).not.toMatch(/How can I help you with/i)
+    expect((res.metadata as any)?.aiSource).toBe('primary')
+    expect(sentModels).toEqual(['gpt-4o'])
   })
 
   it('does not repeat the Batman reply when the next turn asks for a Dark Knight pitch', async () => {
     ;(globalThis as any).__nextCreate = jest.fn(async () => {
-      throw new Error('provider should not be called for a deterministic value pitch')
+      throw new Error('provider unavailable')
     })
 
     const first = await negotiateStep(ctx(), [], 'i am batman', undefined, 'sess-batman-first')
@@ -126,7 +142,7 @@ describe('primary outage is absorbed inside the same request', () => {
     expect(second.reply).toMatch(/Dark Knight framing noted/i)
     expect(second.reply).toMatch(/I won't invent reasons|verified|stand behind/i)
     expect(second.reply).not.toMatch(/one callback|plot twist|Batman is back again/i)
-    expect(sentModels).toEqual([])
+    expect(sentModels.length).toBeGreaterThan(0)
   })
 
   it('rewrites an identical model reply instead of serving it twice', async () => {

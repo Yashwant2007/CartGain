@@ -97,6 +97,40 @@ export function buildSalesPitch(ctx: ComparisonPitchContext): string {
   return `${lead}${priceLine} ${salesPitchClose(ctx)}`
 }
 
+/**
+ * A "convince me" / "pitch me" turn must actually sell. When the model's reply
+ * carries no verified value and no next step, it is grounded here with the
+ * one fact the store can prove plus a single close. Nothing is invented: the
+ * fact comes from the verified product context (or the catalog identity), and
+ * the reply is never rewritten when it already does the job.
+ */
+export function strengthenSalesPitchReply(reply: string, ctx: ComparisonPitchContext): string {
+  const trimmed = reply.trim()
+  if (!trimmed) return reply
+  const hasValue = VALUE_PATTERN.test(trimmed)
+  const hasClose = CLOSE_PATTERN.test(trimmed)
+  if (hasValue && hasClose) return reply
+
+  const fact = verifiedProductFact(ctx)
+  const pitch = fact
+    ? `Here is what I can honestly stand behind: ${fact}.`
+    : "I won't invent reasons to buy it - I can only answer from the store's verified details."
+
+  const base = DISMISSIVE_PATTERN.test(trimmed)
+    ? trimmed.replace(DISMISSIVE_PATTERN, `${pitch} `).trim()
+    : trimmed
+  if (CLOSE_PATTERN.test(base)) {
+    if (VALUE_PATTERN.test(base)) return base
+    const parts = splitSentences(base)
+    const index = parts.findIndex((part) => CLOSE_PATTERN.test(part))
+    if (index >= 0) {
+      parts.splice(index, 0, `${pitch} `)
+      return parts.join('').trim()
+    }
+  }
+  return `${base} ${pitch} ${closeLine(ctx)}`.trim()
+}
+
 export function strengthenComparisonPitch(reply: string, ctx: ComparisonPitchContext): string {
   const trimmed = reply.trim()
   if (!trimmed) return reply

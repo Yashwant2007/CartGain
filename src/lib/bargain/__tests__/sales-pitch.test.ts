@@ -1,4 +1,4 @@
-import { buildSalesPitch, strengthenComparisonPitch } from '../sales-pitch'
+import { buildSalesPitch, strengthenComparisonPitch, strengthenSalesPitchReply } from '../sales-pitch'
 import type { ProductContext } from '../product-context'
 
 function product(over: Partial<ProductContext> = {}): ProductContext {
@@ -87,5 +87,43 @@ describe('strengthenComparisonPitch', () => {
 
     expect(out).toContain("I can't verify prices elsewhere")
     expect(out).toMatch(/Confirm if you would like me to lock this in/i)
+  })
+})
+
+describe('strengthenSalesPitchReply', () => {
+  it('grounds a reply that carries no value and no next step', () => {
+    const out = strengthenSalesPitchReply('Sure, it is a great product.', {
+      persona: 'friendly_shopkeeper',
+      product: product(),
+    })
+
+    expect(out).toContain('reinforced stitching and a 2-year replacement')
+    expect(out).toMatch(/Shall I lock it in for you/i)
+  })
+
+  it('leaves a reply that already sells and closes untouched', () => {
+    const reply =
+      'The reinforced stitching and 2-year replacement make it worth it. Shall I lock it in for you?'
+    expect(strengthenSalesPitchReply(reply, { persona: 'friendly_shopkeeper', product: product() })).toBe(reply)
+  })
+
+  it('never invents a reason when no verified facts exist', () => {
+    const out = strengthenSalesPitchReply('It is nice.', {
+      persona: 'strict_negotiator',
+      product: product({ fetchFailed: true, merchantApprovedSellingPoints: [], description: '' }),
+    })
+
+    expect(out).toMatch(/won't invent reasons/i)
+    expect(out).not.toMatch(/bestseller|guarantee|limited stock/i)
+  })
+
+  it('keeps a dismissive opener from carrying the whole reply', () => {
+    const out = strengthenSalesPitchReply('Nice try, but I am not going lower.', {
+      persona: 'playful_friend',
+      product: product(),
+    })
+
+    expect(out).toContain('reinforced stitching and a 2-year replacement')
+    expect(out).toMatch(/Shall I lock it in and get this sorted/i)
   })
 })

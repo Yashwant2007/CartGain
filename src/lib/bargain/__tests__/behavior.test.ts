@@ -89,6 +89,20 @@ describe('analyzeSocialSignals — reads conversational warmth', () => {
     expect(analyzeSocialSignals({ currentMessage: 'what is your price' }).emotion).toBe('neutral')
   })
 
+  it('does not read role-play framing as hesitation', () => {
+    // "I think I am Batman" is banter, not a deferral. Reading it as hesitant
+    // made the shopkeeper answer a joke with "No rush at all...".
+    expect(analyzeSocialSignals({ currentMessage: 'i think i am batman' }).emotion).not.toBe('hesitant')
+    expect(analyzeSocialSignals({ currentMessage: 'maybe I am the dark knight' }).emotion).not.toBe('hesitant')
+    expect(analyzeSocialSignals({ currentMessage: 'I guess so' }).emotion).not.toBe('hesitant')
+  })
+
+  it('still reads a genuine deferral as hesitation', () => {
+    expect(analyzeSocialSignals({ currentMessage: "I'm not sure" }).emotion).toBe('hesitant')
+    expect(analyzeSocialSignals({ currentMessage: 'let me think about it' }).emotion).toBe('hesitant')
+    expect(analyzeSocialSignals({ currentMessage: 'maybe later' }).emotion).toBe('hesitant')
+  })
+
   it('flags enthusiasm, caps emphasis, direct demands and questions', () => {
     expect(analyzeSocialSignals({ currentMessage: 'this deal is amazing!!!' }).enthusiastic).toBe(true)
     expect(analyzeSocialSignals({ currentMessage: 'I NEED THE BEST PRICE NOW' }).capsEmphasis).toBe(true)

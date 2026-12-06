@@ -63,6 +63,21 @@ const DISCOVERY_RE = /\b(do\s+you\s+have\s+(?:a\s+)?(?:any\s+)?(?!this\b|it\b|th
 const GREETING_RE = /^\s*(hi|hey|heyy|hello|helo|namaste|namaskar|yo|good\s+(morning|afternoon|evening))\b/i
 const POSITIVE_RE = /\b(thanks|thank you|appreciate|great|awesome|amazing|wonderful|love (?:it|this|you)|you rock|superb|brilliant|nice (?:one|job|work)|well done)\b/i
 
+// Fiction / role-play framing. The shopper is playing a character, not making
+// an offer, so the shopkeeper must play along ONCE and then bridge back to the
+// product. A fiction token ALONE is never enough - the message must also carry
+// a persona cue ("I am Batman", "pretend you are", "act like"). A real product
+// question about a Batman toy ("is the batman hoodie in stock?") has no cue and
+// therefore stays a product question.
+const ROLEPLAY_FICTION_RE = /\b(batman|superman|gotham|dark\s+knight|joker|spiderman|iron\s+man|hulk|thor|loki|avengers?|superhero|villain|sherlock|holmes|detective|mario|zelda|pokemon|sonic|naruto|goku|pikachu|harry\s+potter|voldemort|dumbledore|wizard|witch|ninja|pirate|zombie|vampire|werewolf|shin\s*chan|chhota\s+bheem|mahabharat|ramayana)\b/i
+const ROLEPLAY_CUE_RE = /\b(i\s*am|i'?m|im|pretend|role\s*play|roleplay|act\s+like|behave\s+like|imagine|think\s+i\s*am|you\s+are)\b/i
+
+function isRoleplayMessage(message: string): boolean {
+  if (PRODUCT_RE.test(message) || PRICE_RE.test(message)) return false
+  if (!ROLEPLAY_FICTION_RE.test(message)) return false
+  return ROLEPLAY_CUE_RE.test(message)
+}
+
 function textOnly(message: string): string {
   return message.replace(NON_TEXT_RE, '').toLowerCase()
 }
@@ -89,13 +104,21 @@ function modeFor(input: LiveTurnInput): LiveTurnMode {
   if (PROBE_RE.test(message)) return 'probe'
   if (input.intent === 'WALKOUT') return 'walkout'
   if (input.intent === 'PURCHASE_READY') return 'purchase'
-  if (input.intent === 'PURCHASE_HESITATION') return 'hesitation'
+  // Frustration wins over price: "this is WAY too expensive" is a complaint to
+  // defuse, not a negotiation round.
   if (signals?.emotion === 'frustrated') return 'frustrated'
-  if (signals?.emotion === 'hesitant') return 'hesitation'
+  // A repeat of the shopper's own message is answered differently, never with a
+  // concession.
   if (input.repeatedMessage || signals?.reasking) return 'reask'
+  // A real price/budget signal wins over the conversational classifier, so
+  // "maybe 500" or "hi, can you do 700?" stays a bid.
   if (input.customerOffer != null || input.intent === 'PRICE_ONLY' || input.intent === 'BUDGET_CONSTRAINT' || PRICE_RE.test(message)) {
     return 'price'
   }
+  // Genuine deferral - only after the price signal, so "I'm not sure I can do
+  // 800" is still a price turn.
+  if (input.intent === 'PURCHASE_HESITATION') return 'hesitation'
+  if (signals?.emotion === 'hesitant') return 'hesitation'
   if (EMOJI_RE.test(message) && textOnly(message).length <= 2 && !PRODUCT_RE.test(message) && !PRICE_RE.test(message)) {
     return 'emoji_only'
   }
@@ -104,14 +127,50 @@ function modeFor(input: LiveTurnInput): LiveTurnMode {
   if (isKeyboardMash(message)) return 'random'
   if ((CASUAL_TALK_RE.test(lowered) || hasContextFlavor(message)) && !PRODUCT_RE.test(lowered) && !PRICE_RE.test(lowered)) return 'trend_talk'
   if (input.intent === 'PRODUCT_DISCOVERY' || input.intent === 'RECOMMENDATION_REQUEST' || DISCOVERY_RE.test(lowered)) return 'discovery'
+  // Fiction / role-play framing is playful small talk, not a product question.
+  if (isRoleplayMessage(message)) return 'playful'
   if (signals?.question || input.intent === 'PRODUCT_QUESTION') return 'question'
   if (OFF_TOPIC_RE.test(lowered) && !PRODUCT_RE.test(lowered) && !PRICE_RE.test(lowered)) return 'off_topic'
+  // Deterministic conversational intents (server-classified) drive the mode so a
+  // greeting, a joke or an unrelated question is never read as a price turn.
+  if (input.intent === 'JOKE_HUMOUR') return 'playful'
+  if (input.intent === 'GREETING' || input.intent === 'INTRODUCTION') return 'greeting'
+  if (input.intent === 'CASUAL_CONVERSATION') return 'small_talk'
+  if (input.intent === 'UNRELATED_QUESTION') return 'off_topic'
+  if (input.intent === 'ACKNOWLEDGEMENT') return 'flattery'
+  if (input.intent === 'COMPLAINT') return 'frustrated'
+  if (input.intent === 'EMOTIONAL_MESSAGE' || input.intent === 'PERSONAL_STORY' || input.intent === 'GOODBYE') return 'ordinary'
   if (signals?.emotion === 'playful') return 'playful'
   if (JOKE_RE.test(message)) return 'joke'
   if (POSITIVE_RE.test(message) || signals?.emotion === 'excited') return 'flattery'
   if (GREETING_RE.test(message) || signals?.greeted) return 'greeting'
   if (message.length <= 24) return 'small_talk'
   return 'ordinary'
+}
+
+/**
+ * Degenerate turns (keyboard mash, emoji-only noise, prompt probing, abuse)
+ * have nothing to negotiate and must stay on the short, deterministic path.
+ * Every OTHER conversational turn goes to the primary model with the full
+ * negotiation mastery, so the shopkeeper can actually understand the product
+ * and the shopper instead of serving a canned template.
+ */
+const DEGENERATE_REFLEX_MODES: ReadonlySet<LiveTurnMode> = new Set<LiveTurnMode>([
+  'nonsense',
+  'random',
+  'emoji_only',
+  'probe',
+  'insult',
+])
+
+export function shouldForceCompactPrompt(mode: LiveTurnMode | null | undefined): boolean {
+  if (!mode) return false
+  return DEGENERATE_REFLEX_MODES.has(mode)
+}
+
+export function isDegenerateReflexMode(mode: LiveTurnMode | null | undefined): boolean {
+  if (!mode) return false
+  return DEGENERATE_REFLEX_MODES.has(mode)
 }
 
 function analysisFor(mode: LiveTurnMode, signals?: SocialSignals | null, message = ''): Omit<LiveTurnAnalysis, 'mode' | 'contextFlavor' | 'contextFlavors'> {
@@ -185,7 +244,7 @@ function analysisFor(mode: LiveTurnMode, signals?: SocialSignals | null, message
         replyLength: 'brief',
         compact: true,
         noPrice: true,
-        prompt: 'They are greeting you. Greet back naturally, name the product once when relevant, and ask ONE short question about what they need. Use at most one light emoji if natural. Do not open with a discount.',
+        prompt: 'They are greeting you. Greet back naturally, name the product once, and ask ONE short question about what they need. If PRODUCT CONTEXT carries a verified benefit, mention ONE of them in the same breath so the opener is product-aware. Use at most one light emoji if natural. Do not open with a discount.',
       }
     case 'small_talk':
       return {
@@ -193,7 +252,7 @@ function analysisFor(mode: LiveTurnMode, signals?: SocialSignals | null, message
         replyLength: 'brief',
         compact: true,
         noPrice: true,
-        prompt: 'This is low-information chat. Answer in one warm human sentence and ask ONE focused question that moves toward product fit, concern or price. A light emoji is fine; do not invent a number.',
+        prompt: 'This is low-information chat. Answer in one warm human sentence, and if PRODUCT CONTEXT carries a verified fact, use ONE of them to make the reply useful. Then ask ONE focused question that moves toward product fit, concern or price. A light emoji is fine; do not invent a number.',
       }
     case 'discovery':
       return {
@@ -231,7 +290,7 @@ function analysisFor(mode: LiveTurnMode, signals?: SocialSignals | null, message
         ...base,
         emojiBudget: 1,
         humorAllowed: true,
-        prompt: 'They are playful. Match the energy with at most one light humorous line and at most one emoji when natural, then answer the real question. Never joke about price rules, claims, money problems or the shopper.',
+        prompt: 'They are playful. Play along ONCE in one short line (never more), then bridge to the product: use ONE verified fact from PRODUCT CONTEXT to say how this item serves them, and close with ONE clear next step or question. At most one light emoji and one light joke when natural. Never joke about price rules, claims, money problems or the shopper, and never invent a benefit that is not listed.',
       }
     case 'flattery':
       return {
@@ -249,7 +308,7 @@ function analysisFor(mode: LiveTurnMode, signals?: SocialSignals | null, message
         noPrice: true,
         emojiBudget: 1,
         humorAllowed: true,
-        prompt: 'They made a joke. Smile with one short line if it fits your persona, then return to the product or price. Keep humor kind, brief and non-financial.',
+        prompt: 'They made a joke. Smile with ONE short line if it fits your persona, then bridge back to the product: use ONE verified fact from PRODUCT CONTEXT to say how this item helps them and end with ONE clear question or next step. Keep humor kind, brief and non-financial.',
       }
     case 'purchase':
       return {

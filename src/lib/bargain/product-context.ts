@@ -360,6 +360,58 @@ export function productContextToPromptBlock(ctx: ProductContext, currencySymbol:
   return lines.join('\n')
 }
 
+/**
+ * A bounded variant of the product block for token-constrained turns. It keeps
+ * the facts the shopkeeper needs to sound product-aware (title, type, vendor,
+ * tags, price, availability, the selected variant, a short description, the
+ * merchant's selling points and at most one FAQ entry) while dropping the long
+ * tails (every variant, the full FAQ, every promotion).
+ */
+export function productContextToCompactPromptBlock(ctx: ProductContext, currencySymbol: string): string {
+  const fmt = (n: number) => `${currencySymbol}${n.toFixed(2)}`
+  const lines: string[] = [
+    'PRODUCT CONTEXT (verified facts only — sources are tagged; do NOT invent facts not listed here):',
+    `- Title: ${ctx.title}`,
+  ]
+  if (ctx.fetchFailed) {
+    lines.push(
+      '- NOTE: the catalog could not be verified right now. Do NOT state price, availability, features, materials, or claims about this product. Direct the shopper to the product page instead.',
+    )
+    lines.push(
+      'RULES FOR PRODUCT FACTS: Only repeat facts listed above. If the shopper asks about an attribute that is NOT listed, say you don\'t have verified details and offer to check the product page. Never state reviews, popularity, trends, or comparisons unless they appear above.',
+    )
+    return lines.join('\n')
+  }
+  const identity = [ctx.vendor, ctx.productType].filter(Boolean).join(' · ')
+  if (identity) lines.push(`- Type/Vendor: ${identity} [SHOPIFY_VERIFIED]`)
+  if (ctx.tags.length > 0) {
+    lines.push(`- Tags: ${ctx.tags.slice(0, 4).join(', ')} [SHOPIFY_VERIFIED — never invent a tag not listed]`)
+  }
+  if (ctx.price > 0) {
+    const cmp = ctx.compareAtPrice != null && ctx.compareAtPrice > ctx.price ? ` (compare-at ${fmt(ctx.compareAtPrice)}) [SHOPIFY_VERIFIED]` : ' [SHOPIFY_VERIFIED]'
+    lines.push(`- Price: ${fmt(ctx.price)}${cmp}`)
+  }
+  lines.push(`- Availability: ${ctx.inventoryStatus === 'unknown' ? 'not verifiable right now' : ctx.available ? 'in stock' : 'currently unavailable'} [SHOPIFY_VERIFIED]`)
+  if (ctx.selectedVariant) {
+    lines.push(`- Selected variant: ${ctx.selectedVariant.title} at ${fmt(ctx.selectedVariant.price)} (${ctx.selectedVariant.available ? 'available' : 'unavailable'})`)
+  }
+  if (ctx.description) {
+    const short = ctx.description.length > 260 ? `${ctx.description.slice(0, 260).trimEnd()}…` : ctx.description
+    lines.push(`- Verified description: "${short}" [${ctx.descriptionSource}]`)
+  }
+  if (ctx.merchantApprovedSellingPoints.length > 0) {
+    lines.push(`- Merchant-approved selling points (may be mentioned when relevant): ${ctx.merchantApprovedSellingPoints.slice(0, 3).join('; ')} [MERCHANT_PROVIDED]`)
+  }
+  if (ctx.merchantFaq.length > 0) {
+    const faq = ctx.merchantFaq[0]
+    lines.push(`- Merchant FAQ [MERCHANT_PROVIDED]: Q: ${faq.question} A: ${faq.answer}`)
+  }
+  lines.push(
+    'RULES FOR PRODUCT FACTS: Only repeat facts listed above. If the shopper asks about an attribute that is NOT listed, say you don\'t have verified details and offer to check the product page. Never state reviews, popularity, trends, or comparisons unless they appear above.',
+  )
+  return lines.join('\n')
+}
+
 export function isContextStale(ctx: ProductContext, maxAgeMs = 15 * 60_000): boolean {
   if (!ctx.lastSyncedAt) return true
   const age = Date.now() - new Date(ctx.lastSyncedAt).getTime()

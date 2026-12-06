@@ -7,7 +7,7 @@ import { checkSimpleRateLimit, clientIp } from '@/lib/rate-limit'
 import { detectWalkout, normalizeCustomerText } from '@/lib/bargain/text'
 import { parseStructuredOffer } from '@/lib/bargain/offer-structure'
 import { analyzeSocialSignals } from '@/lib/bargain/behavior'
-import { analyzeLiveTurn, voiceAdjustedLiveTurn } from '@/lib/bargain/live-turn'
+import { analyzeLiveTurn, shouldForceCompactPrompt, voiceAdjustedLiveTurn } from '@/lib/bargain/live-turn'
 import { loadStoreVoice } from '@/lib/conversation/store'
 import { adaptiveContextForTurn } from '@/lib/bargain/learning/behavior-context'
 import { rapidReplyForTurn } from '@/lib/bargain/rapid-reply'
@@ -592,7 +592,8 @@ export async function POST(request: NextRequest) {
 
     // Audit-log the read of the session's protected customer data (email/phone
     // are consumed when the AI builds the customer context for the reply).
-    await logDataAccess({
+    // Fire-and-forget via waitUntil so it never delays the shopper's reply.
+    waitUntil(logDataAccess({
       actorType: 'system',
       action: 'read',
       resourceType: 'bargain_session',
@@ -603,7 +604,7 @@ export async function POST(request: NextRequest) {
         customerEmail: bargainSession.customerEmail,
         customerPhone: bargainSession.customerPhone,
       },
-    })
+    }))
 
     // Resolve the negotiation language: an explicit shopper request wins, then
     // an explicit session/config language, then auto-mirror THIS message. Only
@@ -1554,7 +1555,7 @@ export async function POST(request: NextRequest) {
       const endAi = bargainRequestMetrics.startTimer(aiPaused ? 'reflex_turn' : 'ai_turn')
       try {
         if (!aiPaused) {
-          return await negotiateStep(negotiationCtx, negotiationHistory, message, offer, bargainSession.id, liveTurn.compact)
+          return await negotiateStep(negotiationCtx, negotiationHistory, message, offer, bargainSession.id, shouldForceCompactPrompt(liveTurn.mode))
         }
         if (offer != null) {
           const ruled = applyRulePreferences(ruleBasedDecision(offer, negotiationCtx), negotiationCtx)

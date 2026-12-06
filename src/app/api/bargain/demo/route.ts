@@ -19,7 +19,7 @@ import {
 } from '@/lib/services/bargain'
 import { detectLanguage } from '@/lib/bargain/language'
 import { analyzeSocialSignals } from '@/lib/bargain/behavior'
-import { analyzeLiveTurn, voiceAdjustedLiveTurn } from '@/lib/bargain/live-turn'
+import { analyzeLiveTurn, shouldForceCompactPrompt, voiceAdjustedLiveTurn } from '@/lib/bargain/live-turn'
 import { loadStoreVoice } from '@/lib/conversation/store'
 import { adaptiveContextForTurn } from '@/lib/bargain/learning/behavior-context'
 import { buildSessionMemory, countSessionMemorySignals, readSessionMemoryFromMessages } from '@/lib/bargain/session-memory'
@@ -519,7 +519,7 @@ export async function POST(request: NextRequest) {
     let turnSource: string | undefined
     let result: NegotiationResult
     try {
-      result = await negotiateStep(ctx2, history, interpretedMessage, offer ?? undefined, `demo_${session.user.id}`, liveTurn.compact)
+      result = await negotiateStep(ctx2, history, interpretedMessage, offer ?? undefined, `demo_${session.user.id}`, shouldForceCompactPrompt(liveTurn.mode))
       turnSource = typeof (result as any)?.metadata?.aiSource === 'string' ? (result as any).metadata.aiSource : undefined
     } catch {
       result = offer != null
