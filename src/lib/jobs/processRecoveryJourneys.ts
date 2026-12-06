@@ -353,7 +353,20 @@ export async function processRecoveryJourneys(limit = 50) {
       const utilityTemplateName = resolveWhatsAppUtilityTemplateName()
       const whatsappGate = await canSendToIdentity(identity, 'whatsapp')
       if (phone && whatsappGate.ok) {
-        try {
+        // Idempotency: opt-in immediate send can race with the sweep. Skip if
+        // this journey already sent a WhatsApp reminder in the last hour.
+        const recentWhatsAppReminder = await prisma.recoveryReminder.findFirst({
+          where: {
+            journeyId: journey.id,
+            channel: 'whatsapp',
+            sentAt: { gte: new Date(Date.now() - 60 * 60 * 1000) },
+          },
+          select: { id: true },
+        })
+        if (recentWhatsAppReminder) {
+          console.warn(`journey whatsapp skipped: already_sent_recently journey=${journey.id}`)
+        } else {
+          try {
           const decision = decideWhatsAppMessage({
             phone,
             identity,
@@ -464,11 +477,25 @@ export async function processRecoveryJourneys(limit = 50) {
         } catch (e) {
           console.warn('journey whatsapp send failed')
         }
+        } // close the idempotency else block
       }
 
       const emailGate = await canSendToIdentity(identity, 'email')
       if (!didSend && email && emailGate.ok) {
-        try {
+        // Idempotency: opt-in immediate send can race with the sweep. Skip if
+        // this journey already sent an email reminder in the last hour.
+        const recentEmailReminder = await prisma.recoveryReminder.findFirst({
+          where: {
+            journeyId: journey.id,
+            channel: 'email',
+            sentAt: { gte: new Date(Date.now() - 60 * 60 * 1000) },
+          },
+          select: { id: true },
+        })
+        if (recentEmailReminder) {
+          console.warn(`journey email skipped: already_sent_recently journey=${journey.id}`)
+        } else {
+          try {
           const optOutUrl = buildOptOutUrl(appUrl, { storeId: store.id, email })
           const composed = await composeRecoveryMessage({
             ...sharedFacts,
@@ -528,6 +555,7 @@ export async function processRecoveryJourneys(limit = 50) {
         } catch (e) {
           console.warn('journey email send failed')
         }
+        } // close the idempotency else block
       }
 
       if (didSend) {

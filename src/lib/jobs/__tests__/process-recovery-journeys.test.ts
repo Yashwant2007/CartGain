@@ -16,7 +16,7 @@ jest.mock('@/lib/db', () => ({
   __esModule: true,
   default: {
     recoveryJourney: { findMany: jest.fn(), findUnique: jest.fn(), update: jest.fn() },
-    recoveryReminder: { create: jest.fn() },
+    recoveryReminder: { findFirst: jest.fn(), create: jest.fn() },
     cart: { findUnique: jest.fn() },
     customerIdentity: { findUnique: jest.fn() },
     store: { findUnique: jest.fn() },
@@ -99,6 +99,7 @@ beforeEach(() => {
   prismaMock.recoveryJourney.findUnique.mockResolvedValue({ id: 'journey-1', status: 'SCHEDULED' })
   prismaMock.recoveryJourney.update.mockResolvedValue({})
   prismaMock.recoveryReminder.create.mockResolvedValue({})
+  prismaMock.recoveryReminder.findFirst.mockResolvedValue(null)
   prismaMock.cart.findUnique.mockResolvedValue(null)
   prismaMock.customerIdentity.findUnique.mockResolvedValue({
     id: 'identity-1',

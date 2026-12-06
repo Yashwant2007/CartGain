@@ -14,7 +14,7 @@ jest.mock('@/lib/db', () => ({
   default: {
     store: { findFirst: jest.fn() },
     cart: { findUnique: jest.fn(), update: jest.fn() },
-    recoveryJourney: { findFirst: jest.fn() },
+    recoveryJourney: { findFirst: jest.fn(), update: jest.fn() },
   },
 }))
 
@@ -78,6 +78,7 @@ beforeEach(() => {
   prismaMock.cart.findUnique.mockResolvedValue(null)
   prismaMock.cart.update.mockResolvedValue({})
   prismaMock.recoveryJourney.findFirst.mockResolvedValue(null)
+  prismaMock.recoveryJourney.update.mockResolvedValue({})
   consentMock.mockResolvedValue({
     id: 'identity-1',
     email: 'buyer@example.com',

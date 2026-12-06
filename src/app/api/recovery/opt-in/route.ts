@@ -349,6 +349,16 @@ export async function POST(request: NextRequest) {
           emailError = reminder.emailError ?? null
           reminderSent = reminder.ok === true
         }
+        // The shopper just got the immediate reminder on every consented channel.
+        // Mark the journey SENT so the sweep does not fire a second copy seconds
+        // later (the journey was created with delay 0 above). Follow-ups still
+        // run from the journey's normal schedule.
+        if (reminderSent && journeyId) {
+          await prisma.recoveryJourney.update({
+            where: { id: journeyId },
+            data: { status: 'SENT', reasonCode: null, lastProcessedAt: new Date() },
+          }).catch(() => {})
+        }
       }
     }
 
