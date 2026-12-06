@@ -78,8 +78,13 @@ describe('analyzeIntent', () => {
     expect(a.intent).toBe('WALKOUT')
   })
 
-  it('falls back to GENERIC_CHAT for chatter', () => {
+  it('classifies "haha nice" as joke humour, not generic chat', () => {
     const a = analyzeIntent('haha nice')
+    expect(a.intent).toBe('JOKE_HUMOUR')
+  })
+
+  it('falls back to GENERIC_CHAT for neutral chatter with no conversational signal', () => {
+    const a = analyzeIntent('ok sure whatever')
     expect(a.intent).toBe('GENERIC_CHAT')
   })
 

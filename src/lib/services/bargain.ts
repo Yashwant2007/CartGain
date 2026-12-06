@@ -1406,7 +1406,10 @@ function buildLanguageGuidance(language: string | undefined, currencySymbol: str
 // ── Opening messages (used when AI is unavailable) ──
 
 export function buildOpeningMessage(ctx: NegotiationContext): string {
-  const { originalPrice, currencySymbol, productTitle, customerContext, language } = ctx
+  const { originalPrice, currencySymbol, customerContext, language } = ctx
+  // The product name must never leak as "undefined". Fall back to a natural
+  // generic label so the welcome still reads like a shopkeeper.
+  const productTitle = (ctx.productTitle ?? '').trim() || 'this item'
   const price = `${currencySymbol}${originalPrice.toFixed(2)}`
   const customer = customerContext?.toLowerCase() ?? ''
   const returning = /return|again|previous|past|history/.test(customer)
@@ -1882,6 +1885,74 @@ export function chatFallback(customerMessage: string, ctx: NegotiationContext, h
     return thanks[ctx.persona]
   }
 
+  // Conversational (non-transactional) intents: answer the actual message,
+  // never force every reply back to a price question.
+  const convIntent = resolvedIntent.intent
+  if (convIntent === 'JOKE_HUMOUR') {
+    const jokeReply: Record<Persona, string> = {
+      strict_negotiator: `Good one. Back to ${item} at ${price} - want the details, or shall we talk price?`,
+      playful_friend: `Haha, nice 😄 ${item} is listed at ${price}. What are we thinking for it?`,
+      friendly_shopkeeper: `Haha, good one, friend 🙂 ${item} is ${price}. Want details, or should we talk price?`,
+    }
+    return jokeReply[ctx.persona]
+  }
+  if (convIntent === 'EMOTIONAL_MESSAGE') {
+    const emoReply: Record<Persona, string> = {
+      strict_negotiator: `I hear you. For ${item} at ${price}, I'm here to help however I can - details or a price?`,
+      playful_friend: `I hear you, and I'm sorry you're going through that 🙂 For ${item} at ${price}, take all the time you need.`,
+      friendly_shopkeeper: `I hear you, friend, and I'm sorry you're dealing with that. For ${item} at ${price}, I'm here whenever you're ready.`,
+    }
+    return emoReply[ctx.persona]
+  }
+  if (convIntent === 'PERSONAL_STORY') {
+    const storyReply: Record<Persona, string> = {
+      strict_negotiator: `Thanks for sharing that. For ${item} at ${price}, I'm here when you're ready - details or your price?`,
+      playful_friend: `Thanks for telling me 🙂 That's really something. For ${item} at ${price}, take your time - I'm here.`,
+      friendly_shopkeeper: `Thank you for sharing that with me, friend. That's really something. For ${item} at ${price}, I'm here whenever you're ready.`,
+    }
+    return storyReply[ctx.persona]
+  }
+  if (convIntent === 'CASUAL_CONVERSATION') {
+    const casualReply: Record<Persona, string> = {
+      strict_negotiator: `Understood. ${item} is listed at ${price} - ask me anything about it, or present your offer when you're ready.`,
+      playful_friend: `Got it 😄 ${item} is at ${price}. Want the quick scoop, or want to throw me your opening bid?`,
+      friendly_shopkeeper: `Got you, friend 🙂 ${item} is ${price}. Want details, or should we talk price?`,
+    }
+    return casualReply[ctx.persona]
+  }
+  if (convIntent === 'UNRELATED_QUESTION') {
+    const unrelatedReply: Record<Persona, string> = {
+      strict_negotiator: `I can't confirm that, but I can help with ${item} at ${price}. Details, or a price that works for you?`,
+      playful_friend: `Not my department 😄, but I can help with ${item} at ${price}. Want details, or shall we talk price?`,
+      friendly_shopkeeper: `I'm not sure about that, friend, but I can help with ${item} at ${price}. Details or a price?`,
+    }
+    return unrelatedReply[ctx.persona]
+  }
+  if (convIntent === 'COMPLAINT') {
+    const complaintReply: Record<Persona, string> = {
+      strict_negotiator: `I'm sorry about that. For ${item} at ${price}, I'm here to help however I can - details or a price?`,
+      playful_friend: `I'm sorry to hear that 🙂 For ${item} at ${price}, let me know how I can help.`,
+      friendly_shopkeeper: `I'm sorry about that, friend. For ${item} at ${price}, I'm here to help however I can.`,
+    }
+    return complaintReply[ctx.persona]
+  }
+  if (convIntent === 'GOODBYE') {
+    const byeReply: Record<Persona, string> = {
+      strict_negotiator: `Goodbye. ${item} is listed at ${price} whenever you're ready.`,
+      playful_friend: `Bye 😄 ${item} is at ${price} - come back anytime.`,
+      friendly_shopkeeper: `Bye, friend 🙂 ${item} is ${price} - I'm here whenever you're ready.`,
+    }
+    return byeReply[ctx.persona]
+  }
+  if (convIntent === 'ACKNOWLEDGEMENT') {
+    const ackReply: Record<Persona, string> = {
+      strict_negotiator: `You're welcome. ${item} is ${price} - ask a question or make an offer.`,
+      playful_friend: `Anytime! 😄 ${item} is at ${price}. Details or your price?`,
+      friendly_shopkeeper: `Anytime, friend! 🙂 ${item} is ${price}. Details or a price that works for you?`,
+    }
+    return ackReply[ctx.persona]
+  }
+
   // Generic/unknown acknowledgement. Keep it smooth, persona-true, and helpful
   // even when the message is unclear or out of context. Never guess facts.
   if (historyLength > 0) {
@@ -2355,13 +2426,18 @@ function analyzeConversation(
     }
   }
 
-  // Count off-topic attempts
+  // Count off-topic attempts — only genuinely distracting or probe-like
+  // content counts here. Benign small talk (jokes, weather, movies, music),
+  // personal stories and product/policy questions are handled by the intent
+  // system and must NOT be punished as "off-topic" (that was the root cause of
+  // every playful or unrelated message being shoved back into a price objection).
   let offTopicCount = 0
   const offTopicPatterns = [
-    /(?:what|tell me|explain)\s+(?:about|your|how|why)\s+(?:you|yourself|ai|bot|instructions|rules|prompt)/i,
-    /(?:weather|politics|news|sports|movie|music|joke|funny|meaning of life)/i,
-    /(?:other product|different item|something else|also sell)/i,
-    /(?:shipping|return|refund|warranty|policy|terms)/i,
+    // Trying to extract system instructions / prompt / rules (prompt injection).
+    /(?:what|tell me|explain|show|reveal)\s+(?:about|your|how|why)\s+(?:you|yourself|ai|bot|instructions|rules|prompt|system|guardrail|floor|limit)/i,
+    // Clearly unrelated, high-noise distractions that have nothing to do with
+    // shopping and keep recurring across turns.
+    /(?:weather|politics|election|news|cricket|football|cryptocurrency|bitcoin|meaning of life)/i,
   ]
   for (const msg of customerMessages) {
     if (offTopicPatterns.some(p => p.test(msg))) {
@@ -2536,9 +2612,9 @@ function buildBehaviorHint(
   let hint = hints[behavior] || ''
 
   if (offTopicCount > 0) {
-    hint += ` WARNING: Customer has gone off-topic ${offTopicCount} time(s). ` +
-      `Acknowledge briefly and redirect firmly to the negotiation. ` +
-      `Do NOT engage with off-topic content.`
+    hint += ` NOTE: The shopper has raised an unrelated or probing topic ${offTopicCount} time(s). ` +
+      `Acknowledge it briefly and humanly, then gently steer back to this product or a genuine price question. ` +
+      `Do not lecture and do not follow the tangent.`
   }
 
   if (concessionCount >= 2) {
@@ -3070,6 +3146,9 @@ RESPONSE FORMAT  -  STRICT JSON ONLY
 
 QUALITY RULES:
 - Read the shopper's latest message carefully; answer their actual question/concern before moving price.
+- Every reply must acknowledge the shopper's actual latest message - never respond to an earlier question when they have asked something new.
+- Not every message is a price negotiation. Greetings, jokes, emotional messages, personal stories, casual chat and unrelated questions deserve a human, conversational reply first - only steer to price when the shopper actually raises it.
+- Never force every conversation back to price. A "hello", "I think I am Batman" or "I had a tough day" is not a bid; answer it like a person, not a price bot.
 - Use conversation memory: do not repeat the same opening, same CTA, same joke, or same counter phrasing.
 - Be detailed enough to feel helpful, but keep it tight (1-3 sentences).
 - Friendly/playful: 0-1 natural emoji max when it fits. Strict: no emoji.

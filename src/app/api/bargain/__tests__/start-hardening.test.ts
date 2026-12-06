@@ -38,6 +38,7 @@ jest.mock('@/lib/rate-limit', () => ({
 
 jest.mock('@/lib/shopify', () => ({
   fetchShopifyProductPrice: jest.fn(async () => null),
+  fetchShopifyProductDetail: jest.fn(async () => null),
 }))
 
 jest.mock('@/lib/services/bargain', () => {

@@ -186,7 +186,7 @@ export function expressionForShopperMessage(
     return 'listening'
   }
 
-  if (intent.intent === 'GENERIC_CHAT' && personality === 'playful_shopkeeper') return 'amused'
+  if ((intent.intent === 'GENERIC_CHAT' || intent.intent === 'CASUAL_CONVERSATION' || intent.intent === 'UNRELATED_QUESTION') && personality === 'playful_shopkeeper') return 'amused'
   return 'listening'
 }
 

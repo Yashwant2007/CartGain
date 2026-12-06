@@ -876,6 +876,7 @@ export default function BargainWidget({
           language,
           cartContext,
           productDescription,
+          productTitle: productCtx.title ?? productTitle ?? undefined,
         }),
       })
       const data = (await res.json()) as BargainStartSuccess & {
@@ -1904,7 +1905,7 @@ export default function BargainWidget({
               the message list keeps the full panel height instead of spending
               ~204px on a top banner. The composer stays full-width below. ── */}
           <div className="cg-conversation-shell" style={{ display: 'flex', flex: 1, minHeight: 0 }}>
-            {avatarEnabled && !compactChat && !unavailable && !limit && (
+            {avatarEnabled && !unavailable && !limit && (
               <ShopkeeperStage
                 side
                 personality={personality}

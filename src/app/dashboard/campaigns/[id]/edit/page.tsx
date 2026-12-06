@@ -109,9 +109,9 @@ export default function EditCampaignPage() {
       followUpDelay: formData.followUpDelay,
       maxFollowUps: formData.maxFollowUps,
       discountEnabled: formData.discountEnabled,
-      discountType: formData.discountEnabled ? formData.discountType : null,
-      discountValue: formData.discountEnabled ? formData.discountValue : null,
-      discountCode: formData.discountEnabled ? formData.discountCode : null,
+      ...(formData.discountEnabled ? { discountType: formData.discountType } : {}),
+      ...(formData.discountEnabled ? { discountValue: formData.discountValue } : {}),
+      ...(formData.discountEnabled ? { discountCode: formData.discountCode } : {}),
     })
 
     if (!result.success) {

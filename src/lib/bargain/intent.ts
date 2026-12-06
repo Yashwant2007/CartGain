@@ -19,6 +19,16 @@ export type ShopperIntent =
   | 'PURCHASE_READY'
   | 'PURCHASE_HESITATION'
   | 'WALKOUT'
+  | 'GREETING'
+  | 'INTRODUCTION'
+  | 'CASUAL_CONVERSATION'
+  | 'JOKE_HUMOUR'
+  | 'EMOTIONAL_MESSAGE'
+  | 'PERSONAL_STORY'
+  | 'UNRELATED_QUESTION'
+  | 'COMPLAINT'
+  | 'GOODBYE'
+  | 'ACKNOWLEDGEMENT'
   | 'GENERIC_CHAT'
   | 'RECOMMENDATION_REQUEST'
   | 'PRODUCT_DISCOVERY'
@@ -91,7 +101,7 @@ export interface AnalyzeIntentOptions {
 /** How the shopper framed the number they shared. */
 export type BudgetType = 'maximum' | 'approximate' | 'minimum' | null
 
-export type ShopperIntentCategoryCode = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H' | 'I' | 'J' | 'K'
+export type ShopperIntentCategoryCode = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H' | 'I' | 'J' | 'K' | 'L' | 'M' | 'N' | 'O' | 'P' | 'Q' | 'R' | 'S' | 'T'
 
 export const SHOPPER_INTENT_CATEGORIES = {
   A: { code: 'A', name: 'DISCOUNT_REQUEST', intent: 'PRICE_ONLY' },
@@ -105,6 +115,15 @@ export const SHOPPER_INTENT_CATEGORIES = {
   I: { code: 'I', name: 'HESITATION_WALKOUT_OR_UNKNOWN', intent: 'UNKNOWN' },
   J: { code: 'J', name: 'ALTERNATIVES_REQUEST', intent: 'RECOMMENDATION_REQUEST' },
   K: { code: 'K', name: 'COMPLEMENT_REQUEST', intent: 'PRODUCT_DISCOVERY' },
+  L: { code: 'L', name: 'GREETING_INTRODUCTION', intent: 'GREETING' },
+  M: { code: 'M', name: 'CASUAL_CONVERSATION', intent: 'CASUAL_CONVERSATION' },
+  N: { code: 'N', name: 'JOKE_HUMOUR', intent: 'JOKE_HUMOUR' },
+  O: { code: 'O', name: 'EMOTIONAL_PERSONAL', intent: 'EMOTIONAL_MESSAGE' },
+  P: { code: 'P', name: 'PERSONAL_STORY', intent: 'PERSONAL_STORY' },
+  Q: { code: 'Q', name: 'UNRELATED_QUESTION', intent: 'UNRELATED_QUESTION' },
+  R: { code: 'R', name: 'SERVICE_COMPLAINT', intent: 'COMPLAINT' },
+  S: { code: 'S', name: 'GOODBYE', intent: 'GOODBYE' },
+  T: { code: 'T', name: 'ACKNOWLEDGEMENT', intent: 'ACKNOWLEDGEMENT' },
 } as const
 
 export type ShopperIntentCategoryName = (typeof SHOPPER_INTENT_CATEGORIES)[ShopperIntentCategoryCode]['name']
@@ -176,6 +195,16 @@ const RE = {
   valueUncertainty: /\b(?:not\s+sure\s+(?:if|whether)|unclear\s+(?:if|whether)|is\s+(?:it|this)\s+(?:really\s+)?worth|what\s+makes\s+(?:it|this)\s+worth|does\s+it\s+(?:actually\s+)?work|will\s+it\s+work|how\s+do\s+i\s+know|worth\s+(?:the\s+)?(?:price|money|it)|value\s+for\s+(?:the\s+)?(?:money|price)|sure\s+(?:it'?s|it\s+is)\s+worth)\b/i,
   explicitBudget: /\b(?:outside\s+(?:my\s+)?budget|over\s+(?:my\s+)?budget|above\s+(?:my\s+)?budget|beyond\s+(?:my\s+)?budget|under\s+(?:my\s+)?budget|below\s+(?:my\s+)?budget|within\s+(?:my\s+)?budget|can'?t\s+afford|afford|budget|max(?:imum)?|only\s+have|only\s+spend)\b/i,
   explicitBundle: /\b(?:bundle|combo|package\s+deal|two\s+items|multiple\s+items)\b/i,
+  greeting: /^\s*(?:hi+|hello|hey|heyy|helo|namaste|namaskar|yo|good\s+(?:morning|afternoon|evening|night)|salam|satsriakal|vanakkam)\b(?:\s|!|,|$)/i,
+  introduction: /\bmy\s+name\s+is\b/i,
+  jokeHumour: /\b(haha|hehe|lol|lmao|lmfao|jk\b|kidding|joking|funny|hilarious|😂|🤣|😅|😆|rofl|hahaha|hehehe|batman|superman|spiderman|gotham|dark knight|joker|roleplay|pretend|imagine\s+i\s+am)\b/i,
+  emotionalMessage: /\b(i\s+feel|i\s+am\s+feeling|feeling\s+(sad|happy|excited|nervous|worried|stressed|anxious|upset|disappointed|hurt)|i'?m\s+(sad|happy|excited|nervous|worried|stressed|anxious|upset|disappointed|hurt)|my\s+(heart|day|mood)|really\s+(sad|happy|upset|disappointed|hurt|stressed|anxious))\b/i,
+  personalStory: /\b(mum|mom|mother|dad|father|wife|husband|son|daughter|kid|child|baby|birthday|anniversary|wedding|shaadi|sick|ill|hospital|medicine|fever|tabiyat|tight\s+budget|broke|loan|salary|job|naukri|emergency)\b/i,
+  unrelatedQuestion: /\b(weather|politics|election|news|sports|cricket|football|movie|film|music|game|gaming|cryptocurrency|bitcoin|meaning\s+of\s+life|celebrity|influencer|netflix|series|anime|concert|album|song|trend|viral|iphone|android|windows|playstation|xbox|model|version|year|grade|class)\b/i,
+  serviceComplaint: /\b(complain|complaint|terrible|worst|awful|horrible|disappointed\s+with|not\s+happy\s+with|unhappy\s+with|frustrated\s+with|angry\s+with|issue\s+with|problem\s+with|bad\s+experience|waste\s+of\s+time|scam|cheated|cheat)\b/i,
+  goodbye: /\b(bye|goodbye|good\s+bye|bye-bye|see\s+you|take\s+care|catch\s+you\s+later|talk\s+soon|tata|chalo\s+chalte\s+hai|milte\s+hai)\b(?:\s|!|,|$)/i,
+  acknowledgement: /^\s*(?:thanks|thank\s+you|thx|thanku|shukriya|dhanyavaad|thanks\s+a\s+lot|appreciate\s+it)\b(?:\s|!|,|$)/i,
+  casualTalk: /\b(how\s+are\s+you|how\s+is\s+it\s+going|what'?s\s+up|sup|how\s+do\s+you\s+do|how\s+have\s+you\s+been|kaise\s+ho|kya\s+haal|chal\s+raha\s+hai|kaisa\s+hai|kya\s+chalo|what\s+are\s+you\s+(doing|upto)|anything\s+new|how'?s\s+(life|work|family|everything))\b/i,
 }
 
 const STOPWORDS_NEED = new Set(['this', 'that', 'it', 'the', 'a', 'an', 'me', 'you', 'your', 'my', 'for', 'of', 'in', 'within', 'with', 'like', 'some', 'something', 'looking', 'want', 'wanted', 'need', 'needed', 'instead', 'near', 'under', 'price', 'budget', 'amount', 'money', 'option', 'options', 'alternative', 'alternatives', 'product', 'products', 'cheaper', 'sasta', 'discount', 'better', 'ese', 'aise', 'ye', 'wo', 'vo', 'h', 'kya', 'pas', 'tumhare', 'bhi', 'aur', 'do', 'you', 'have', 'store', 'shop', 'hai', 'chahiye'])
@@ -391,6 +420,20 @@ export function analyzeIntent(input: string, options: AnalyzeIntentOptions = {})
   const explicitBundleLanguage = hits('explicitBundle', 'bundle_request_signal')
   const pendingValueClarification = options.pendingValueClarification === true
 
+  // Conversational (non-transactional) signals — detected before the price
+  // fallthrough so a greeting, joke, personal story or casual message is never
+  // forced back into a price objection.
+  const greeting = hits('greeting', 'greeting')
+  const introduction = hits('introduction', 'introduction')
+  const casualTalk = hits('casualTalk', 'casual_conversation')
+  const jokeHumour = hits('jokeHumour', 'joke_humour')
+  const emotionalMessage = hits('emotionalMessage', 'emotional_message')
+  const personalStory = hits('personalStory', 'personal_story')
+  const unrelatedQuestion = hits('unrelatedQuestion', 'unrelated_question')
+  const serviceComplaint = hits('serviceComplaint', 'complaint')
+  const goodbye = hits('goodbye', 'goodbye')
+  const acknowledgement = hits('acknowledgement', 'acknowledgement')
+
   const budget = extractBudget(message)
   const need = extractNeed(message)
   const nonOfferNumberContext = classifyNonOfferNumber(message)
@@ -411,15 +454,39 @@ export function analyzeIntent(input: string, options: AnalyzeIntentOptions = {})
   if (isWalkout) intent = 'WALKOUT'
   else if (hesitation) intent = 'PURCHASE_HESITATION'
   else if (purchaseIntent && !comparisonIntent) intent = 'PURCHASE_READY'
+  // PERSONAL_STORY and EMOTIONAL_MESSAGE come before budget so a human story
+  // isn't flattened into a mere spending limit.
+  else if (personalStory) intent = 'PERSONAL_STORY'
+  else if (emotionalMessage) intent = 'EMOTIONAL_MESSAGE'
+  // Product-specific signals come before the generic price signal so that
+  // "cheaper alternative" or "what material" stays a product question rather
+  // than being flattened into PRICE_ONLY by the word "cheaper"/"price".
   else if (mismatch) intent = 'PRODUCT_MISMATCH'
   else if (productQ || trust || quality || availability) intent = 'PRODUCT_QUESTION'
   else if (comparisonIntent) intent = 'COMPARISON'
+  // Recommendation/discovery before price so "something cheaper" stays a
+  // request for alternatives rather than a price-only negotiation.
   else if (recRequest) intent = 'RECOMMENDATION_REQUEST'
   else if (discovery) intent = 'PRODUCT_DISCOVERY'
+  // Price/budget/value signals win over conversational classification: a message
+  // that actually asks about price, budget or value is a negotiation signal,
+  // not a greeting — even if it starts with "hi".
   else if (budgetIntent || budget) intent = 'BUDGET_CONSTRAINT'
-  else if (salesPitchRequest) intent = 'VALUE_UNCLEAR'
   else if (asksBestPrice || priceIntent || isMoney || priceComplaint) intent = 'PRICE_ONLY'
+  else if (salesPitchRequest) intent = 'VALUE_UNCLEAR'
   else if (valueIntent) intent = 'VALUE_UNCLEAR'
+  // Conversational (non-transactional) messages: only classified here when no
+  // price/budget/value signal is present, so a pure greeting stays a greeting.
+  else if (goodbye) intent = 'GOODBYE'
+  else if (greeting) intent = 'GREETING'
+  else if (introduction) intent = 'INTRODUCTION'
+  else if (acknowledgement) intent = 'ACKNOWLEDGEMENT'
+  else if (jokeHumour) intent = 'JOKE_HUMOUR'
+  else if (casualTalk) intent = 'CASUAL_CONVERSATION'
+  else if (unrelatedQuestion) intent = 'UNRELATED_QUESTION'
+  else if (serviceComplaint) intent = 'COMPLAINT'
+  else if (recRequest) intent = 'RECOMMENDATION_REQUEST'
+  else if (discovery) intent = 'PRODUCT_DISCOVERY'
   else if (message.trim().length > 0) intent = 'GENERIC_CHAT'
 
   // Specific, non-price signals win over the generic price signal so that
@@ -492,6 +559,15 @@ export function classifyShopperIntentCategory(analysis: IntentForCategory, messa
   if (COMPLEMENT_RE.test(text)) return build('K')
   if (analysis.intent === 'RECOMMENDATION_REQUEST' || analysis.intent === 'PRODUCT_DISCOVERY') return build('J')
   if (analysis.intent === 'PURCHASE_READY') return build('H')
+  if (analysis.intent === 'GREETING' || analysis.intent === 'INTRODUCTION') return build('L')
+  if (analysis.intent === 'CASUAL_CONVERSATION') return build('M')
+  if (analysis.intent === 'JOKE_HUMOUR') return build('N')
+  if (analysis.intent === 'EMOTIONAL_MESSAGE') return build('O')
+  if (analysis.intent === 'PERSONAL_STORY') return build('P')
+  if (analysis.intent === 'UNRELATED_QUESTION') return build('Q')
+  if (analysis.intent === 'COMPLAINT') return build('R')
+  if (analysis.intent === 'GOODBYE') return build('S')
+  if (analysis.intent === 'ACKNOWLEDGEMENT') return build('T')
   if (
     analysis.intent === 'WALKOUT' ||
     analysis.intent === 'PURCHASE_HESITATION' ||
@@ -560,7 +636,17 @@ const INTENT_LABEL: Record<ShopperIntent, string> = {
   WALKOUT: 'threatening to leave the negotiation',
   GENERIC_CHAT: 'casual conversation',
   RECOMMENDATION_REQUEST: 'asking for other product options from this store',
-  PRODUCT_DISCOVERY: 'browsing  -  wants the store to surface matching products',
+  PRODUCT_DISCOVERY: 'browsing - wants the store to surface matching products',
+  GREETING: 'saying hello / opening the conversation',
+  INTRODUCTION: 'introducing themselves',
+  CASUAL_CONVERSATION: 'chatting casually, not about a transaction',
+  JOKE_HUMOUR: 'making a joke or being playful',
+  EMOTIONAL_MESSAGE: 'expressing a feeling or emotion',
+  PERSONAL_STORY: 'sharing a personal situation or story',
+  UNRELATED_QUESTION: 'asking something not about this product or price',
+  COMPLAINT: 'raising a service or product complaint',
+  GOODBYE: 'ending the conversation',
+  ACKNOWLEDGEMENT: 'thanking or acknowledging',
 }
 
 const OBJECTION_LABEL: Record<NonNullable<ShopperObjection>, string> = {
@@ -626,6 +712,33 @@ export function shopperIntentToPromptBlock(analysis: IntentAnalysis): string {
   }
   if (analysis.intent === 'PURCHASE_HESITATION') {
     lines.push(`- The shopper is hesitating, not rejecting. Do NOT lead with a discount  -  reduce friction, answer the real concern, and give them room.`)
+  }
+  if (analysis.intent === 'GREETING' || analysis.intent === 'INTRODUCTION') {
+    lines.push(`- The shopper is greeting or introducing themselves. Greet back warmly and naturally, name the product once when relevant, and ask ONE short question about what they need. Do NOT open with a discount or a price question.`)
+  }
+  if (analysis.intent === 'ACKNOWLEDGEMENT') {
+    lines.push(`- The shopper is thanking or acknowledging. Thank them briefly, keep momentum, and move to one useful next step (product detail or price). Do not discount.`)
+  }
+  if (analysis.intent === 'GOODBYE') {
+    lines.push(`- The shopper is ending the conversation. Close warmly and briefly, leave the door open, and do not make a new offer or ask a new question.`)
+  }
+  if (analysis.intent === 'CASUAL_CONVERSATION') {
+    lines.push(`- The shopper is chatting casually, not transacting. Answer in one warm human sentence, acknowledge what they said, and ask ONE focused question that moves toward product fit, concern, or a genuine price. Do not invent a number and do not steer every reply back to price.`)
+  }
+  if (analysis.intent === 'JOKE_HUMOUR') {
+    lines.push(`- The shopper made a joke or is being playful. Match the energy with one short, kind, human line (at most one emoji if natural), then return to the product or price. Keep humor kind, brief and non-financial. Do NOT joke about price rules, claims, money problems, or the shopper.`)
+  }
+  if (analysis.intent === 'EMOTIONAL_MESSAGE') {
+    lines.push(`- The shopper is expressing a feeling or emotion. Validate them briefly and humanly (one sincere line), ask ONE caring follow-up about them, and only then - if they steer back to price - address it. Do not leap to a discount because of emotion.`)
+  }
+  if (analysis.intent === 'PERSONAL_STORY') {
+    lines.push(`- The shopper shared something personal (family, health, occasion, situation). Acknowledge it specifically and warmly with one caring follow-up about THEM. Never invent a shared experience. Only then, if they return to price, address it honestly. Do not use their story to pressure a sale.`)
+  }
+  if (analysis.intent === 'UNRELATED_QUESTION') {
+    lines.push(`- The shopper asked something not about this product or price. Answer briefly and honestly if you can from verified facts, admit if you don't know, then gently return to this product or a genuine price question. Do not lecture, do not follow the tangent, and do not invent details.`)
+  }
+  if (analysis.intent === 'COMPLAINT') {
+    lines.push(`- The shopper is raising a service or product complaint. Empathize first with one calm line, then offer to help resolve the real concern. Do NOT discount to fix a service issue, and do not become defensive.`)
   }
   if (analysis.salesPitchRequest) {
     lines.push(

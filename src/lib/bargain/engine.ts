@@ -431,8 +431,11 @@ export function bulkFloorFactor(quantity: number): number {
 // number and product questions ("ask me anything"), so the bot reads as an
 // interactive salesperson, not a fixed script.
 export function buildOpeningMessage(ctx: NegotiationContext): string {
-  const { originalPrice, currencySymbol, productTitle, customerContext, language } = ctx
-  const item = productTitle ? `this ${productTitle}` : 'this'
+  const { originalPrice, currencySymbol, customerContext, language } = ctx
+  // Never let an unresolved product title reach the shopper as "undefined".
+  const safeTitle = (ctx.productTitle ?? '').trim()
+  const productTitle = safeTitle || null
+  const item = safeTitle ? `this ${safeTitle}` : 'this'
   const warmup = customerContext ? ' Welcome back!' : ''
   const price = `${currencySymbol}${originalPrice.toFixed(2)}`
 

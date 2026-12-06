@@ -29,9 +29,9 @@ export const campaignCreateSchema = z.object({
   followUpDelay: z.number().int().min(1).max(10080).optional().default(180),
   maxFollowUps: z.number().int().min(0).max(10).optional().default(2),
   discountEnabled: z.boolean().optional().default(false),
-  discountType: z.enum(['percentage', 'fixed', 'free_shipping']).optional(),
-  discountValue: z.number().positive('Discount value must be positive').optional(),
-  discountCode: z.string().max(50).optional(),
+  discountType: z.enum(['percentage', 'fixed', 'free_shipping']).optional().nullable(),
+  discountValue: z.number().positive('Discount value must be positive').optional().nullable(),
+  discountCode: z.string().max(50).optional().nullable(),
   isActive: z.boolean().optional().default(true),
 })
 

@@ -11,7 +11,7 @@ jest.mock('@/lib/db', () => ({
   __esModule: true,
   default: {
     store: { findUnique: jest.fn(), update: jest.fn() },
-    bargainConfig: { upsert: jest.fn() },
+    bargainConfig: { upsert: jest.fn(), findUnique: jest.fn() },
     bargainProduct: { findUnique: jest.fn() },
     bargainSession: { findFirst: jest.fn(), create: jest.fn() },
     bargainPurchaseMemory: { findMany: jest.fn() },
@@ -34,6 +34,7 @@ jest.mock('@/lib/rate-limit', () => ({
 
 jest.mock('@/lib/shopify', () => ({
   fetchShopifyProductPrice: jest.fn(async () => null),
+  fetchShopifyProductDetail: jest.fn(async () => null),
 }))
 
 jest.mock('@/lib/services/bargain', () => ({
@@ -68,7 +69,7 @@ jest.mock('@/lib/analytics/track', () => ({
 
 const db = prisma as unknown as {
   store: { findUnique: jest.Mock; update: jest.Mock }
-  bargainConfig: { upsert: jest.Mock }
+  bargainConfig: { upsert: jest.Mock; findUnique: jest.Mock }
   bargainProduct: { findUnique: jest.Mock }
   bargainSession: { findFirst: jest.Mock; create: jest.Mock }
   bargainPurchaseMemory: { findMany: jest.Mock }

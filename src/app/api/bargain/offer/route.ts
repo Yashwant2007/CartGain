@@ -739,8 +739,12 @@ export async function POST(request: NextRequest) {
       platform,
       platformProductId: bargainSession.shopifyProductId,
     })
-    // Fetch product title separately (not part of computeMinPrice)
-    const productTitle = (await findBargainProductOverride(
+    // Fetch product title separately (not part of computeMinPrice).
+    // This is the MERCHANT override title only — the authoritative catalog title
+    // is resolved after the product context is built (below), so a store without
+    // a per-product override still gets the real product name instead of
+    // `undefined` leaking into the prompt, the rapid replies or "this item".
+    const merchantProductTitle = (await findBargainProductOverride(
       bargainSession.storeId,
       bargainSession.shopifyProductId,
       platform,
@@ -759,11 +763,20 @@ export async function POST(request: NextRequest) {
       variantId: bargainSession.variantId ?? null,
       currency: bargainSession.store.currency,
       baseUrl: `https://${bargainSession.store.domain}`,
-      fallbackTitle: productTitle ?? null,
+      fallbackTitle: merchantProductTitle ?? null,
       platform,
       platformProductId: bargainSession.shopifyProductId,
     })
     endProduct()
+    // Title precedence: merchant override → real catalog title → a safe generic
+    // label. The catalog title is what the storefront shows, so it is the one
+    // the shopkeeper should say out loud. Never leave this undefined.
+    const productTitle = (
+      merchantProductTitle
+      || (productCtx && !productCtx.fetchFailed ? productCtx.title : '')
+      || productCtx?.title
+      || 'this item'
+    ).trim() || 'this item'
     const catalogFetcher = platform === 'woocommerce'
       ? (async () => ({ products: await listWooCommerceRecommendationProducts(bargainSession.storeId, bargainSession.store) })) as any
       : fetchShopifyProducts

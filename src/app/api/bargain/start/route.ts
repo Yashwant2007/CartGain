@@ -10,6 +10,7 @@ import { fromDb } from '@/lib/bargain/experience/config'
 import { currencySymbolFor, CURRENCY_SYMBOLS, formatMoney } from '@/lib/bargain/i18n'
 import { buildGoalContextForNegotiation, publicGoalView } from '@/lib/bargain/goals'
 import { fetchShopifyProductPrice } from '@/lib/shopify'
+import { buildProductContext } from '@/lib/bargain/product-fetcher'
 import { checkSimpleRateLimit, clientIp } from '@/lib/rate-limit'
 import { getBargainGate, recordBargainSessionOp, BARGAIN_SESSIONS_EXHAUSTED } from '@/lib/bargain/gate'
 import { generateClaimToken } from '@/lib/bargain/purchase'
@@ -523,11 +524,43 @@ export async function POST(request: NextRequest) {
         ? `Your cart (${lineCount} items)`
         : (firstTitle || 'Your cart')
     } else {
+      // Title precedence: merchant override → real catalog title → the shopper's
+      // own hint → a bounded slice of the description. The catalog title is
+      // authoritative (it is what the storefront shows), so resolve it
+      // server-side instead of ever leaving `productTitle` undefined — that used
+      // to leak the literal string "undefined" into the opening greeting.
       const product = await findBargainProductOverride(store.id, data.shopifyProductId, platform)
-      if (product?.productTitle) ctx.productTitle = product.productTitle
-      if (!ctx.productTitle && boundedDescription) {
-        ctx.productTitle = boundedDescription.split(':')[0]?.slice(0, 120) || ctx.productTitle
-      }
+      const hintedTitle = typeof data.productTitle === 'string'
+        ? data.productTitle.replace(/\s+/g, ' ').trim().slice(0, 300)
+        : ''
+      const fallbackTitle = product?.productTitle || hintedTitle || null
+
+      // Build the full product context: it warms the Redis cache the first
+      // `/offer` turn reuses and gives the opening accurate category/description
+      // facts. Never returns null — a fetch failure degrades to a context that
+      // forbids the AI from inventing product facts.
+      const productCtx = await buildProductContext({
+        store,
+        storeId: store.id,
+        shopifyProductId: data.shopifyProductId,
+        variantId: data.variantId ?? null,
+        currency: store.currency,
+        baseUrl: `https://${store.domain}`,
+        fallbackTitle,
+        platform,
+        platformProductId: data.shopifyProductId,
+      })
+      ctx.product = productCtx
+      const descriptionTitle = boundedDescription ? boundedDescription.split(':')[0]?.slice(0, 120) : ''
+      const resolvedTitle = (
+        product?.productTitle
+        || (productCtx && !productCtx.fetchFailed ? productCtx.title : '')
+        || hintedTitle
+        || descriptionTitle
+        || productCtx?.title
+        || ''
+      ).trim()
+      ctx.productTitle = resolvedTitle || 'this item'
     }
 
     // Attach the daily-goal context so the OPENING message is also strategy-aware

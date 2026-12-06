@@ -131,6 +131,7 @@ export const bargainStartSchema = z.object({
   platform: z.enum(['shopify', 'woocommerce']).optional(),
   cartContext: z.unknown().optional(),
   productDescription: z.string().max(5000).nullish(),
+  productTitle: z.string().max(300).nullish(),
 })
 
 export type BargainStartInput
