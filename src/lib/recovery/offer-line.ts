@@ -71,10 +71,12 @@ export function buildRecoveryOfferLine(input: RecoveryOfferLineInput): string {
   // customer needs a reliable in-message CTA to the merchant's own store.
   let linkLine = ''
   if (input.includeLink !== false && input.linkType && input.linkUrl) {
-    const label = input.linkType === 'bargain' ? 'Name your price:' : 'Complete your order:'
+    const checkoutLabel = 'Complete purchase:'
+    const bargainLabel = 'Bargain now:'
+    const label = input.linkType === 'bargain' ? bargainLabel : checkoutLabel
     linkLine = `\n${label} ${input.linkUrl}`
     if (input.bargainUrl && input.linkType !== 'bargain') {
-      linkLine += `\nName your price: ${input.bargainUrl}`
+      linkLine += `\n${bargainLabel} ${input.bargainUrl}`
     }
   }
 

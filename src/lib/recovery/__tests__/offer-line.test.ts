@@ -84,8 +84,8 @@ describe('buildRecoveryOfferLine', () => {
       linkUrl: 'https://cart-gain.com/r/def',
     })
 
-    expect(checkout).toContain('Complete your order: https://cart-gain.com/r/abc')
-    expect(bargain).toContain('Name your price: https://cart-gain.com/r/def')
+    expect(checkout).toContain('Complete purchase: https://cart-gain.com/r/abc')
+    expect(bargain).toContain('Bargain now: https://cart-gain.com/r/def')
   })
 
   it('keeps checkout primary and negotiation secondary when both links exist', () => {
@@ -96,7 +96,7 @@ describe('buildRecoveryOfferLine', () => {
       bargainUrl: 'https://cart-gain.com/r/def?c=whatsapp&to=bargain',
     })
 
-    expect(line.indexOf('Complete your order:')).toBeLessThan(line.indexOf('Name your price:'))
+    expect(line.indexOf('Complete purchase:')).toBeLessThan(line.indexOf('Bargain now:'))
     expect(line).toContain('https://cart-gain.com/r/abc?c=whatsapp&to=checkout')
     expect(line).toContain('https://cart-gain.com/r/def?c=whatsapp&to=bargain')
   })
