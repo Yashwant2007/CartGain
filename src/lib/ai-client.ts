@@ -44,8 +44,8 @@ let fallbackClient: OpenAI | null = null
 const DEFAULT_PRIMARY_BASE_URL = 'https://api.aicredits.in/v1'
 const DEFAULT_PRIMARY_MODEL = 'anthropic/claude-haiku-5.5'
 const DEFAULT_FALLBACK_BASE_URL = 'https://api.groq.com/openai/v1'
-const DEFAULT_PRIMARY_TIMEOUT_MS = 6_000
-const DEFAULT_FALLBACK_TIMEOUT_MS = 12_000
+const DEFAULT_PRIMARY_TIMEOUT_MS = 4_000
+const DEFAULT_FALLBACK_TIMEOUT_MS = 6_000
 // Our own primary/fallback failover already covers provider errors. The
 // OpenAI SDK's default two retries stack on top of that and can add 10+ seconds
 // to a single reply when a provider sends `retry-after`, so fail over now.
@@ -144,10 +144,10 @@ export function fallbackTimeoutMs(): number {
   return timeoutFromEnv('AI_FALLBACK_TIMEOUT_MS', DEFAULT_FALLBACK_TIMEOUT_MS)
 }
 
-// One shopper turn must never stack 6s primary + 12s fallback + primary
+// One shopper turn must never stack 4s primary + 6s fallback + primary
 // retries. Every attempt shares this deadline; the provider call gets only the
 // time left in the budget.
-const DEFAULT_BARGAIN_TOTAL_TIMEOUT_MS = 12_000
+const DEFAULT_BARGAIN_TOTAL_TIMEOUT_MS = 8_500
 
 export function bargainTotalTimeoutMs(): number {
   return timeoutFromEnv('BARGAIN_AI_TOTAL_TIMEOUT_MS', DEFAULT_BARGAIN_TOTAL_TIMEOUT_MS)
