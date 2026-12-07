@@ -1763,12 +1763,19 @@ export default function BargainWidget({
             ...(isEmbed
               ? {
                   position: 'absolute',
-                  top: 0,
+                  top: 'auto',
                   right: 0,
                   left: 0,
                   bottom: 0,
                   width: '100%',
                   maxWidth: 'none' as const,
+                  // Anchor to the visual viewport so the composer is never hidden
+                  // behind a mobile keyboard. When the keyboard is closed the
+                  // inset is 0 and this fills the iframe exactly.
+                  height: 'var(--cg-visible-height, 100%)',
+                  maxHeight: 'var(--cg-visible-height, 100%)',
+                  transform: 'translateY(calc(-1 * var(--cg-kb-inset, 0px)))',
+                  transition: 'none',
                   boxShadow: 'none',
                   borderRadius: 0,
                   zIndex: 99999,

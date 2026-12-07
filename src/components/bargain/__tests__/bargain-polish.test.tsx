@@ -139,6 +139,8 @@ describe('BargainWidget compact chrome', () => {
     expect(widget).toContain("root.style.setProperty('--cg-kb-inset'")
     expect(widget).toContain('log.scrollTop = log.scrollHeight')
     expect(widget).toContain('dense={isCompact}')
+    expect(widget).toContain("height: 'var(--cg-visible-height, 100%)'")
+    expect(widget).toContain("transform: 'translateY(calc(-1 * var(--cg-kb-inset, 0px)))'")
   })
 
   it('keeps the conversation and composer visible without a suggestion panel', () => {
