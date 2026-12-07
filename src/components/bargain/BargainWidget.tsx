@@ -2866,8 +2866,8 @@ export default function BargainWidget({
              inset and drop the non-essential composer rows: the shopper can
              read the newest reply and type in the same visible area. */
           .cartgain-bargain.cg-keyboard-open .cg-composer-prompt,
-          .cartgain-bargain.cg-keyboard-open .cg-composer-helper,
           .cartgain-bargain.cg-keyboard-open .cg-product-strip { display: none }
+          .cartgain-bargain.cg-keyboard-open .cg-composer-helper { display: none !important }
           .cartgain-bargain.cg-keyboard-open .cg-chat-log { padding-top: 6px; gap: 10px }
         }
         @supports (padding: max(0px)) {
