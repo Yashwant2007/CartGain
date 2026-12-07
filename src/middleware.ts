@@ -285,11 +285,27 @@ export default async function middleware(
 }
 
 export const config = {
-  // /setup is the post-signup onboarding step — protect it server-side too so a
-  // logged-out visitor hitting the URL directly is sent to /login instead of a
-  // client-side redirect flicker inside the page. /login is matched so an
-  // embedded (Shopify admin) sign-in page can load App Bridge and exchange a
-  // session token for a CartGain session. /api runs through the same
-  // middleware only for trace-id injection (auth stays inside each route).
-  matcher: ['/dashboard/:path*', '/setup', '/login', '/api/:path*'],
+  // /dashboard/:path* is the merchant app — protect it server-side.
+  // /setup and /login need middleware for embedded Shopify sign-in.
+  // /api/:path* needs trace-id injection and CSRF protection.
+  // Public pages are included so the canonical host redirect (www/http ->
+  // https://cart-gain.com) runs on every public URL, preventing Google from
+  // treating www/http aliases as separate indexable pages.
+  matcher: [
+    '/dashboard/:path*',
+    '/setup',
+    '/login',
+    '/api/:path*',
+    '/',
+    '/pricing',
+    '/bargain',
+    '/contact',
+    '/privacy',
+    '/terms',
+    '/dpa',
+    '/security-policy',
+    '/cookies',
+    '/docs/api',
+    '/video/:path*',
+  ],
 }

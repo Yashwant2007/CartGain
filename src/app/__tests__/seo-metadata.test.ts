@@ -15,7 +15,10 @@ describe('public SEO metadata', () => {
   it('emits only verified public canonical URLs', () => {
     const entries = sitemap()
     const urls = entries.map((entry) => String(entry.url))
-    const expectedUrls = PUBLIC_PAGE_PATHS.map((path) => canonicalUrl(path))
+    const expectedUrls = [
+      ...PUBLIC_PAGE_PATHS.map((path) => canonicalUrl(path)),
+      `${CANONICAL_ORIGIN}/video/cartgain-demo`,
+    ]
 
     expect(urls).toEqual(expectedUrls)
     expect(new Set(urls).size).toBe(urls.length)
