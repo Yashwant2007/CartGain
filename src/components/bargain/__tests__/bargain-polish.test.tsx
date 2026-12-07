@@ -128,6 +128,7 @@ describe('BargainWidget compact chrome', () => {
     expect(css).toContain('translateY(calc(-1 * var(--cg-kb-inset, 0px)))')
     expect(css).toContain('.cartgain-bargain.cg-keyboard-open .cg-composer-prompt')
     expect(css).toContain('.cartgain-bargain.cg-keyboard-open .cg-composer-helper')
+    expect(css).toContain('.cg-product-strip { display: none }')
     expect(css).not.toContain('cg-mobile-shopkeeper')
   })
 
@@ -137,6 +138,7 @@ describe('BargainWidget compact chrome', () => {
     expect(widget).toContain('renderHeaderAvatar(52)')
     expect(widget).toContain("root.style.setProperty('--cg-kb-inset'")
     expect(widget).toContain('log.scrollTop = log.scrollHeight')
+    expect(widget).toContain('dense={isCompact}')
   })
 
   it('keeps the conversation and composer visible without a suggestion panel', () => {

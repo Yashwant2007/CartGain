@@ -49,33 +49,34 @@ export function ProductThumb({ image, title, size }: { image?: string | null; ti
 // ── Product context card ──────────────────────────────────────────────────
 // Only facts the storefront already shows (image, name, listed price).
 // Never internal merchant data.
-export function ProductContextCard({ image, title, currencySymbol, price, mode, compact = false }: {
+export function ProductContextCard({ image, title, currencySymbol, price, mode, compact = false, dense = false }: {
   image?: string | null
   title?: string | null
   currencySymbol: string
   price: number
   mode?: 'item' | 'cart'
   compact?: boolean
+  dense?: boolean
 }) {
   return (
     <div style={{
       display: 'flex',
       alignItems: 'center',
-      gap: compact ? 11 : 10,
+      gap: dense ? 8 : compact ? 11 : 10,
       background: '#ffffff',
       border: '1px solid #eef2f7',
-      borderRadius: compact ? 16 : 14,
-      padding: compact ? '9px 12px' : '10px 12px',
-      boxShadow: compact ? '0 2px 8px rgba(15,23,42,0.06)' : '0 1px 3px rgba(15,23,42,0.04)',
+      borderRadius: dense ? 12 : compact ? 16 : 14,
+      padding: dense ? '6px 10px' : compact ? '9px 12px' : '10px 12px',
+      boxShadow: dense ? '0 1px 4px rgba(15,23,42,0.05)' : compact ? '0 2px 8px rgba(15,23,42,0.06)' : '0 1px 3px rgba(15,23,42,0.04)',
       animation: 'cgMsgIn 0.2s ease-out',
     }}>
-      <ProductThumb image={image} title={title} size={compact ? 54 : 42} />
+      <ProductThumb image={image} title={title} size={dense ? 38 : compact ? 54 : 42} />
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontWeight: 800, fontSize: compact ? 15 : 13, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+        <div style={{ fontWeight: 800, fontSize: dense ? 12.5 : compact ? 15 : 13, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
           {title ? title : 'This item'}
         </div>
-        <div style={{ fontSize: compact ? 13 : 11.5, color: '#64748b', marginTop: compact ? 3 : 1 }}>
-          <span style={{ fontWeight: 700, color: '#475569' }}>Listed price ·</span>{' '}
+        <div style={{ fontSize: dense ? 11 : compact ? 13 : 11.5, color: '#64748b', marginTop: dense ? 1 : compact ? 3 : 1 }}>
+          <span style={{ fontWeight: 700, color: '#475569' }}>Listed price</span>{' '}
           <span style={{ fontWeight: 800, color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>{currencySymbol}{price.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span>
         </div>
       </div>
@@ -83,9 +84,9 @@ export function ProductContextCard({ image, title, currencySymbol, price, mode, 
         <span style={{
           display: 'inline-flex', alignItems: 'center', gap: 3, flexShrink: 0,
           background: '#eef2ff', color: '#4f46e5', border: '1px solid #e0e7ff',
-          borderRadius: 999, padding: compact ? '4px 10px' : '3px 10px', fontSize: compact ? 11.5 : 10.5, fontWeight: 700, whiteSpace: 'nowrap',
+          borderRadius: 999, padding: dense ? '2px 8px' : compact ? '4px 10px' : '3px 10px', fontSize: dense ? 10.5 : compact ? 11.5 : 10.5, fontWeight: 700, whiteSpace: 'nowrap',
         }}>
-          <Zap size={compact ? 12 : 11} />
+          <Zap size={dense ? 10 : compact ? 12 : 11} />
           Whole cart
         </span>
       )}

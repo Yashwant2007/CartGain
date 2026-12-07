@@ -1939,6 +1939,7 @@ export default function BargainWidget({
                 price={livePrice}
                 mode={mode}
                 compact
+                dense={isCompact}
               />
             </div>
           )}
@@ -2027,6 +2028,7 @@ export default function BargainWidget({
                 currencySymbol={currencySymbol}
                 price={livePrice}
                 mode={mode}
+                dense={isCompact}
               />
             )}
 
@@ -2639,7 +2641,7 @@ export default function BargainWidget({
         .cartgain-bargain .cg-name-price-btn { min-height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid #c7d2fe; background: #eef2ff; color: #4338ca; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px }
         .cartgain-bargain .cg-composer-prompt > span { color: var(--cg-muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
           @container cgwidget (max-width: 520px) {
-            .cartgain-bargain .cg-product-strip { padding: 8px 12px 0 }
+            .cartgain-bargain .cg-product-strip { padding: 6px 10px 0 }
             .cartgain-bargain .cg-conversation-shell > .cg-stage.cg-stage--side { min-width: 140px; display: flex; }
             @media (max-width: 520px) {
               .cartgain-bargain .cg-conversation-shell > .cg-stage.cg-stage--side { min-width: 120px; }
@@ -2857,7 +2859,8 @@ export default function BargainWidget({
              inset and drop the non-essential composer rows: the shopper can
              read the newest reply and type in the same visible area. */
           .cartgain-bargain.cg-keyboard-open .cg-composer-prompt,
-          .cartgain-bargain.cg-keyboard-open .cg-composer-helper { display: none }
+          .cartgain-bargain.cg-keyboard-open .cg-composer-helper,
+          .cartgain-bargain.cg-keyboard-open .cg-product-strip { display: none }
           .cartgain-bargain.cg-keyboard-open .cg-chat-log { padding-top: 6px; gap: 10px }
         }
         @supports (padding: max(0px)) {
