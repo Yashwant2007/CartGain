@@ -143,4 +143,44 @@ describe('ShopkeeperAvatar reactions', () => {
     expect(stageCss).toContain('min-height: 180px;')
     expect(stageCss).toContain('height: 170px; min-height: 170px;')
   })
+
+  it('sizes the side rail and avatar box from avatarSize (sm/md/lg)', () => {
+    const { container } = render(
+      <ShopkeeperStage
+        side
+        personality="friendly_shopkeeper"
+        expression="idle"
+        name="Alex"
+        status="Online"
+        line="Hello"
+        avatarSize="sm"
+        enable3D={false}
+      />,
+    )
+    const stage = container.querySelector('.cg-stage') as HTMLElement
+    expect(stage.getAttribute('data-avatar-size')).toBe('sm')
+    expect(stage.getAttribute('style')).toContain('--cg-stage-rail-width: 168px')
+    expect(stage.getAttribute('style')).toContain('--cg-stage-avatar-size: 140px')
+
+    const md = container.querySelector('.cg-stage.cg-stage--side .cg-stage-avatar') as HTMLElement | null
+    expect(md?.getAttribute('style')).toBeNull()
+  })
+
+  it('uses md as the default avatar size for the side rail', () => {
+    const { container } = render(
+      <ShopkeeperStage
+        side
+        personality="friendly_shopkeeper"
+        expression="idle"
+        name="Alex"
+        status="Online"
+        line="Hello"
+        enable3D={false}
+      />,
+    )
+    const stage = container.querySelector('.cg-stage') as HTMLElement
+    expect(stage.getAttribute('data-avatar-size')).toBe('md')
+    expect(stage.getAttribute('style')).toContain('--cg-stage-rail-width: 200px')
+    expect(stage.getAttribute('style')).toContain('--cg-stage-avatar-size: 168px')
+  })
 })

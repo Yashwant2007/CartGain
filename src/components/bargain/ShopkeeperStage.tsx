@@ -9,10 +9,15 @@ import type { ExpressionState } from '@/lib/bargain/experience/expressions'
 import type { AvatarState } from '@/lib/bargain/experience/avatar-state'
 import type { GestureName } from '@/lib/bargain/experience/character'
 import { POSITION_DESCRIPTORS, type AvatarPosition } from '@/lib/bargain/experience/positions'
-import type { AvatarVariant, CharacterStyle, ShopkeeperPersonality } from '@/lib/bargain/experience/types'
+import type { AvatarSize, AvatarVariant, CharacterStyle, ShopkeeperPersonality } from '@/lib/bargain/experience/types'
 import type { LivingEvent, LivingEventContext } from '@/lib/bargain/experience/avatar-state'
 import { isVrmAvatarVariant } from '@/lib/bargain/experience/vrm-shopkeepers'
 import { REACTION_MOTION, REACTION_STATE, type BargainReaction } from '@/lib/bargain/experience/reactions'
+
+/** Side-rail widths driven by the merchant's avatar-size choice in Bargain Experience. */
+const SIDE_RAIL_WIDTH: Record<AvatarSize, number> = { sm: 168, md: 200, lg: 232 }
+/** Avatar box size inside the side rail. The sprite fills the box width. */
+const SIDE_AVATAR_SIZE: Record<AvatarSize, number> = { sm: 140, md: 168, lg: 196 }
 
 interface Props {
   personality: ShopkeeperPersonality
@@ -57,6 +62,8 @@ interface Props {
   side?: boolean
   /** Optional compact price/status line shown under the avatar. */
   meta?: string
+  /** Avatar size picked in Bargain Experience (sm/md/lg). Defaults to md. */
+  avatarSize?: AvatarSize
   onUnavailable?: () => void
 }
 
@@ -277,7 +284,7 @@ const STAGE_CSS = `
   display: flex;
   flex-direction: column;
   align-self: stretch;
-  width: 272px;
+  width: var(--cg-stage-rail-width, 200px);
   height: auto;
   min-height: 0;
   gap: 6px;
@@ -290,8 +297,8 @@ const STAGE_CSS = `
 .cg-stage.cg-stage--side::before,
 .cg-stage.cg-stage--side .cg-stage-spot { display: none; }
 .cg-stage.cg-stage--side .cg-stage-avatar {
-  width: 252px;
-  height: 276px;
+  width: var(--cg-stage-avatar-size, 168px);
+  height: var(--cg-stage-avatar-size, 168px);
   align-items: center;
   justify-content: center;
   margin: 0 auto 8px;
@@ -369,6 +376,7 @@ export default function ShopkeeperStage({
   showUnavailable = false,
   compact = false,
   side = false,
+  avatarSize = 'md',
   meta,
   onUnavailable,
 }: Props) {
@@ -421,6 +429,11 @@ export default function ShopkeeperStage({
       data-compact={compact ? 'true' : 'false'}
       data-side={side ? 'true' : 'false'}
       data-avatar-renderer={renderer}
+      data-avatar-size={avatarSize}
+      style={{
+        '--cg-stage-rail-width': `${SIDE_RAIL_WIDTH[avatarSize]}px`,
+        '--cg-stage-avatar-size': `${SIDE_AVATAR_SIZE[avatarSize]}px`,
+      } as React.CSSProperties}
     >
       <style dangerouslySetInnerHTML={{ __html: STAGE_CSS }} />
       <span className="cg-stage-spot" aria-hidden="true" />

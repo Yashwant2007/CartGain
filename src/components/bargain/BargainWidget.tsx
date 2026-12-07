@@ -29,7 +29,7 @@ import { avatarEndedFromSessionStatus, type AvatarState, type LivingEvent } from
 import { resolveShopkeeperPersonality } from '@/lib/bargain/experience/personality'
 import type { GestureName } from '@/lib/bargain/experience/character'
 import type { ExpressionState } from '@/lib/bargain/experience/expressions'
-import type { CharacterStyle, ShopkeeperPersonality } from '@/lib/bargain/experience/types'
+import type { AvatarSize, CharacterStyle, ShopkeeperPersonality } from '@/lib/bargain/experience/types'
 import { isV2AvatarVariant } from '@/lib/bargain/experience/v2-shopkeepers'
 import { isVrmAvatarVariant } from '@/lib/bargain/experience/vrm-shopkeepers'
 import { trackExperienceEvent } from '@/lib/bargain/experience/analytics'
@@ -295,6 +295,7 @@ export default function BargainWidget({
   const avatarVariant = experience?.avatarVariant ?? 'morgan'
   const characterStyle = experience?.characterStyle ?? 'signature'
   const essentialMotionOnly = experience?.essentialMotionOnly === true
+  const avatarSize = (experience?.avatarSize ?? 'md') as AvatarSize
   const fireAvatar = useCallback((event: LivingEvent, ctx: FireAvatarContext = {}) => {
     setCharacter((prev) => resolveShopkeeperAnimation(personality, event, { ...prev, ...ctx }))
   }, [personality])
@@ -1852,8 +1853,8 @@ export default function BargainWidget({
                   {t('bargainTitle')}
                 </span>
                 {/* Same renderer/config as desktop, just sized for the mobile header */}
-                <div className="cg-mobile-header-avatar">
-                  {renderHeaderAvatar(64)}
+                <div className="cg-mobile-header-avatar" style={{ width: 74, height: 70 }}>
+                  {renderHeaderAvatar(70)}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}>
                   {!isEmbed && (
@@ -1973,6 +1974,7 @@ export default function BargainWidget({
                 reaction={character.reaction}
                 avatarVariant={avatarVariant}
                 characterStyle={characterStyle}
+                avatarSize={avatarSize}
                 essentialMotionOnly={essentialMotionOnly}
                 name={shopkeeperName}
                 status={t('shopkeeperOnline')}
@@ -2833,12 +2835,12 @@ export default function BargainWidget({
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          width: 64px;
-          height: 64px;
+          width: 74px;
+          height: 70px;
           flex-shrink: 0;
         }
         .cartgain-bargain .cg-header { position: relative; }
-        .cartgain-bargain .cg-mobile-head-row { min-height: 64px; }
+        .cartgain-bargain .cg-mobile-head-row { min-height: 70px; }
 
         /* Reduced motion: kill every animation + transition */
         .cg-reduced-motion *, .cg-reduced-motion [style*="animation"], .cg-reduced-motion .cg-fab { animation: none !important; transition: none !important }
