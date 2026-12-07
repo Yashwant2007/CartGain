@@ -116,13 +116,13 @@ describe('BargainWidget compact chrome', () => {
       .map((node) => node.textContent ?? '')
       .join('\n')
     expect(css).toContain('@container cgwidget (max-width: 520px)')
-    // The shopkeeper is NOT hidden on phones any more - the rail narrows and
-    // the avatar scales down instead of disappearing.
+    // On mobile the side rail is removed so the chat owns the full width; a
+    // compact floating avatar appears near the composer instead.
     expect(css).not.toContain('.cartgain-bargain .cg-conversation-shell > .cg-stage.cg-stage--side { display: none }')
-    expect(css).toContain('.cartgain-bargain .cg-conversation-shell > .cg-stage.cg-stage--side {')
-    expect(css).toContain('width: 150px;')
-    expect(css).toContain('width: 140px;')
-    expect(css).toContain('height: 156px;')
+    expect(css).not.toContain('.cartgain-bargain .cg-conversation-shell > .cg-stage.cg-stage--side { width: 150px; }')
+    expect(css).toContain('.cartgain-bargain .cg-mobile-shopkeeper')
+    expect(css).toContain('width: 48px;')
+    expect(css).toContain('height: 48px;')
     expect(css).not.toContain('transform: scale(.52);')
   })
 

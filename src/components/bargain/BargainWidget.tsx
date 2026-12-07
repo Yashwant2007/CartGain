@@ -1768,28 +1768,28 @@ export default function BargainWidget({
 
           {/* ── Header: product identity + close/minimise ── */}
           <div className="cg-header" style={{
-            padding: '14px 14px 0',
+            padding: isCompact ? '10px 12px 0' : '14px 14px 0',
             borderBottom: '1px solid #eef2f7',
             background: 'linear-gradient(180deg, #ffffff, #fafbff)',
           }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-              {renderHeaderAvatar(40)}
+            <div style={{ display: 'flex', alignItems: 'center', gap: isCompact ? 8 : 10, minWidth: 0 }}>
+              {renderHeaderAvatar(isCompact ? 32 : 40)}
               <div className="cg-header-copy" style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                  <span style={{ fontWeight: 800, fontSize: 15.5, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  <span style={{ fontWeight: 800, fontSize: isCompact ? 14 : 15.5, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flexShrink: 1 }}>
                     {t('bargainTitle')}
                   </span>
                   {personaChip && (
                     <span style={{
-                      fontSize: 10.5, fontWeight: 700, color: '#4f46e5',
+                      fontSize: 10, fontWeight: 700, color: '#4f46e5',
                       background: '#eef2ff', border: '1px solid #e0e7ff',
-                      borderRadius: 999, padding: '1px 8px', whiteSpace: 'nowrap', flexShrink: 0,
+                      borderRadius: 999, padding: '1px 7px', whiteSpace: 'nowrap', flexShrink: 0,
                     }}>
                       {personaChip.label}
                     </span>
                   )}
                 </div>
-                <div className="cg-header-status" style={{ fontSize: 12.5, color: '#64748b', marginTop: 2, display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                <div className="cg-header-status" style={{ fontSize: isCompact ? 11.5 : 12.5, color: '#64748b', marginTop: 2, display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
                   <span style={{ width: 7, height: 7, borderRadius: 4, background: '#34d399', flexShrink: 0, boxShadow: '0 0 0 3px rgba(52,211,153,0.18)' }} />
                   <span style={{ fontWeight: 700, color: '#059669', flexShrink: 0 }}>{t('shopkeeperOnline')}</span>
                   <span style={{ color: '#cbd5e1', flexShrink: 0 }}>·</span>
@@ -1801,25 +1801,25 @@ export default function BargainWidget({
               <span style={{
                 display: 'inline-flex', alignItems: 'center', gap: 4, flexShrink: 0,
                 background: '#eef2ff', color: '#4f46e5', border: '1px solid #e0e7ff',
-                borderRadius: 999, padding: '5px 11px', fontSize: 13, fontWeight: 800, fontVariantNumeric: 'tabular-nums',
+                borderRadius: 999, padding: '4px 10px', fontSize: isCompact ? 11.5 : 13, fontWeight: 800, fontVariantNumeric: 'tabular-nums',
               }}>
-                <Zap size={11} />
+                <Zap size={isCompact ? 10 : 11} />
                 {currencySymbol}{livePrice.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
               </span>
               {!isEmbed && (
-                <button onClick={() => setMinimised(true)} aria-label={t('minimise')} className="cg-icon-btn" style={{ width: 40, height: 40, borderRadius: 11 }}>
-                  <Minimize2 size={16} />
+                <button onClick={() => setMinimised(true)} aria-label={t('minimise')} className="cg-icon-btn" style={{ width: isCompact ? 36 : 40, height: isCompact ? 36 : 40, borderRadius: 11 }}>
+                  <Minimize2 size={isCompact ? 14 : 16} />
                 </button>
               )}
               <button
                 onClick={() => closePanel()}
                 aria-label={t('close')}
                 className="cg-icon-btn"
-                style={{ width: 40, height: 40, borderRadius: 11 }}
+                style={{ width: isCompact ? 36 : 40, height: isCompact ? 36 : 40, borderRadius: 11 }}
                 onMouseEnter={(e) => { e.currentTarget.style.background = '#f1f5f9'; e.currentTarget.style.color = '#334155' }}
                 onMouseLeave={(e) => { e.currentTarget.style.background = '#f8fafc'; e.currentTarget.style.color = '#64748b' }}
               >
-                <X size={17} />
+                <X size={isCompact ? 14 : 17} />
               </button>
             </div>
 
@@ -2755,20 +2755,8 @@ export default function BargainWidget({
         .cartgain-bargain [role="log"]::-webkit-scrollbar-thumb { background: #c7d2fe; border-radius: 999px }
         .cartgain-bargain [role="log"]::-webkit-scrollbar-thumb:hover { background: #a5b4fc }
 
-        /* Mobile shopkeeper avatar: small floating avatar near the composer,
-           positioned at bottom-right of the conversation shell. */
-        .cartgain-bargain .cg-conversation-shell { position: relative }
-        .cartgain-bargain .cg-mobile-shopkeeper {
-          position: absolute;
-          bottom: 90px;
-          right: 12px;
-          z-index: 10;
-          width: 48px;
-          height: 48px;
-        }
-
-        /* Mobile header: prevent overlap of product title, persona chip, and
-           action buttons on narrow screens. */
+        /* Mobile header: compact, no overlaps — title + chip + status + price
+           all fit with proper ellipsis and smaller typography. */
         @media (max-width: 680px), (pointer: coarse) {
           .cartgain-bargain .cg-header {
             padding: 10px 12px 0;
@@ -2776,21 +2764,37 @@ export default function BargainWidget({
           .cartgain-bargain .cg-header > div {
             gap: 8px;
           }
-          .cartgain-bargain .cg-header .cg-header-copy > div:first-child span {
-            font-size: 14.5px;
+          .cartgain-bargain .cg-header .cg-header-copy > div:first-child > span {
+            font-size: 14px;
           }
           .cartgain-bargain .cg-header .cg-header-copy > div:first-child > span {
             font-size: 10px;
             padding: 1px 7px;
           }
           .cartgain-bargain .cg-header .cg-header-status {
-            font-size: 12px;
+            font-size: 11.5px;
             marginTop: 2px;
           }
           .cartgain-bargain .cg-header .cg-header-status > span:first-child {
             width: 6px;
             height: 6px;
           }
+          .cartgain-bargain .cg-header .cg-header-copy > div:first-child span:first-child {
+            font-size: 14px;
+          }
+        }
+
+        /* Mobile shopkeeper avatar: small floating avatar near the composer,
+           positioned at bottom-right of the conversation shell. Desktop keeps
+           the full side-rail avatar unchanged. */
+        .cartgain-bargain .cg-conversation-shell { position: relative }
+        .cartgain-bargain .cg-mobile-shopkeeper {
+          position: absolute;
+          bottom: 94px;
+          right: 12px;
+          z-index: 10;
+          width: 48px;
+          height: 48px;
         }
 
         /* Reduced motion: kill every animation + transition */
@@ -2799,35 +2803,6 @@ export default function BargainWidget({
 
         /* Keyboard-up resilience on coarse pointers: keep composer reachable */
         @media (max-width: 680px), (pointer: coarse) {
-          /* The shopkeeper keeps proper presence on phones - a visible rail with
-             a readable avatar instead of a tiny corner circle, while the
-             conversation owns most of the width and the composer stays
-             reachable above the keyboard. */
-          .cartgain-bargain .cg-conversation-shell > .cg-stage.cg-stage--side {
-            display: flex;
-            width: 150px;
-            min-width: 150px;
-            padding: 8px 0 10px;
-          }
-          .cartgain-bargain .cg-conversation-shell > .cg-stage.cg-stage--side .cg-stage-avatar {
-            width: 140px;
-            height: 156px;
-            align-items: center;
-            justify-content: center;
-            transform: none;
-            margin: 0 auto 6px;
-            overflow: visible;
-          }
-          .cartgain-bargain .cg-conversation-shell > .cg-stage.cg-stage--side .cg-stage-avatar > * {
-            transform: none;
-            transform-origin: top center;
-          }
-          .cartgain-bargain .cg-conversation-shell > .cg-stage.cg-stage--side .cg-stage-name { font-size: 13px; }
-          .cartgain-bargain .cg-conversation-shell > .cg-stage.cg-stage--side .cg-stage-line {
-            font-size: 11px;
-            -webkit-line-clamp: 2;
-          }
-          .cartgain-bargain .cg-conversation-shell > .cg-stage.cg-stage--side .cg-stage-copy { display: none; }
           .cartgain-bargain .cg-fab { left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); width: auto; justify-content: center }
           .cartgain-bargain .cg-panel-fixed {
             left: 0; right: 0; bottom: 0; top: auto;
@@ -2841,7 +2816,7 @@ export default function BargainWidget({
         @media (max-width: 680px) {
           /* dvh already shrinks with the keyboard on modern mobile; the panel
              keeps its constant height (never collapses below the chat while
-             typing) and the composer stays reachable above the keyboard. */
+              typing) and the composer stays reachable above the keyboard. */
           .cartgain-bargain .cg-panel-fixed { height: 96dvh; max-height: 100dvh }
         }
         @supports (padding: max(0px)) {
