@@ -116,14 +116,14 @@ describe('BargainWidget compact chrome', () => {
       .map((node) => node.textContent ?? '')
       .join('\n')
     expect(css).toContain('@container cgwidget (max-width: 520px)')
-    // On mobile the side rail is removed so the chat owns the full width; a
-    // compact floating avatar appears near the composer instead.
+    // On mobile the side rail is removed so the chat owns the full width; the
+    // real desktop avatar is rendered in the header below the action buttons.
     expect(css).not.toContain('.cartgain-bargain .cg-conversation-shell > .cg-stage.cg-stage--side { display: none }')
     expect(css).not.toContain('.cartgain-bargain .cg-conversation-shell > .cg-stage.cg-stage--side { width: 150px; }')
-    expect(css).toContain('.cartgain-bargain .cg-mobile-shopkeeper')
-    expect(css).toContain('width: 48px;')
-    expect(css).toContain('height: 48px;')
-    expect(css).not.toContain('transform: scale(.52);')
+    expect(css).toContain('.cartgain-bargain .cg-mobile-header-avatar')
+    expect(css).toContain('width: 38px;')
+    expect(css).toContain('height: 38px;')
+    expect(css).not.toContain('cg-mobile-shopkeeper')
   })
 
   it('keeps the conversation and composer visible without a suggestion panel', () => {

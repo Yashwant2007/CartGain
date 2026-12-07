@@ -1772,59 +1772,105 @@ export default function BargainWidget({
             borderBottom: '1px solid #eef2f7',
             background: 'linear-gradient(180deg, #ffffff, #fafbff)',
           }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: isCompact ? 8 : 10, minWidth: 0 }}>
-              {renderHeaderAvatar(isCompact ? 32 : 40)}
-              <div className="cg-header-copy" style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                  <span style={{ fontWeight: 800, fontSize: isCompact ? 14 : 15.5, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flexShrink: 1 }}>
+            {/* Desktop: avatar + title on left, price + actions on right */}
+            {!isCompact && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                {renderHeaderAvatar(40)}
+                <div className="cg-header-copy" style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                    <span style={{ fontWeight: 800, fontSize: 15.5, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flexShrink: 1 }}>
+                      {t('bargainTitle')}
+                    </span>
+                    {personaChip && (
+                      <span style={{
+                        fontSize: 10.5, fontWeight: 700, color: '#4f46e5',
+                        background: '#eef2ff', border: '1px solid #e0e7ff',
+                        borderRadius: 999, padding: '1px 8px', whiteSpace: 'nowrap', flexShrink: 0,
+                      }}>
+                        {personaChip.label}
+                      </span>
+                    )}
+                  </div>
+                  <div className="cg-header-status" style={{ fontSize: 12.5, color: '#64748b', marginTop: 2, display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                    <span style={{ width: 7, height: 7, borderRadius: 4, background: '#34d399', flexShrink: 0, boxShadow: '0 0 0 3px rgba(52,211,153,0.18)' }} />
+                    <span style={{ fontWeight: 700, color: '#059669', flexShrink: 0 }}>{t('shopkeeperOnline')}</span>
+                    <span style={{ color: '#cbd5e1', flexShrink: 0 }}>·</span>
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flexShrink: 1 }}>
+                      {productCtx.title || t('thisItem')}
+                    </span>
+                  </div>
+                </div>
+                <span style={{
+                  display: 'inline-flex', alignItems: 'center', gap: 4, flexShrink: 0,
+                  background: '#eef2ff', color: '#4f46e5', border: '1px solid #e0e7ff',
+                  borderRadius: 999, padding: '4px 10px', fontSize: 13, fontWeight: 800, fontVariantNumeric: 'tabular-nums',
+                }}>
+                  <Zap size={11} />
+                  {currencySymbol}{livePrice.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                </span>
+                {!isEmbed && (
+                  <button onClick={() => setMinimised(true)} aria-label={t('minimise')} className="cg-icon-btn" style={{ width: 40, height: 40, borderRadius: 11 }}>
+                    <Minimize2 size={16} />
+                  </button>
+                )}
+                <button
+                  onClick={() => closePanel()}
+                  aria-label={t('close')}
+                  className="cg-icon-btn"
+                  style={{ width: 40, height: 40, borderRadius: 11 }}
+                  onMouseEnter={(e) => { e.currentTarget.style.background = '#f1f5f9'; e.currentTarget.style.color = '#334155' }}
+                  onMouseLeave={(e) => { e.currentTarget.style.background = '#f8fafc'; e.currentTarget.style.color = '#64748b' }}
+                >
+                  <X size={17} />
+                </button>
+              </div>
+            )}
+            {/* Mobile: title left, actions stack right with avatar below them */}
+            {isCompact && (
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', minWidth: 0 }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <span style={{ fontWeight: 800, fontSize: 15, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block' }}>
                     {t('bargainTitle')}
                   </span>
                   {personaChip && (
                     <span style={{
-                      fontSize: 10, fontWeight: 700, color: '#4f46e5',
+                      fontSize: 9.5, fontWeight: 700, color: '#4f46e5',
                       background: '#eef2ff', border: '1px solid #e0e7ff',
                       borderRadius: 999, padding: '1px 7px', whiteSpace: 'nowrap', flexShrink: 0,
+                      display: 'inline-block', marginTop: 2,
                     }}>
                       {personaChip.label}
                     </span>
                   )}
                 </div>
-                <div className="cg-header-status" style={{ fontSize: isCompact ? 11.5 : 12.5, color: '#64748b', marginTop: 2, display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                  <span style={{ width: 7, height: 7, borderRadius: 4, background: '#34d399', flexShrink: 0, boxShadow: '0 0 0 3px rgba(52,211,153,0.18)' }} />
-                  <span style={{ fontWeight: 700, color: '#059669', flexShrink: 0 }}>{t('shopkeeperOnline')}</span>
-                  <span style={{ color: '#cbd5e1', flexShrink: 0 }}>·</span>
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flexShrink: 1 }}>
-                    {productCtx.title || t('thisItem')}
-                  </span>
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    {!isEmbed && (
+                      <button onClick={() => setMinimised(true)} aria-label={t('minimise')} className="cg-icon-btn" style={{ width: 36, height: 36, borderRadius: 11 }}>
+                        <Minimize2 size={14} />
+                      </button>
+                    )}
+                    <button
+                      onClick={() => closePanel()}
+                      aria-label={t('close')}
+                      className="cg-icon-btn"
+                      style={{ width: 36, height: 36, borderRadius: 11 }}
+                      onMouseEnter={(e) => { e.currentTarget.style.background = '#f1f5f9'; e.currentTarget.style.color = '#334155' }}
+                      onMouseLeave={(e) => { e.currentTarget.style.background = '#f8fafc'; e.currentTarget.style.color = '#64748b' }}
+                    >
+                      <X size={17} />
+                    </button>
+                  </div>
+                  {/* Real desktop avatar (same renderer) below the round/action buttons */}
+                  <div className="cg-mobile-header-avatar">
+                    {renderHeaderAvatar(38)}
+                  </div>
                 </div>
               </div>
-              <span style={{
-                display: 'inline-flex', alignItems: 'center', gap: 4, flexShrink: 0,
-                background: '#eef2ff', color: '#4f46e5', border: '1px solid #e0e7ff',
-                borderRadius: 999, padding: '4px 10px', fontSize: isCompact ? 11.5 : 13, fontWeight: 800, fontVariantNumeric: 'tabular-nums',
-              }}>
-                <Zap size={isCompact ? 10 : 11} />
-                {currencySymbol}{livePrice.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
-              </span>
-              {!isEmbed && (
-                <button onClick={() => setMinimised(true)} aria-label={t('minimise')} className="cg-icon-btn" style={{ width: isCompact ? 36 : 40, height: isCompact ? 36 : 40, borderRadius: 11 }}>
-                  <Minimize2 size={isCompact ? 14 : 16} />
-                </button>
-              )}
-              <button
-                onClick={() => closePanel()}
-                aria-label={t('close')}
-                className="cg-icon-btn"
-                style={{ width: isCompact ? 36 : 40, height: isCompact ? 36 : 40, borderRadius: 11 }}
-                onMouseEnter={(e) => { e.currentTarget.style.background = '#f1f5f9'; e.currentTarget.style.color = '#334155' }}
-                onMouseLeave={(e) => { e.currentTarget.style.background = '#f8fafc'; e.currentTarget.style.color = '#64748b' }}
-              >
-                <X size={isCompact ? 14 : 17} />
-              </button>
-            </div>
+            )}
 
             {/* Tabs + status/trust/timer in ONE slim row */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: isCompact ? 6 : 10, paddingBottom: isCompact ? 6 : 0 }}>
               <div style={{ display: 'flex', gap: 2 }}>
                 {([
                   { key: 'chat', label: t('tabChat'), icon: <MessageCircle size={13} /> },
@@ -1839,8 +1885,8 @@ export default function BargainWidget({
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: 5,
-                      padding: '10px 14px',
-                      minHeight: 40,
+                      padding: isCompact ? '8px 10px' : '10px 14px',
+                      minHeight: isCompact ? 34 : 40,
                       background: activeTab === tab.key ? '#eef2ff' : 'transparent',
                       color: activeTab === tab.key ? '#4f46e5' : '#64748b',
                       border: '1px solid transparent',
@@ -1948,7 +1994,7 @@ export default function BargainWidget({
                 flex: 1,
                 overflowY: 'auto',
                 overscrollBehavior: 'contain',
-                padding: isCompact ? '14px 16px 10px' : '16px 18px 14px',
+                padding: isCompact ? '10px 14px 8px' : '16px 18px 14px',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 16,
@@ -2261,27 +2307,8 @@ export default function BargainWidget({
                     </div>
               </StateCard>
             )}
+            </div>
           </div>
-            {/* ── Mobile shopkeeper avatar: small, near the chat so the customer
-                feels the shopkeeper's presence without a side rail stealing
-                chat width on phones. Desktop keeps the side rail unchanged. ── */}
-            {isCompact && avatarEnabled && !unavailable && !limit && (
-              <div className="cg-mobile-shopkeeper">
-                <ShopkeeperAvatar
-                  personality={personality}
-                  expression={character.expression}
-                  state={character.state}
-                  reaction={character.reaction}
-                  gesture={character.gesture}
-                  characterStyle={characterStyle}
-                  motionEnabled={experience?.motionEnabled !== false}
-                  essentialMotionOnly={essentialMotionOnly}
-                  gaze={gaze}
-                  size="sm"
-                />
-              </div>
-            )}
-        </div>
 
           {activeTab === 'chat' && conversationUnread > 0 && (
             <div style={{ display: 'flex', justifyContent: 'center', padding: '6px 12px 2px', background: '#ffffff' }}>
@@ -2759,7 +2786,7 @@ export default function BargainWidget({
            all fit with proper ellipsis and smaller typography. */
         @media (max-width: 680px), (pointer: coarse) {
           .cartgain-bargain .cg-header {
-            padding: 10px 12px 0;
+            padding: 8px 10px 0;
           }
           .cartgain-bargain .cg-header > div {
             gap: 8px;
@@ -2784,18 +2811,18 @@ export default function BargainWidget({
           }
         }
 
-        /* Mobile shopkeeper avatar: small floating avatar near the composer,
-           positioned at bottom-right of the conversation shell. Desktop keeps
-           the full side-rail avatar unchanged. */
-        .cartgain-bargain .cg-conversation-shell { position: relative }
-        .cartgain-bargain .cg-mobile-shopkeeper {
-          position: absolute;
-          bottom: 94px;
-          right: 12px;
-          z-index: 10;
-          width: 48px;
-          height: 48px;
+        /* Mobile: real desktop shopkeeper avatar sits in the header below the
+           action buttons (top-right). Desktop side rail is unchanged. */
+        .cartgain-bargain .cg-mobile-header-avatar {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 38px;
+          height: 38px;
+          flex-shrink: 0;
+          margin-top: 2px;
         }
+        .cartgain-bargain .cg-header { position: relative; }
 
         /* Reduced motion: kill every animation + transition */
         .cg-reduced-motion *, .cg-reduced-motion [style*="animation"], .cg-reduced-motion .cg-fab { animation: none !important; transition: none !important }
