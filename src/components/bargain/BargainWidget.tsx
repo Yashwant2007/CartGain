@@ -67,6 +67,7 @@ import {
   REQUEST_TIMEOUT_MS,
   THINKING_DELAY_MS,
   TICK_MS,
+  useCompactChatLayout,
   useConversationAutoScroll,
   useVisualViewportMetrics,
   wait,
@@ -504,6 +505,7 @@ export default function BargainWidget({
   const thinking = loading && decision !== 'accept'
   const thinkingVisible = thinking && showThinking
   const viewport = useVisualViewportMetrics()
+  const isCompact = useCompactChatLayout()
   const {
     unread: conversationUnread,
     handleScroll: handleConversationScroll,
@@ -1765,14 +1767,14 @@ export default function BargainWidget({
           <div style={{ height: 3, flexShrink: 0, background: 'linear-gradient(90deg, #a5b4fc, #6366f1 45%, #818cf8)' }} />
 
           {/* ── Header: product identity + close/minimise ── */}
-          <div style={{
+          <div className="cg-header" style={{
             padding: '14px 14px 0',
             borderBottom: '1px solid #eef2f7',
             background: 'linear-gradient(180deg, #ffffff, #fafbff)',
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
               {renderHeaderAvatar(40)}
-              <div style={{ flex: 1, minWidth: 0 }}>
+              <div className="cg-header-copy" style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
                   <span style={{ fontWeight: 800, fontSize: 15.5, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {t('bargainTitle')}
@@ -1787,7 +1789,7 @@ export default function BargainWidget({
                     </span>
                   )}
                 </div>
-                <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 2, display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                <div className="cg-header-status" style={{ fontSize: 12.5, color: '#64748b', marginTop: 2, display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
                   <span style={{ width: 7, height: 7, borderRadius: 4, background: '#34d399', flexShrink: 0, boxShadow: '0 0 0 3px rgba(52,211,153,0.18)' }} />
                   <span style={{ fontWeight: 700, color: '#059669', flexShrink: 0 }}>{t('shopkeeperOnline')}</span>
                   <span style={{ color: '#cbd5e1', flexShrink: 0 }}>·</span>
@@ -1899,11 +1901,12 @@ export default function BargainWidget({
           {/* ── Today's goal: real server progress (public projection) ── */}
           <GoalStrip goal={goal} currencySymbol={currencySymbol} t={t} />
 
-          {/* ── Conversation shell: the shopkeeper stands beside the chat so
-              the message list keeps the full panel height instead of spending
-              ~204px on a top banner. The composer stays full-width below. ── */}
-          <div className="cg-conversation-shell" style={{ display: 'flex', flex: 1, minHeight: 0 }}>
-            {avatarEnabled && !unavailable && !limit && (
+          {/* ── Conversation shell ── */}
+          <div className="cg-conversation-shell" style={{ display: 'flex', flex: 1, minHeight: 0, position: 'relative' }}>
+            {/* Desktop: shopkeeper stands beside the chat in a side rail.
+                Mobile: side rail removed so the chat owns the full width;
+                a compact avatar appears near the composer instead. */}
+            {!isCompact && avatarEnabled && !unavailable && !limit && (
               <ShopkeeperStage
                 side
                 personality={personality}
@@ -1945,7 +1948,7 @@ export default function BargainWidget({
                 flex: 1,
                 overflowY: 'auto',
                 overscrollBehavior: 'contain',
-                padding: '16px 18px 14px',
+                padding: isCompact ? '14px 16px 10px' : '16px 18px 14px',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 16,
@@ -2256,10 +2259,29 @@ export default function BargainWidget({
                         <button type="button" className="cg-btn cg-btn-ghost" onClick={() => setError(null)}>{t('dismiss')}</button>
                       )}
                     </div>
-                  </StateCard>
-                )}
-            </div>
+              </StateCard>
+            )}
           </div>
+            {/* ── Mobile shopkeeper avatar: small, near the chat so the customer
+                feels the shopkeeper's presence without a side rail stealing
+                chat width on phones. Desktop keeps the side rail unchanged. ── */}
+            {isCompact && avatarEnabled && !unavailable && !limit && (
+              <div className="cg-mobile-shopkeeper">
+                <ShopkeeperAvatar
+                  personality={personality}
+                  expression={character.expression}
+                  state={character.state}
+                  reaction={character.reaction}
+                  gesture={character.gesture}
+                  characterStyle={characterStyle}
+                  motionEnabled={experience?.motionEnabled !== false}
+                  essentialMotionOnly={essentialMotionOnly}
+                  gaze={gaze}
+                  size="sm"
+                />
+              </div>
+            )}
+        </div>
 
           {activeTab === 'chat' && conversationUnread > 0 && (
             <div style={{ display: 'flex', justifyContent: 'center', padding: '6px 12px 2px', background: '#ffffff' }}>
@@ -2732,6 +2754,44 @@ export default function BargainWidget({
         .cartgain-bargain [role="log"]::-webkit-scrollbar-track { background: transparent }
         .cartgain-bargain [role="log"]::-webkit-scrollbar-thumb { background: #c7d2fe; border-radius: 999px }
         .cartgain-bargain [role="log"]::-webkit-scrollbar-thumb:hover { background: #a5b4fc }
+
+        /* Mobile shopkeeper avatar: small floating avatar near the composer,
+           positioned at bottom-right of the conversation shell. */
+        .cartgain-bargain .cg-conversation-shell { position: relative }
+        .cartgain-bargain .cg-mobile-shopkeeper {
+          position: absolute;
+          bottom: 90px;
+          right: 12px;
+          z-index: 10;
+          width: 48px;
+          height: 48px;
+        }
+
+        /* Mobile header: prevent overlap of product title, persona chip, and
+           action buttons on narrow screens. */
+        @media (max-width: 680px), (pointer: coarse) {
+          .cartgain-bargain .cg-header {
+            padding: 10px 12px 0;
+          }
+          .cartgain-bargain .cg-header > div {
+            gap: 8px;
+          }
+          .cartgain-bargain .cg-header .cg-header-copy > div:first-child span {
+            font-size: 14.5px;
+          }
+          .cartgain-bargain .cg-header .cg-header-copy > div:first-child > span {
+            font-size: 10px;
+            padding: 1px 7px;
+          }
+          .cartgain-bargain .cg-header .cg-header-status {
+            font-size: 12px;
+            marginTop: 2px;
+          }
+          .cartgain-bargain .cg-header .cg-header-status > span:first-child {
+            width: 6px;
+            height: 6px;
+          }
+        }
 
         /* Reduced motion: kill every animation + transition */
         .cg-reduced-motion *, .cg-reduced-motion [style*="animation"], .cg-reduced-motion .cg-fab { animation: none !important; transition: none !important }
