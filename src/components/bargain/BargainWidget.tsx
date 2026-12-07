@@ -1847,13 +1847,13 @@ export default function BargainWidget({
             )}
             {/* Mobile: one clean row — title left, larger real avatar centred, actions right */}
             {isCompact && (
-              <div className="cg-mobile-head-row" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto minmax(0,1fr)', alignItems: 'center', gap: 8, width: '100%', minWidth: 0 }}>
+              <div className="cg-mobile-head-row" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto minmax(0,1fr)', alignItems: 'center', gap: 4, width: '100%', minWidth: 0 }}>
                 <span style={{ fontWeight: 800, fontSize: 14.5, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>
                   {t('bargainTitle')}
                 </span>
                 {/* Same renderer/config as desktop, just sized for the mobile header */}
                 <div className="cg-mobile-header-avatar">
-                  {renderHeaderAvatar(52)}
+                  {renderHeaderAvatar(64)}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}>
                   {!isEmbed && (
@@ -2833,12 +2833,12 @@ export default function BargainWidget({
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          width: 52px;
-          height: 52px;
+          width: 64px;
+          height: 64px;
           flex-shrink: 0;
         }
         .cartgain-bargain .cg-header { position: relative; }
-        .cartgain-bargain .cg-mobile-head-row { min-height: 52px; }
+        .cartgain-bargain .cg-mobile-head-row { min-height: 64px; }
 
         /* Reduced motion: kill every animation + transition */
         .cg-reduced-motion *, .cg-reduced-motion [style*="animation"], .cg-reduced-motion .cg-fab { animation: none !important; transition: none !important }
