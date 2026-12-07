@@ -121,9 +121,22 @@ describe('BargainWidget compact chrome', () => {
     expect(css).not.toContain('.cartgain-bargain .cg-conversation-shell > .cg-stage.cg-stage--side { display: none }')
     expect(css).not.toContain('.cartgain-bargain .cg-conversation-shell > .cg-stage.cg-stage--side { width: 150px; }')
     expect(css).toContain('.cartgain-bargain .cg-mobile-header-avatar')
-    expect(css).toContain('width: 38px;')
-    expect(css).toContain('height: 38px;')
+    expect(css).toContain('width: 52px;')
+    expect(css).toContain('height: 52px;')
+    expect(css).toContain('.cartgain-bargain .cg-mobile-head-row')
+    expect(css).toContain('--cg-kb-inset')
+    expect(css).toContain('translateY(calc(-1 * var(--cg-kb-inset, 0px)))')
+    expect(css).toContain('.cartgain-bargain.cg-keyboard-open .cg-composer-prompt')
+    expect(css).toContain('.cartgain-bargain.cg-keyboard-open .cg-composer-helper')
     expect(css).not.toContain('cg-mobile-shopkeeper')
+  })
+
+  it('centres a larger real avatar in the mobile header and lifts the panel above the keyboard', () => {
+    const widget = readFileSync(join(process.cwd(), 'src', 'components', 'bargain', 'BargainWidget.tsx'), 'utf8')
+    expect(widget).toContain("gridTemplateColumns: 'minmax(0,1fr) auto minmax(0,1fr)'")
+    expect(widget).toContain('renderHeaderAvatar(52)')
+    expect(widget).toContain("root.style.setProperty('--cg-kb-inset'")
+    expect(widget).toContain('log.scrollTop = log.scrollHeight')
   })
 
   it('keeps the conversation and composer visible without a suggestion panel', () => {

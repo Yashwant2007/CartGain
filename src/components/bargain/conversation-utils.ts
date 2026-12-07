@@ -96,19 +96,27 @@ export function useCompactChatLayout(): boolean {
 export type VisualViewportMetrics = {
   height: number | null
   keyboardOpen: boolean
+  inset: number
 }
 
 export function useVisualViewportMetrics(): VisualViewportMetrics {
-  const [metrics, setMetrics] = useState<VisualViewportMetrics>({ height: null, keyboardOpen: false })
+  const [metrics, setMetrics] = useState<VisualViewportMetrics>({ height: null, keyboardOpen: false, inset: 0 })
   useEffect(() => {
     const viewport = typeof window === 'undefined' ? null : window.visualViewport
     if (!viewport) return
     const update = () => {
       const height = Math.round(viewport.height)
-      setMetrics({
+      const keyboardHeight = window.innerHeight - viewport.height
+      const next: VisualViewportMetrics = {
         height,
-        keyboardOpen: window.innerHeight - viewport.height > 120,
-      })
+        keyboardOpen: keyboardHeight > 120,
+        inset: Math.max(0, Math.round(keyboardHeight - viewport.offsetTop)),
+      }
+      setMetrics((prev) =>
+        prev.height === next.height && prev.keyboardOpen === next.keyboardOpen && prev.inset === next.inset
+          ? prev
+          : next,
+      )
     }
     update()
     viewport.addEventListener?.('resize', update)

@@ -774,12 +774,25 @@ export default function BargainWidget({
     if (!root) return
     if (viewport.height != null) root.style.setProperty('--cg-visible-height', `${viewport.height}px`)
     else root.style.removeProperty('--cg-visible-height')
+    root.style.setProperty('--cg-kb-inset', `${viewport.keyboardOpen ? viewport.inset : 0}px`)
     root.classList.toggle('cg-keyboard-open', viewport.keyboardOpen)
     return () => {
       root.style.removeProperty('--cg-visible-height')
+      root.style.removeProperty('--cg-kb-inset')
       root.classList.remove('cg-keyboard-open')
     }
-  }, [viewport.height, viewport.keyboardOpen])
+  }, [viewport.height, viewport.keyboardOpen, viewport.inset])
+
+  // When the keyboard opens, keep the newest reply in view instead of letting
+  // the input push the transcript above the visible area.
+  useEffect(() => {
+    if (!viewport.keyboardOpen) return
+    const frame = window.requestAnimationFrame(() => {
+      const log = scrollRef.current
+      if (log) log.scrollTop = log.scrollHeight
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [viewport.keyboardOpen])
 
   // Embedded mode: keep the parent Shopify iframe sized to OUR widget (not the
   // whole document) so the frame hugs the panel exactly, never 900px of page.
@@ -1768,7 +1781,7 @@ export default function BargainWidget({
 
           {/* ── Header: product identity + close/minimise ── */}
           <div className="cg-header" style={{
-            padding: isCompact ? '10px 12px 0' : '14px 14px 0',
+            padding: isCompact ? '7px 12px 0' : '14px 14px 0',
             borderBottom: '1px solid #eef2f7',
             background: 'linear-gradient(180deg, #ffffff, #fafbff)',
           }}>
@@ -1825,52 +1838,38 @@ export default function BargainWidget({
                 </button>
               </div>
             )}
-            {/* Mobile: title left, actions stack right with avatar below them */}
+            {/* Mobile: one clean row — title left, larger real avatar centred, actions right */}
             {isCompact && (
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', minWidth: 0 }}>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <span style={{ fontWeight: 800, fontSize: 15, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block' }}>
-                    {t('bargainTitle')}
-                  </span>
-                  {personaChip && (
-                    <span style={{
-                      fontSize: 9.5, fontWeight: 700, color: '#4f46e5',
-                      background: '#eef2ff', border: '1px solid #e0e7ff',
-                      borderRadius: 999, padding: '1px 7px', whiteSpace: 'nowrap', flexShrink: 0,
-                      display: 'inline-block', marginTop: 2,
-                    }}>
-                      {personaChip.label}
-                    </span>
-                  )}
+              <div className="cg-mobile-head-row" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto minmax(0,1fr)', alignItems: 'center', gap: 8, width: '100%', minWidth: 0 }}>
+                <span style={{ fontWeight: 800, fontSize: 14.5, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>
+                  {t('bargainTitle')}
+                </span>
+                {/* Same renderer/config as desktop, just sized for the mobile header */}
+                <div className="cg-mobile-header-avatar">
+                  {renderHeaderAvatar(52)}
                 </div>
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    {!isEmbed && (
-                      <button onClick={() => setMinimised(true)} aria-label={t('minimise')} className="cg-icon-btn" style={{ width: 36, height: 36, borderRadius: 11 }}>
-                        <Minimize2 size={14} />
-                      </button>
-                    )}
-                    <button
-                      onClick={() => closePanel()}
-                      aria-label={t('close')}
-                      className="cg-icon-btn"
-                      style={{ width: 36, height: 36, borderRadius: 11 }}
-                      onMouseEnter={(e) => { e.currentTarget.style.background = '#f1f5f9'; e.currentTarget.style.color = '#334155' }}
-                      onMouseLeave={(e) => { e.currentTarget.style.background = '#f8fafc'; e.currentTarget.style.color = '#64748b' }}
-                    >
-                      <X size={17} />
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}>
+                  {!isEmbed && (
+                    <button onClick={() => setMinimised(true)} aria-label={t('minimise')} className="cg-icon-btn" style={{ width: 32, height: 32, borderRadius: 10 }}>
+                      <Minimize2 size={14} />
                     </button>
-                  </div>
-                  {/* Real desktop avatar (same renderer) below the round/action buttons */}
-                  <div className="cg-mobile-header-avatar">
-                    {renderHeaderAvatar(38)}
-                  </div>
+                  )}
+                  <button
+                    onClick={() => closePanel()}
+                    aria-label={t('close')}
+                    className="cg-icon-btn"
+                    style={{ width: 32, height: 32, borderRadius: 10 }}
+                    onMouseEnter={(e) => { e.currentTarget.style.background = '#f1f5f9'; e.currentTarget.style.color = '#334155' }}
+                    onMouseLeave={(e) => { e.currentTarget.style.background = '#f8fafc'; e.currentTarget.style.color = '#64748b' }}
+                  >
+                    <X size={16} />
+                  </button>
                 </div>
               </div>
             )}
 
             {/* Tabs + status/trust/timer in ONE slim row */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: isCompact ? 6 : 10, paddingBottom: isCompact ? 6 : 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: isCompact ? 2 : 10, paddingBottom: isCompact ? 4 : 0 }}>
               <div style={{ display: 'flex', gap: 2 }}>
                 {([
                   { key: 'chat', label: t('tabChat'), icon: <MessageCircle size={13} /> },
@@ -1885,8 +1884,8 @@ export default function BargainWidget({
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: 5,
-                      padding: isCompact ? '8px 10px' : '10px 14px',
-                      minHeight: isCompact ? 34 : 40,
+                      padding: isCompact ? '6px 9px' : '10px 14px',
+                      minHeight: isCompact ? 32 : 40,
                       background: activeTab === tab.key ? '#eef2ff' : 'transparent',
                       color: activeTab === tab.key ? '#4f46e5' : '#64748b',
                       border: '1px solid transparent',
@@ -1994,10 +1993,10 @@ export default function BargainWidget({
                 flex: 1,
                 overflowY: 'auto',
                 overscrollBehavior: 'contain',
-                padding: isCompact ? '10px 14px 8px' : '16px 18px 14px',
+                padding: isCompact ? '8px 12px 6px' : '16px 18px 14px',
                 display: 'flex',
                 flexDirection: 'column',
-                gap: 16,
+                gap: isCompact ? 12 : 16,
                 background: '#ffffff',
                 minWidth: 0,
                 minHeight: 0,
@@ -2406,12 +2405,12 @@ export default function BargainWidget({
               )}
 
               <div style={{
-                padding: '10px 14px 12px',
+                padding: isCompact ? '6px 10px 8px' : '10px 14px 12px',
                 background: '#ffffff',
                 borderTop: '1px solid #eef2f7',
                 display: 'flex',
                 flexDirection: 'column',
-                gap: 6,
+                gap: isCompact ? 4 : 6,
               }}>
                 {/* Message / offer composer — one calm, roomy control. Free text
                     is a real chat message; a number anywhere in it is treated
@@ -2437,10 +2436,10 @@ export default function BargainWidget({
                   display: 'flex',
                   alignItems: 'center',
                   gap: 6,
-                  borderRadius: 24,
+                  borderRadius: isCompact ? 20 : 24,
                   border: '1px solid #dbe3ee',
                   background: 'linear-gradient(180deg, #ffffff 0%, #f8fafc 100%)',
-                  padding: '6px 6px 6px 18px',
+                  padding: isCompact ? '4px 4px 4px 14px' : '6px 6px 6px 18px',
                   boxShadow: '0 6px 20px rgba(15,23,42,0.08)',
                   transition: 'border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease',
                   opacity: sessionEnded ? 0.55 : 1,
@@ -2486,7 +2485,7 @@ export default function BargainWidget({
                       flex: 1,
                       minWidth: 0,
                       width: 0,
-                      padding: '12px 4px',
+                      padding: isCompact ? '8px 4px' : '12px 4px',
                       border: 'none',
                       background: 'transparent',
                       color: '#0f172a',
@@ -2494,7 +2493,7 @@ export default function BargainWidget({
                       fontWeight: 500,
                       lineHeight: 1.35,
                       outline: 'none',
-                      minHeight: 54,
+                      minHeight: isCompact ? 40 : 54,
                     }}
                   />
                   <button
@@ -2628,7 +2627,12 @@ export default function BargainWidget({
         .cartgain-bargain .cg-conversation-shell { min-height: 0; overflow: hidden }
         .cartgain-bargain .cg-conversation-shell > :not(.cg-chat-log) { flex-shrink: 0 }
         .cartgain-bargain .cg-chat-log { flex: 1 1 auto; min-height: 0; overscroll-behavior: contain; background: linear-gradient(180deg, #f8fafc 0%, #ffffff 18%, #ffffff 100%); }
-        .cartgain-bargain.cg-keyboard-open .cg-panel-fixed { height: var(--cg-visible-height, 96dvh); max-height: var(--cg-visible-height, 96dvh) }
+        .cartgain-bargain.cg-keyboard-open .cg-panel-fixed {
+          height: var(--cg-visible-height, 96dvh);
+          max-height: var(--cg-visible-height, 96dvh);
+          transform: translateY(calc(-1 * var(--cg-kb-inset, 0px)));
+          transition: none;
+        }
         .cartgain-bargain .cg-product-strip { padding: 9px 14px 0; flex-shrink: 0 }
         .cartgain-bargain .cg-composer-helper { color: var(--cg-muted); letter-spacing: 0.01em }
         .cartgain-bargain .cg-composer-prompt { display: flex; align-items: center; gap: 8px; min-height: 32px }
@@ -2640,8 +2644,11 @@ export default function BargainWidget({
             @media (max-width: 520px) {
               .cartgain-bargain .cg-conversation-shell > .cg-stage.cg-stage--side { min-width: 120px; }
             }
+            .cartgain-bargain .cg-composer-prompt { min-height: 28px }
             .cartgain-bargain .cg-composer-prompt > span { display: none }
-            .cartgain-bargain .cg-name-price-btn { width: 100%; min-height: 38px; justify-content: center }
+            .cartgain-bargain .cg-name-price-btn { width: 100%; min-height: 32px; justify-content: center; font-size: 11.5px }
+            .cartgain-bargain .cg-composer .cg-btn-send--inline { height: 38px; padding: 0 12px; border-radius: 10px }
+            .cartgain-bargain .cg-composer .cg-send-label { display: none }
           }
         .cartgain-bargain ::-webkit-scrollbar { width: 6px }
         .cartgain-bargain ::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 3px }
@@ -2811,18 +2818,18 @@ export default function BargainWidget({
           }
         }
 
-        /* Mobile: real desktop shopkeeper avatar sits in the header below the
-           action buttons (top-right). Desktop side rail is unchanged. */
+        /* Mobile: same real shopkeeper as desktop, enlarged and centred in the
+           top row between the title and the action buttons. Desktop unchanged. */
         .cartgain-bargain .cg-mobile-header-avatar {
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          width: 38px;
-          height: 38px;
+          width: 52px;
+          height: 52px;
           flex-shrink: 0;
-          margin-top: 2px;
         }
         .cartgain-bargain .cg-header { position: relative; }
+        .cartgain-bargain .cg-mobile-head-row { min-height: 52px; }
 
         /* Reduced motion: kill every animation + transition */
         .cg-reduced-motion *, .cg-reduced-motion [style*="animation"], .cg-reduced-motion .cg-fab { animation: none !important; transition: none !important }
@@ -2845,6 +2852,13 @@ export default function BargainWidget({
              keeps its constant height (never collapses below the chat while
               typing) and the composer stays reachable above the keyboard. */
           .cartgain-bargain .cg-panel-fixed { height: 96dvh; max-height: 100dvh }
+          /* iOS keeps the layout viewport height when the keyboard opens, so a
+             fixed bottom panel hides behind it. Lift by the visual-viewport
+             inset and drop the non-essential composer rows: the shopper can
+             read the newest reply and type in the same visible area. */
+          .cartgain-bargain.cg-keyboard-open .cg-composer-prompt,
+          .cartgain-bargain.cg-keyboard-open .cg-composer-helper { display: none }
+          .cartgain-bargain.cg-keyboard-open .cg-chat-log { padding-top: 6px; gap: 10px }
         }
         @supports (padding: max(0px)) {
           .cartgain-bargain .cg-panel-fixed, .cartgain-bargain .cg-panel-mini { padding-bottom: env(safe-area-inset-bottom) }

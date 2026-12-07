@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 import { act, renderHook } from '@testing-library/react'
-import { createConversationId, useConversationAutoScroll } from '../conversation-utils'
+import { createConversationId, useConversationAutoScroll, useVisualViewportMetrics } from '../conversation-utils'
 
 beforeAll(() => {
   Object.defineProperty(window, 'requestAnimationFrame', {
@@ -35,6 +35,32 @@ describe('createConversationId', () => {
     expect(a).toMatch(/^c-/)
     expect(b).toMatch(/^c-/)
     expect(a).not.toBe(b)
+  })
+})
+
+describe('useVisualViewportMetrics', () => {
+  const originalInnerHeight = window.innerHeight
+  afterEach(() => {
+    Object.defineProperty(window, 'innerHeight', { configurable: true, writable: true, value: originalInnerHeight })
+    Object.defineProperty(window, 'visualViewport', { configurable: true, writable: true, value: undefined })
+  })
+
+  it('reports the keyboard inset after subtracting the visual viewport offset', () => {
+    Object.defineProperty(window, 'innerHeight', { configurable: true, writable: true, value: 800 })
+    Object.defineProperty(window, 'visualViewport', {
+      configurable: true,
+      writable: true,
+      value: {
+        height: 500,
+        offsetTop: 60,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      },
+    })
+    const { result } = renderHook(() => useVisualViewportMetrics())
+    expect(result.current.height).toBe(500)
+    expect(result.current.keyboardOpen).toBe(true)
+    expect(result.current.inset).toBe(240)
   })
 })
 
