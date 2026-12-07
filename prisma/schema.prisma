@@ -184,6 +184,7 @@ model Store {
   platformProducts           PlatformProduct[]
   platformOrders             PlatformOrder[]
   webhookDeliveries          WebhookDelivery[]
+  customerProductReminders   CustomerProductReminder[]
 
   @@unique([userId, domain])
   @@index([userId])
@@ -1784,6 +1785,7 @@ model CustomerIdentity {
   updatedAt             DateTime  @updatedAt
 
   store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  customerProductReminders CustomerProductReminder[]
 
   @@unique([storeId, shopifyCustomerId])
   @@unique([storeId, platform, externalCustomerId])
@@ -1844,6 +1846,31 @@ model RecoveryReminder {
   @@index([storeId, status, scheduledFor])
   @@index([journeyId])
   @@index([providerId])
+}
+
+// ── Per-customer per-product reminder cooldown ────────────────────────────────
+// Prevents the same shopper from being bombarded with recovery reminders every
+// time they abandon the same product. One row per (store, customer, product).
+// Tracks when the last reminder was sent and whether the customer is in a
+// cooling-off suppression window after repeated abandonments without purchase.
+// Reset (cooldown cleared) when the customer purchases the product.
+model CustomerProductReminder {
+  id                    String   @id @default(cuid())
+  storeId               String
+  customerIdentityId    String
+  productId             String
+  lastReminderSentAt    DateTime?
+  reminderCount         Int      @default(0)
+  suppressedUntil       DateTime?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  store     Store          @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  identity  CustomerIdentity @relation(fields: [customerIdentityId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, customerIdentityId, productId])
+  @@index([storeId, suppressedUntil])
+  @@index([customerIdentityId, productId])
 }
 
 // ── Generic platform connector (additive to Shopify) ────────────────────────

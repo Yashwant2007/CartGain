@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client'
 import prisma from '@/lib/db'
 import { cancelPendingRecoveryForCart } from '@/lib/recovery/recipients'
+import { resetReminderCooldown } from '@/lib/recovery/reminder-cooldown'
 import type { WebhookEvent } from './schemas'
 import { mergeCartItems, normalizeCartEvent, normalizeCustomer, normalizeOrderEvent } from './normalize'
 import {
@@ -378,6 +379,30 @@ async function upsertOrder(event: WebhookEvent, ctx: Context) {
       await attributeWooRecoveryOrder(attributionStore, order, convertedCartId).catch((err) => {
         console.error('[WOO_RECOVERY_ATTRIBUTE]', err)
       })
+    }
+
+    // A purchase clears the reminder cooldown for each purchased product so
+    // the customer can receive reminders again for future abandonments.
+    const cooldownIdentity = await prisma.customerIdentity.findFirst({
+      where: {
+        storeId: ctx.store.id,
+        platform: 'woocommerce',
+        OR: [
+          order.externalCustomerId ? { externalCustomerId: order.externalCustomerId } : {},
+          order.customerEmail ? { email: order.customerEmail } : {},
+          order.customerPhone ? { phone: order.customerPhone } : {},
+        ].filter((entry) => Object.keys(entry).length > 0),
+      },
+      select: { id: true },
+    })
+    if (cooldownIdentity && Array.isArray(order.items)) {
+      await Promise.all(
+        order.items
+          .filter((item: any) => item?.productId)
+          .map((item: any) =>
+            resetReminderCooldown(ctx.store.id, cooldownIdentity.id, String(item.productId)).catch(() => {}),
+          ),
+      )
     }
   }
   if (event.type === 'order_cancelled' || event.type === 'order_refunded') {

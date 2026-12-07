@@ -11,6 +11,7 @@ import { DEFAULT_VOICE } from '@/lib/conversation/voice'
 import { composeRecoveryMessage, singleLineMessage, stripLeadingGreeting } from '@/lib/conversation/recovery'
 import { trustedFirstName } from '@/lib/conversation/facts'
 import { buildRecoveryOfferLine } from '@/lib/recovery/offer-line'
+import { checkReminderCooldown, recordReminderSent } from '@/lib/recovery/reminder-cooldown'
 import { buildRecoveryLink, isSafeDiscountCode, type RecoveryLinkKind } from '@/lib/recovery/links'
 import { getRecoveryShortLink } from '@/lib/recovery/short-links'
 import { currencySymbolFor } from '@/lib/bargain/i18n'
@@ -283,6 +284,27 @@ export async function processRecoveryJourneys(limit = 50) {
       const productVariantId = typeof meta.variantId === 'string' && meta.variantId.trim()
         ? meta.variantId.trim()
         : null
+
+      // ── Per-customer per-product reminder cooldown ─────────────────────
+      // Prevents the same shopper from being reminded about the same product
+      // too frequently. If a reminder was already sent within the cooldown
+      // window, or the customer is in cooling-off suppression, skip this
+      // journey entirely (both channels).
+      if (identity && productId) {
+        const cooldown = await checkReminderCooldown(store.id, identity.id, productId)
+        if (!cooldown.allowed) {
+          await prisma.recoveryJourney.update({
+            where: { id: journey.id },
+            data: {
+              status: 'SUPPRESSED',
+              reasonCode: cooldown.reason ?? 'cooldown',
+              lastProcessedAt: new Date(),
+            },
+          })
+          suppressed++
+          continue
+        }
+      }
       const productPrice = Number(meta.productPrice ?? meta.price)
       const fallbackCartUrl = `${storefrontBase(store)}/cart`
       const firstName = trustedFirstName(identity?.name) ||
@@ -471,6 +493,9 @@ export async function processRecoveryJourneys(limit = 50) {
                     providerId: result.messageId || null,
                   },
                 })
+                if (identity && productId) {
+                  await recordReminderSent(store.id, identity.id, productId).catch(() => {})
+                }
               }
             }
           }
@@ -551,6 +576,9 @@ export async function processRecoveryJourneys(limit = 50) {
                 providerId: result.messageId || null,
               },
             })
+            if (identity && productId) {
+              await recordReminderSent(store.id, identity.id, productId).catch(() => {})
+            }
           }
         } catch (e) {
           console.warn('journey email send failed')

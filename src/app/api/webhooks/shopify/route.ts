@@ -24,11 +24,11 @@ import { attributeBargainGoal, netBargainGoalRefund } from '@/lib/bargain/goals'
 import { recordLearningRefund } from '@/lib/bargain/learning/outcomes'
 import { attributeBargainPurchase, rememberConfirmedOrder, netBargainPurchaseRefund } from '@/lib/bargain/purchase'
 import { findQuoteByDiscountCode, redeemQuote } from '@/lib/bargain/quote'
-import {
-  reconcileShopifySubscription,
+import { reconcileShopifySubscription,
   downgradeSubscriptionToFree,
   subscriptionWebhookMatchesLocal,
 } from '@/lib/shopify-billing/service'
+import { resetReminderCooldown } from '@/lib/recovery/reminder-cooldown'
 import { mapShopifyStatus } from '@/lib/shopify-billing/subscriptions'
 import { appliedPlanChangeData, clearPendingChangeData } from '@/lib/shopify-billing/plan-change'
 import { annualCommitmentEndFrom } from '@/lib/shopify-billing/plans'
@@ -792,6 +792,18 @@ async function processOrderCreate(data: any, store: any, domain: string) {
     console.error(`Recipient registry sync failed for order ${data.id}:`, err?.message || err)
     return null
   })
+
+  // A purchase clears the reminder cooldown for each purchased product so the
+  // customer can receive reminders again for future abandonments.
+  if (orderIdentity?.id && Array.isArray(data.line_items)) {
+    await Promise.all(
+      data.line_items
+        .filter((item: any) => item?.product_id)
+        .map((item: any) =>
+          resetReminderCooldown(store.id, orderIdentity.id, String(item.product_id)).catch(() => {}),
+        ),
+    )
+  }
 
   // A purchase ends every queued product-interest reminder, even when the
   // matching Cart row was already cleaned up and the code below returns early.
