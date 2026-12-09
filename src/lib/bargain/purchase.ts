@@ -312,7 +312,13 @@ export async function attributeBargainPurchase(params: PurchaseAttribution): Pro
   })
   if (!session) return false
 
-  const base = round2(session.finalPrice ?? session.originalPrice)
+  // Use the ACTUAL net order amount (orderAmount) as the authoritative
+  // recovered value, not the session's negotiated final price. The shopper may
+  // have added items, changed quantity, or shipping may apply — the order total
+  // is what the merchant actually collects. purchaseGrossValue seeds refund
+  // netting, so it must be the real collected amount too.
+  const actualNet = round2(Number.isFinite(orderAmount) ? orderAmount : 0)
+  const actualGross = Math.max(actualNet, round2(session.finalPrice ?? session.originalPrice))
 
   let credited = false
   try {
@@ -323,8 +329,8 @@ export async function attributeBargainPurchase(params: PurchaseAttribution): Pro
           status: SESSION_STATUS.PURCHASED,
           purchasedAt: new Date(),
           purchasedOrderId: shopifyOrderId,
-          purchaseValue: base,
-          purchaseGrossValue: base,
+          purchaseValue: actualNet,
+          purchaseGrossValue: actualGross,
           purchaseRefundedAmount: 0,
           purchaseRefundStatus: null,
         },
@@ -335,8 +341,8 @@ export async function attributeBargainPurchase(params: PurchaseAttribution): Pro
       const today = new Date(new Date().toDateString())
       await tx.analytics.upsert({
         where: { userId_date: { userId: store.userId, date: today } },
-        update: { bargainPurchases: { increment: 1 }, bargainRevenue: { increment: base } },
-        create: { userId: store.userId, date: today, bargainPurchases: 1, bargainRevenue: base },
+        update: { bargainPurchases: { increment: 1 }, bargainRevenue: { increment: actualNet } },
+        create: { userId: store.userId, date: today, bargainPurchases: 1, bargainRevenue: actualNet },
       })
 
       const gate = await getBargainGate(store.id)
@@ -350,16 +356,16 @@ export async function attributeBargainPurchase(params: PurchaseAttribution): Pro
         } else {
           const rate = gate.manualGrant ? 0 : gate.plan.revSharePercent
           if (rate > 0) {
-            const revShareAmount = round2((base * rate) / 100)
+            const revShareAmount = round2((actualNet * rate) / 100)
             await tx.bargainRevenueShareEvent.create({
               data: {
                 subscriptionId: gate.subscriptionId,
                 sessionId: session.id,
                 storeId: store.id,
                 shopifyProductId: session.shopifyProductId ?? null,
-                grossAmount: round2(session.originalPrice),
-                discountAmount: round2(Math.max(0, session.originalPrice - base)),
-                netAmount: base,
+                grossAmount: actualGross,
+                discountAmount: round2(Math.max(0, actualGross - actualNet)),
+                netAmount: actualNet,
                 revSharePercent: rate,
                 revShareAmount,
                 shopifyOrderId,
@@ -368,7 +374,7 @@ export async function attributeBargainPurchase(params: PurchaseAttribution): Pro
             })
             await tx.subscription.update({
               where: { id: gate.subscriptionId },
-              data: { bargainAccrued: { increment: revShareAmount }, bargainAccruedValue: { increment: base } },
+              data: { bargainAccrued: { increment: revShareAmount }, bargainAccruedValue: { increment: actualNet } },
             })
           }
         }
@@ -383,7 +389,7 @@ export async function attributeBargainPurchase(params: PurchaseAttribution): Pro
     await recordLearningPurchase({
       sessionId: session.id,
       shopifyOrderId,
-      purchaseValue: base,
+      purchaseValue: actualNet,
     })
     await track({
       name: 'cartgain_bargain_purchase_attributed',

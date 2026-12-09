@@ -16,6 +16,7 @@ import { whatsappSendTimeoutMs } from '@/lib/services/whatsapp'
 import { getShopifyApiKey } from '@/lib/shopify-app-bridge'
 import { bargainRequestMetrics, type StageLatency } from '@/lib/bargain/request-metrics'
 import { featureFlagSnapshot, type FeatureFlag } from '@/lib/feature-flags'
+import { normalizeStoreUrlAccessState } from '@/lib/recovery/checkout-url'
 import {
   resolveOveragePrices,
   resolveShopifyPlanTerms,
@@ -84,6 +85,13 @@ interface HealthStatus {
       status: 'ok' | 'degraded'
       /** True when the USD price set is complete, so a USD shop can subscribe. */
       usdConfigured: boolean
+    }
+    /** Level 2 protected customer data (AbandonedCheckout.abandonedCheckoutUrl) readiness. */
+    protectedData: {
+      /** Share of active stores that currently have Level 2 URL access granted/denied/unknown. */
+      access: Record<string, number>
+      /** True when every active store reports ACCESS_DENIED (approval may be pending). */
+      allDenied: boolean
     }
     version: string
     performance: { stages: StageLatency[] }
@@ -268,6 +276,30 @@ export async function GET() {
     console.warn('[health] the USD billing price set is incomplete — USD shops cannot subscribe until it is configured')
   }
 
+  // Level 2 protected customer data readiness: report how many active stores
+  // currently have AbandonedCheckout.abandonedCheckoutUrl access granted vs
+  // denied vs unknown. Informational only — the recovery pipeline degrades
+  // honestly (storefront fallback) when access is denied, so this never flips
+  // overall health.
+  let accessCounts: Record<string, number> = {}
+  let allDenied = false
+  try {
+    const stores = await prisma.store.findMany({
+      where: { isActive: true },
+      select: { abandonedCheckoutUrlAccess: true },
+    })
+    for (const s of stores) {
+      const state = normalizeStoreUrlAccessState(s.abandonedCheckoutUrlAccess)
+      accessCounts[state] = (accessCounts[state] || 0) + 1
+    }
+    allDenied = stores.length > 0 && accessCounts['ACCESS_DENIED'] === stores.length
+  } catch {
+    // Table may not exist yet (migration pending) or DB unreachable; report
+    // empty rather than breaking the health endpoint.
+    accessCounts = {}
+    allDenied = false
+  }
+
   // Which Shopify app this deployment is configured for. The client id is
   // public information (it is rendered into the embedded app's HTML), so a
   // short fingerprint is enough to tell "the wrong app is wired up" from the
@@ -309,6 +341,10 @@ export async function GET() {
       shopify: {
         apiKeyFingerprint: shopifyApiKeyFingerprint,
         appBridgeReady: Boolean(shopifyApiKey),
+      },
+      protectedData: {
+        access: accessCounts,
+        allDenied,
       },
       version: '1.0.0',
       performance: { stages: bargainRequestMetrics.snapshot() },

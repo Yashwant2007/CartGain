@@ -316,7 +316,7 @@ export async function verifyShopifyAccessToken(accessToken: string): Promise<{
 
     return { valid: false }
   } catch (error) {
-    console.error('Shopify token verification error:', error)
+    console.error('Shopify token verification error:', error instanceof Error ? error.message : String(error))
     return { valid: false }
   }
 }
@@ -1183,7 +1183,7 @@ export async function syncAbandonedCheckouts(store: any): Promise<number> {
       } catch {}
       return 0
     }
-    console.error(`Failed to fetch abandoned checkouts for ${store.domain}:`, error)
+    console.error(`Failed to fetch abandoned checkouts for ${store.domain}:`, error instanceof Error ? error.message : String(error))
     return 0
   }
 
@@ -1204,7 +1204,7 @@ export async function syncAbandonedCheckouts(store: any): Promise<number> {
         },
       })
       .catch((err: any) => {
-        console.error(`Failed to persist checkout URL capability for ${store.domain}:`, err?.message || err)
+        console.error(`Failed to persist checkout URL capability for ${store.domain}:`, err instanceof Error ? err.message : String(err))
       })
   }
 
@@ -1384,7 +1384,7 @@ export async function syncAbandonedCheckouts(store: any): Promise<number> {
       }
       synced++
     } catch (err) {
-      console.error(`Failed to sync checkout ${logReference(token)}:`, err)
+      console.error(`Failed to sync checkout ${logReference(token)}:`, err instanceof Error ? err.message : String(err))
     }
   }
 

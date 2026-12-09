@@ -52,7 +52,7 @@ export function normalizeStoreUrlAccessState(value: unknown): StoreUrlAccessStat
 
 export type RecoveryUrlValidation =
   | { valid: true; token: string }
-  | { valid: false; reason: 'missing' | 'malformed' | 'insecure' | 'wrong_path' | 'invalid_token' }
+  | { valid: false; reason: 'missing' | 'malformed' | 'insecure' | 'wrong_path' | 'wrong_host' | 'invalid_token' }
 
 /**
  * Validate a Shopify recovery URL and extract its checkout token.
@@ -62,8 +62,15 @@ export type RecoveryUrlValidation =
  * is not HTTPS, contains credentials, is unreasonably long, or does not look
  * like a checkout recovery URL. The host is intentionally not pinned to
  * *.myshopify.com because Shopify stores may use verified custom domains.
+ *
+ * When `allowedHost` is supplied, the URL host must match it exactly — this
+ * lets the webhook capture path pin a recovery URL to the store that owns it
+ * (defense in depth against a URL from one shop being attributed to another).
  */
-export function validateShopifyRecoveryUrl(input: unknown): RecoveryUrlValidation {
+export function validateShopifyRecoveryUrl(
+  input: unknown,
+  allowedHost?: string | null,
+): RecoveryUrlValidation {
   if (typeof input !== 'string' || !input.trim()) return { valid: false, reason: 'missing' }
   const raw = input.trim()
   if (raw.length > MAX_URL_LENGTH) return { valid: false, reason: 'malformed' }
@@ -77,6 +84,9 @@ export function validateShopifyRecoveryUrl(input: unknown): RecoveryUrlValidatio
 
   if (url.protocol !== 'https:') return { valid: false, reason: 'insecure' }
   if (url.username || url.password) return { valid: false, reason: 'malformed' }
+  if (allowedHost && url.hostname.toLowerCase() !== allowedHost.toLowerCase()) {
+    return { valid: false, reason: 'wrong_host' }
+  }
 
   const explicit = url.searchParams.get('token')
   if (explicit && TOKEN_RE.test(explicit)) return { valid: true, token: explicit }
@@ -116,8 +126,13 @@ export function encryptRecoveryUrlForStorage(url: string): string | null {
   try {
     return encrypt(url)
   } catch {
-    // ENCRYPTION_KEY missing/misconfigured. Keep discovery working; the URL is
-    // not persisted, only its token/status.
+    // ENCRYPTION_KEY missing/misconfigured. Keep discovery working via the
+    // non-secret token/status, but the full URL is NOT encrypted at rest.
+    // Alert operators prominently without logging the URL itself.
+    console.warn(
+      '[recovery-url] ENCRYPTION_KEY is not configured — abandoned checkout recovery URLs will NOT be encrypted at rest. ' +
+        'Set ENCRYPTION_KEY and redeploy; affected carts fall back to token-based storefront recovery until then.',
+    )
     return null
   }
 }

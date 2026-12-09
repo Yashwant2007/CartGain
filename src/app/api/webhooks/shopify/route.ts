@@ -646,7 +646,7 @@ async function handleCartUpdate(data: any, store: any, domain: string) {
   // The webhook always carries a usable cart/checkout token, even when the
   // optional abandonedCheckoutUrl field is omitted (Level 2 protected data).
   // Persist the full URL only when Shopify sent one, encrypted at rest.
-  const payloadRecoveryUrl = validateShopifyRecoveryUrl(cart.abandoned_checkout_url)
+  const payloadRecoveryUrl = validateShopifyRecoveryUrl(cart.abandoned_checkout_url, domain)
   const recoveryUrlEncrypted =
     payloadRecoveryUrl.valid && cart.abandoned_checkout_url
       ? encryptRecoveryUrlForStorage(cart.abandoned_checkout_url)
@@ -838,6 +838,14 @@ async function processOrderCreate(data: any, store: any, domain: string) {
     cart = await prisma.cart.findUnique({
       where: { storeId_cartId: { storeId: store.id, cartId: fallbackToken } },
     })
+  }
+
+  // Early-conversion guard: if this cart is already recovered or converted,
+  // don't re-attribute. Duplicate/redelivered orders/create webhooks are made
+  // safe by this guard plus DB unique constraints (RecoveredCart, purchasedOrderId).
+  if (cart && (cart.isRecovered || cart.convertedAt)) {
+    console.log(`Order for cart ${cart.id}: already recovered/converted — skipping re-attribution`)
+    return
   }
   const orderCustomerId = data.customer?.id ? String(data.customer.id) : null
   try {

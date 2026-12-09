@@ -262,6 +262,9 @@ model Cart {
   @@index([storeId, platformOrderId])
   @@index([storeId, isRecovered, abandonedAt])
   @@index([storeId, convertedAt, abandonedAt])
+  @@index([storeId, customerEmail])
+  @@index([storeId, customerPhone])
+  @@index([storeId, customerId])
 }
 
 /// Compact, tracked links used in WhatsApp templates (where the URL button
