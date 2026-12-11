@@ -448,7 +448,13 @@ export async function GET(req: NextRequest) {
       return res
     }
 
-    return redirectWithCleanup('/shopify-connected', baseUrl)
+    // Connect-origin (dashboard-driven): send the merchant straight back to the
+    // integrations page with the success flag so the UI refreshes immediately,
+    // instead of landing on an intermediate /shopify-connected page.
+    const integrationsUrl = new URL('/dashboard/integrations', baseUrl)
+    integrationsUrl.searchParams.set('shopify_connected', 'true')
+    integrationsUrl.searchParams.set('shop', shop)
+    return redirectWithCleanup(integrationsUrl.pathname + integrationsUrl.search, baseUrl)
   } catch (error) {
     await captureError({
       level: 'error',

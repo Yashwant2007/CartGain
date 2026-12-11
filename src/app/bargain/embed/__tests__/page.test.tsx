@@ -86,3 +86,31 @@ it('renders the widget for free products (price=0)', async () => {
   expect(html).not.toContain("type:'cg_empty'")
   expect(html).toContain('cg-premium-invite')
 })
+
+it('announces an empty frame when no active store is found for the shop domain', async () => {
+  resolveMock.mockResolvedValue(null)
+  prismaMock.bargainConfig.findUnique.mockResolvedValue({ enabled: true, language: 'en' })
+  const html = renderToStaticMarkup(await EmbedPage({ searchParams: SEARCH }))
+  expect(html).toContain("type:'cg_empty'")
+  expect(html).toContain('background: transparent !important')
+})
+
+it('announces an empty frame when price is missing', async () => {
+  prismaMock.bargainConfig.findUnique.mockResolvedValue({ enabled: true, language: 'en' })
+  const { price: _, ...withoutPrice } = SEARCH
+  const html = renderToStaticMarkup(await EmbedPage({ searchParams: withoutPrice }))
+  expect(html).toContain("type:'cg_empty'")
+})
+
+it('announces an empty frame when price is negative', async () => {
+  prismaMock.bargainConfig.findUnique.mockResolvedValue({ enabled: true, language: 'en' })
+  const html = renderToStaticMarkup(await EmbedPage({ searchParams: { ...SEARCH, price: '-5' } }))
+  expect(html).toContain("type:'cg_empty'")
+})
+
+it('announces an empty frame when product id is missing', async () => {
+  prismaMock.bargainConfig.findUnique.mockResolvedValue({ enabled: true, language: 'en' })
+  const { product: _, ...withoutProduct } = SEARCH
+  const html = renderToStaticMarkup(await EmbedPage({ searchParams: withoutProduct }))
+  expect(html).toContain("type:'cg_empty'")
+})
