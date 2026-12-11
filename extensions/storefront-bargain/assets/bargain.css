@@ -102,6 +102,27 @@
   border-radius: 18px;
 }
 
+/* ── Desktop: dock the product/cart invitation to the right edge ─────────
+   Inline cards otherwise live inside the product's narrow info column (often
+   ~360px), so widening the container alone can't make the card bigger. On
+   desktop we float the published invitation to the bottom-right of the
+   viewport at ~520px — genuinely wider and "on the side" — while the mobile
+   interface keeps the in-flow card unchanged (guard: min-width 681px).
+   Empty/disabled widgets still hide via `.cg-bargain-block.is-hidden`, so a
+   floating card can never leave an invisible clickable overlay. The app-embed
+   launcher already floats on its own, hence the :not(--floating) guard. */
+@media (min-width: 681px) {
+  .cg-bargain-inline:not(.cg-bargain-inline--floating) {
+    position: fixed;
+    z-index: 1005;
+    right: max(18px, env(safe-area-inset-right, 0px));
+    bottom: max(18px, env(safe-area-inset-bottom, 0px));
+    width: min(520px, calc(100vw - 32px));
+    max-width: none;
+    margin: 0;
+  }
+}
+
 /* ── Drawer + backdrop ──────────────────────────────────────────────────── */
 .cg-bargain-backdrop {
   position: fixed;

@@ -52,3 +52,20 @@ describe('theme editor safety', () => {
     expect(script).toMatch(/if \(editorMode\) \{[\s\S]*?return;/)
   })
 })
+
+describe('desktop invitation docking', () => {
+  it('floats the inline experience to the right edge on desktop only, leaving mobile in flow', () => {
+    const css = fs.readFileSync(
+      path.join(process.cwd(), 'extensions/storefront-bargain/assets/bargain.css'),
+      'utf8',
+    )
+    // The product/cart inline card is docked to the viewport's right edge.
+    expect(css).toMatch(
+      /@media \(min-width: 681px\) \{\s*\.cg-bargain-inline:not\(\.cg-bargain-inline--floating\) \{[^}]*position: fixed;[^}]*right: max\(18px, env\(safe-area-inset-right, 0px\)\);[^}]*width: min\(520px, calc\(100vw - 32px\)\);/,
+    )
+    // The app-embed launcher already floats on its own; the guard keeps it out.
+    expect(css).toContain('.cg-bargain-inline:not(.cg-bargain-inline--floating)')
+    // Desktop docking must not apply below the mobile breakpoint.
+    expect(css).not.toMatch(/@media \(max-width: 680px\)[^{]*\{[^}]*cg-bargain-inline:not/)
+  })
+})
