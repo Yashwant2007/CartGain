@@ -139,3 +139,40 @@ describe('middleware — canonical host redirect', () => {
     expect(res.status).not.toBe(308)
   })
 })
+
+describe('middleware — public routes bypass the auth gate', () => {
+  beforeEach(() => {
+    authState.mode = 'authorized'
+  })
+
+  // Regression: the matcher includes these pages only so the canonical/trailing
+  // slash redirects apply. They must never be sent to /login for a logged-out
+  // visitor, otherwise the entire marketing site is behind auth.
+  it('does not redirect a logged-out visitor away from a public page', async () => {
+    authState.mode = 'redirect'
+    for (const path of [
+      '/',
+      '/pricing',
+      '/bargain',
+      '/contact',
+      '/privacy',
+      '/terms',
+      '/dpa',
+      '/security-policy',
+      '/cookies',
+      '/docs/api',
+    ]) {
+      const { res } = await run(path)
+      expect(res.status).not.toBe(307)
+      expect(res.headers.get('location')).toBeNull()
+    }
+  })
+
+  it('still protects the merchant app and onboarding', async () => {
+    authState.mode = 'redirect'
+    for (const path of ['/dashboard', '/dashboard/settings', '/setup']) {
+      const { res } = await run(path)
+      expect(res.status).toBe(307)
+    }
+  })
+})

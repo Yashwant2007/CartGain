@@ -263,6 +263,25 @@ export default async function middleware(
     return response
   }
 
+  // ─── Public vs. protected routes ───────────────────────────────────────────
+  // The matcher includes the public marketing/legal/docs pages only so the
+  // canonical-host and trailing-slash redirects above apply to them for SEO.
+  // They must NOT go through the auth wrapper: routing them through `withAuth`
+  // would bounce every logged-out visitor to /login. Only the merchant app
+  // (/dashboard) and onboarding (/setup) require a session.
+  const PROTECTED_PREFIXES = ['/dashboard', '/setup']
+  const isProtectedRoute = PROTECTED_PREFIXES.some(
+    prefix =>
+      req.nextUrl.pathname === prefix ||
+      req.nextUrl.pathname.startsWith(`${prefix}/`)
+  )
+
+  if (!isProtectedRoute) {
+    const next = NextResponse.next()
+    if (embedHeaders) withRequestHeaders(next, embedHeaders)
+    return next
+  }
+
   const response = await auth(req, event)
 
   // next-auth's withAuth returns `undefined` for an AUTHORIZED request (it
