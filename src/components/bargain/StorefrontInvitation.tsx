@@ -60,7 +60,7 @@ const INVITATION_CSS = `
   position: relative;
   display: block;
   width: 100%;
-  max-width: 480px;
+  max-width: 520px;
   min-height: 96px;
   padding: 7px 12px 7px 126px;
   overflow: visible;
@@ -92,7 +92,7 @@ const INVITATION_CSS = `
 .cg-premium-invite--design-unlock-your-deal { border-radius: 12px; border-width: 2px; }
 .cg-premium-invite--design-unlock-your-deal .cg-premium-invite-cta { letter-spacing: .015em; }
 .cg-premium-invite--design-human-shopkeeper { border-radius: 15px; box-shadow: 0 14px 36px rgba(15,118,110,.14); }
-.cg-premium-invite--compact { --cg-invite-avatar-scale: .94; max-width: 460px; min-height: 88px; padding: 6px 10px 6px 118px; border-radius: 14px; }
+.cg-premium-invite--compact { --cg-invite-avatar-scale: .94; max-width: 500px; min-height: 88px; padding: 6px 10px 6px 118px; border-radius: 14px; }
 .cg-premium-invite--avatar-sm { --cg-invite-avatar-size-scale: .94; }
 .cg-premium-invite--avatar-md { --cg-invite-avatar-size-scale: 1; }
 .cg-premium-invite--avatar-lg { --cg-invite-avatar-size-scale: 1.05; }

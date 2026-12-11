@@ -75,7 +75,7 @@ describe('StorefrontInvitation', () => {
     const css = container.querySelector('style')?.textContent ?? ''
     expect(css).toContain('--cg-invite-avatar-scale: 1')
     expect(css).toContain('scale(calc(var(--cg-invite-avatar-scale) * var(--cg-invite-avatar-size-scale)))')
-    expect(css).toContain('max-width: 480px')
+    expect(css).toContain('max-width: 520px')
     expect(css).toContain('min-height: 96px')
     expect(css).toContain('width: 118px')
     expect(css).toContain('height: 126px')
