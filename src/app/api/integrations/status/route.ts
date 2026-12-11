@@ -43,13 +43,25 @@ export async function GET(req: NextRequest) {
     })
     const wooConnected = Boolean(wooConnection && wooConnection.status === 'active' && wooConnection.credentials.length > 0)
 
+    // A store's `platform` only says which adapter it intends to use; it is NOT
+    // proof of a live connection. Signup infers `platform='shopify'` from a
+    // *.myshopify.com domain without any OAuth token, so gating "connected" on
+    // the platform alone made the dashboard claim Shopify was connected while
+    // the storefront embed (which requires an access token) silently rendered
+    // nothing and the Connect button never appeared. A Shopify store is only
+    // connected when we hold an OAuth access token at rest (`apiKey`).
+    const hasStoredCredentials = Boolean(store.apiKey || store.apiSecret || store.webhookUrl)
+    const shopifyConnected = store.platform === 'shopify' && Boolean(store.apiKey)
+    const magentoConnected = store.platform === 'magento' && hasStoredCredentials
+    const bigcommerceConnected = store.platform === 'bigcommerce' && hasStoredCredentials
+
     const response = {
       store: {
         id: store.id,
         name: store.name,
         domain: store.domain,
         platform: store.platform,
-        connected: Boolean(store.apiKey || store.apiSecret || store.webhookUrl),
+        connected: shopifyConnected || (store.platform !== 'shopify' && hasStoredCredentials),
         lastSync: store.updatedAt.toISOString(),
       },
       integrations: [
@@ -58,8 +70,8 @@ export async function GET(req: NextRequest) {
           name: 'Shopify',
           description: 'Connect your Shopify store for automatic cart tracking',
           icon: '🛒',
-          connected: store.platform === 'shopify',
-          status: store.platform === 'shopify' ? 'active' : 'disconnected',
+          connected: shopifyConnected,
+          status: shopifyConnected ? 'active' : 'disconnected',
           storeName: store.name,
           lastSync: store.updatedAt.toISOString(),
         },
@@ -83,16 +95,16 @@ export async function GET(req: NextRequest) {
           name: 'Magento',
           description: 'Enterprise e-commerce integration',
           icon: '🔷',
-          connected: store.platform === 'magento',
-          status: store.platform === 'magento' ? 'active' : 'disconnected',
+          connected: magentoConnected,
+          status: magentoConnected ? 'active' : 'disconnected',
         },
         {
           id: 'bigcommerce',
           name: 'BigCommerce',
           description: 'Connect BigCommerce for cart recovery',
           icon: '🏪',
-          connected: store.platform === 'bigcommerce',
-          status: store.platform === 'bigcommerce' ? 'active' : 'disconnected',
+          connected: bigcommerceConnected,
+          status: bigcommerceConnected ? 'active' : 'disconnected',
         },
         {
           id: 'custom',
