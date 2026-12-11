@@ -79,3 +79,10 @@ it('renders the widget for WooCommerce storefront params', async () => {
   expect(html).toContain('cg-premium-invite')
   expect(html).toContain('Make an offer')
 })
+
+it('renders the widget for free products (price=0)', async () => {
+  prismaMock.bargainConfig.findUnique.mockResolvedValue({ enabled: true, language: 'en' })
+  const html = renderToStaticMarkup(await EmbedPage({ searchParams: { ...SEARCH, price: '0' } }))
+  expect(html).not.toContain("type:'cg_empty'")
+  expect(html).toContain('cg-premium-invite')
+})
