@@ -114,3 +114,32 @@ it('announces an empty frame when product id is missing', async () => {
   const html = renderToStaticMarkup(await EmbedPage({ searchParams: withoutProduct }))
   expect(html).toContain("type:'cg_empty'")
 })
+
+it('returns debug diagnostics when widget is hidden', async () => {
+  resolveMock.mockResolvedValue(null)
+  prismaMock.bargainConfig.findUnique.mockResolvedValue({ enabled: true, language: 'en' })
+  const html = renderToStaticMarkup(await EmbedPage({ searchParams: { ...SEARCH, debug: '1' } }))
+  const json = JSON.parse(html.match(/<pre id="cg-debug">([\s\S]*?)<\/pre>/)?.[1] || '{}')
+  expect(json.ok).toBe(false)
+  expect(json.storeFound).toBe(false)
+  expect(json.reasons).toContain('no active shopify store found for this domain (store not connected or domain mismatch)')
+})
+
+it('returns debug diagnostics with ok true when everything is valid', async () => {
+  prismaMock.bargainConfig.findUnique.mockResolvedValue({ enabled: true, language: 'en' })
+  const html = renderToStaticMarkup(await EmbedPage({ searchParams: { ...SEARCH, debug: '1' } }))
+  const json = JSON.parse(html.match(/<pre id="cg-debug">([\s\S]*?)<\/pre>/)?.[1] || '{}')
+  expect(json.ok).toBe(true)
+  expect(json.storeFound).toBe(true)
+  expect(json.bargainEnabled).toBe(true)
+  expect(json.widgetUrl).toContain('/bargain/embed')
+})
+
+it('returns debug diagnostics when bargaining is disabled', async () => {
+  prismaMock.bargainConfig.findUnique.mockResolvedValue({ enabled: false, language: 'en' })
+  const html = renderToStaticMarkup(await EmbedPage({ searchParams: { ...SEARCH, debug: '1' } }))
+  const json = JSON.parse(html.match(/<pre id="cg-debug">([\s\S]*?)<\/pre>/)?.[1] || '{}')
+  expect(json.ok).toBe(false)
+  expect(json.bargainEnabled).toBe(false)
+  expect(json.reasons).toContain('bargaining disabled in BargainConfig')
+})

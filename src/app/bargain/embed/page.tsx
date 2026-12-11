@@ -122,7 +122,54 @@ export default async function EmbedPage({
     }
   }
 
-  const valid = storeId && shopifyProductId && Number.isFinite(price) && price >= 0
+  const priceFinite = Number.isFinite(price)
+  const valid = storeId && shopifyProductId && priceFinite && price >= 0
+
+  // Debug diagnostics object (used by ?debug=1 so merchants can see why the
+  // widget is hidden on their storefront).
+  const debugReasons: string[] = []
+  if (!storeFound) debugReasons.push('no active shopify store found for this domain (store not connected or domain mismatch)')
+  if (!shopifyProductId) debugReasons.push('missing product id param')
+  if (!priceFinite) debugReasons.push('missing or invalid price param')
+  if (price < 0) debugReasons.push('negative price')
+  if (!bargainEnabled) debugReasons.push('bargaining disabled in BargainConfig')
+  const debugOk = storeFound && valid && bargainEnabled
+
+  // Debug mode: render a plain HTML page with JSON diagnostics instead of the
+  // widget frame. Merchants can visit /bargain/embed?shop=...&product=...&price=...&debug=1
+  // to see exactly why the widget is hidden on their storefront.
+  if (sp('debug') === '1') {
+    const payload = {
+      ok: debugOk,
+      shop,
+      storeFound,
+      storeId: storeId ?? null,
+      bargainEnabled,
+      valid,
+      price,
+      priceFinite,
+      shopifyProductId,
+      variantId,
+      currency,
+      title: decodedTitle,
+      mode,
+      reasons: debugReasons,
+      widgetUrl: debugOk
+        ? `https://cart-gain.com/bargain/embed?shop=${encodeURIComponent(shop ?? '')}&product=${encodeURIComponent(shopifyProductId ?? '')}&price=${price}&currency=${encodeURIComponent(currency)}&view=drawer&open=1`
+        : null,
+    }
+    return (
+      <html>
+        <head>
+          <meta charSet="utf-8" />
+          <title>CartGain Embed Debug</title>
+        </head>
+        <body>
+          <pre id="cg-debug" dangerouslySetInnerHTML={{ __html: JSON.stringify(payload, null, 2) }} />
+        </body>
+      </html>
+    )
+  }
 
   // The store/product/price params are invalid (or no active store was found) —
   // this is a customer-facing iframe, so we show NOTHING. Rendering an error
@@ -138,6 +185,9 @@ export default async function EmbedPage({
       missingStore: !storeFound,
       invalidParams: !valid,
       bargainingDisabled: !bargainEnabled,
+      price,
+      priceFinite,
+      shopifyProductId,
     })
     return (
       <>
