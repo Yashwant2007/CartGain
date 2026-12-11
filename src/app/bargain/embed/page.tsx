@@ -122,7 +122,7 @@ export default async function EmbedPage({
     }
   }
 
-  const valid = storeId && shopifyProductId && Number.isFinite(price) && price > 0
+  const valid = storeId && shopifyProductId && Number.isFinite(price) && price >= 0
 
   // The store/product/price params are invalid (or no active store was found) —
   // this is a customer-facing iframe, so we show NOTHING. Rendering an error
@@ -130,6 +130,15 @@ export default async function EmbedPage({
   // the theme. Instead we emit an empty, transparent frame and tell the
   // storefront controller (bargain.js) to hide the whole widget via cg_empty.
   if (!storeFound || !valid || !bargainEnabled) {
+    console.warn('[cg-embed] widget hidden', {
+      shop,
+      storeFound,
+      valid,
+      bargainEnabled,
+      missingStore: !storeFound,
+      invalidParams: !valid,
+      bargainingDisabled: !bargainEnabled,
+    })
     return (
       <>
         <EmbedDocumentReset view={view} announceEmpty />
