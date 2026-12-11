@@ -84,7 +84,7 @@ export function useCompactChatLayout(): boolean {
   const [compact, setCompact] = useState(false)
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return
-    const query = window.matchMedia('(max-width: 680px), (pointer: coarse)')
+    const query = window.matchMedia('(max-width: 480px), (pointer: coarse)')
     const update = () => setCompact(query.matches)
     update()
     query.addEventListener?.('change', update)

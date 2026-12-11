@@ -1853,8 +1853,8 @@ export default function BargainWidget({
                   {t('bargainTitle')}
                 </span>
                 {/* Same renderer/config as desktop, just sized for the mobile header */}
-                <div className="cg-mobile-header-avatar" style={{ width: 74, height: 70 }}>
-                  {renderHeaderAvatar(70)}
+                <div className="cg-mobile-header-avatar" style={{ width: 88, height: 84 }}>
+                  {renderHeaderAvatar(84)}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}>
                   {!isEmbed && (
@@ -2835,12 +2835,12 @@ export default function BargainWidget({
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          width: 74px;
-          height: 70px;
+          width: 88px;
+          height: 84px;
           flex-shrink: 0;
         }
         .cartgain-bargain .cg-header { position: relative; }
-        .cartgain-bargain .cg-mobile-head-row { min-height: 70px; }
+        .cartgain-bargain .cg-mobile-head-row { min-height: 88px; }
 
         /* Reduced motion: kill every animation + transition */
         .cg-reduced-motion *, .cg-reduced-motion [style*="animation"], .cg-reduced-motion .cg-fab { animation: none !important; transition: none !important }
