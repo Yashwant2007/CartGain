@@ -347,6 +347,20 @@ const STAGE_CSS = `
   }
   .cg-stage.cg-stage--side .cg-stage-copy { display: none; }
 }
+@media (min-width: 641px) {
+  .cg-stage.cg-stage--side .cg-stage-avatar { overflow: hidden; }
+  .cg-stage.cg-stage--side .cg-stage-avatar .cg-v2,
+  .cg-stage.cg-stage--side .cg-stage-avatar .cg-vrm {
+    width: 100% !important;
+    height: 100% !important;
+  }
+  .cg-stage.cg-stage--side .cg-stage-avatar .cg-v2-art {
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .cg-stage-halo, .cg-stage-line { animation: none !important; }
 }

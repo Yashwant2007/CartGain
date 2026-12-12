@@ -159,8 +159,8 @@ describe('ShopkeeperAvatar reactions', () => {
     )
     const stage = container.querySelector('.cg-stage') as HTMLElement
     expect(stage.getAttribute('data-avatar-size')).toBe('sm')
-    expect(stage.getAttribute('style')).toContain('--cg-stage-rail-width: 168px')
-    expect(stage.getAttribute('style')).toContain('--cg-stage-avatar-size: 140px')
+    expect(stage.getAttribute('style')).toContain('--cg-stage-rail-width: 112px')
+    expect(stage.getAttribute('style')).toContain('--cg-stage-avatar-size: 80px')
 
     const md = container.querySelector('.cg-stage.cg-stage--side .cg-stage-avatar') as HTMLElement | null
     expect(md?.getAttribute('style')).toBeNull()
@@ -180,7 +180,29 @@ describe('ShopkeeperAvatar reactions', () => {
     )
     const stage = container.querySelector('.cg-stage') as HTMLElement
     expect(stage.getAttribute('data-avatar-size')).toBe('md')
-    expect(stage.getAttribute('style')).toContain('--cg-stage-rail-width: 200px')
-    expect(stage.getAttribute('style')).toContain('--cg-stage-avatar-size: 168px')
+    expect(stage.getAttribute('style')).toContain('--cg-stage-rail-width: 136px')
+    expect(stage.getAttribute('style')).toContain('--cg-stage-avatar-size: 96px')
+  })
+
+  it('scales the fixed-size sprite/VRM avatar to the side box on desktop only', () => {
+    const { container } = render(
+      <ShopkeeperStage
+        side
+        personality="friendly_shopkeeper"
+        expression="idle"
+        name="Alex"
+        status="Online"
+        line="Hello"
+        avatarSize="md"
+        enable3D={false}
+      />,
+    )
+    const stageCss = Array.from(container.querySelectorAll('style'))
+      .map((node) => node.textContent ?? '')
+      .join('\n')
+    expect(stageCss).toContain('@media (min-width: 641px)')
+    expect(stageCss).toContain('.cg-stage.cg-stage--side .cg-stage-avatar .cg-v2,')
+    expect(stageCss).toContain('.cg-stage.cg-stage--side .cg-stage-avatar .cg-v2-art {')
+    expect(stageCss).toContain('width: 100% !important;')
   })
 })
