@@ -986,7 +986,7 @@ export default function BargainWidget({
       if (data.goal) setGoal(data.goal)
       setShippingInfo(data.shipping ?? null)
       setPaymentInfo(data.payment ?? null)
-      if (data.existingSession) fireAvatar('greeting', { opening: true })
+      if (data.existingSession) fireAvatar('greeting', { opening: true, welcomeBack: true })
       if (data.existingSession && data.session?.messages?.length) {
         const restored: BargainMessage[] = data.session.messages.map((m: BargainMessage) => ({
           id: m.id,

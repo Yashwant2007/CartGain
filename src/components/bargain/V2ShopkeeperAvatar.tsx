@@ -12,7 +12,7 @@ import {
   type V2AvatarVariant,
 } from '@/lib/bargain/experience/v2-shopkeepers'
 import { isVrmAvatarVariant } from '@/lib/bargain/experience/vrm-shopkeepers'
-import { REACTION_MOTION, v2ReactionCell, v2ReactionSheet, type BargainReaction } from '@/lib/bargain/experience/reactions'
+import { REACTION_MOTION, v2ReactionBackgroundSize, v2ReactionCell, v2ReactionSheet, type BargainReaction } from '@/lib/bargain/experience/reactions'
 import VrmShopkeeperAvatar from './VrmShopkeeperAvatar'
 
 interface Props {
@@ -96,6 +96,7 @@ export default function V2ShopkeeperAvatar({
   const reactionCell = reaction ? v2ReactionCell(reaction) : null
   const artImage = reactionCell ? v2ReactionSheet(resolved, reactionCell.sheet) : meta.expressionSheet
   const artPosition = reactionCell?.position ?? V2_CELL_POSITIONS[cell]
+  const artBackgroundSize = reactionCell ? v2ReactionBackgroundSize(reactionCell.sheet) : '200% 200%'
   const motion = v2MotionForState(state)
   const animate = motionEnabled && !reducedMotion
   const reactionMotion = reaction && animate ? REACTION_MOTION[reaction] : null
@@ -151,7 +152,7 @@ export default function V2ShopkeeperAvatar({
         key={`${reaction ?? 'expression'}:${artPosition}:${eventSequence ?? 0}`}
         className={`cg-v2-art${reactionCell ? ' cg-v2-art--reaction' : ''}`}
         aria-hidden="true"
-        style={{ backgroundImage: `url(${artImage})`, backgroundPosition: artPosition }}
+        style={{ backgroundImage: `url(${artImage})`, backgroundPosition: artPosition, backgroundSize: artBackgroundSize }}
       />
       <span className="cg-v2-shadow" aria-hidden="true" />
     </div>

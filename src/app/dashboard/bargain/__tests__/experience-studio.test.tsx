@@ -36,7 +36,7 @@ it('previews real chat reactions from four example scenarios for the selected av
     ['Lowball', 'lowball', 'alex-reactions-a.png'],
     ['Walkout', 'walk_away', 'alex-reactions-b.png'],
     ['Accept deal', 'deal', 'alex-reactions-b.png'],
-    ['Say hello', 'greeting', 'alex-reactions-a.png'],
+    ['Say hello', 'scene_greeting', 'alex-reactions-scene.png'],
   ]
 
   for (const [label, reaction, sheet] of cases) {

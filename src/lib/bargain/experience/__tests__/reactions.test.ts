@@ -11,6 +11,7 @@ import {
   reactionForAnimation,
   reactionForShopperMessage,
   reactionForShopperReply,
+  v2ReactionBackgroundSize,
   v2ReactionCell,
   v2ReactionSheet,
   type BargainReaction,
@@ -27,14 +28,14 @@ describe('bargain reactions from shopper chat', () => {
     ["You've been really helpful, thank you!", 1000, 'flattery'],
     ['Thanks a lot!', 1000, 'thanks'],
     ['Haha that is funny 😂', 1000, 'joke'],
-    ['Hey there!', 1000, 'greeting'],
+    ['Hey there!', 1000, 'scene_greeting'],
     ['Is this the 2026 model?', 1000, 'trend'],
     ['What is it made of?', 1000, 'question'],
-    ['Do you have something else?', 1000, 'recommendation'],
+    ['Do you have something else?', 1000, 'scene_recommendation'],
     ['Let me think about it.', 1000, 'hesitation'],
     ['Sorry, what do you mean?', 1000, 'confused'],
     ['My budget is tight', 1000, 'budget'],
-    ['Sorry, I meant ₹800.', 1000, 'apology'],
+    ['Sorry, I meant ₹800.', 1000, 'scene_apology'],
     ["Forget it, I'm leaving.", 1000, 'walk_away'],
     ["I'll take it.", 1000, 'deal'],
     ['This store looks nice.', 1000, 'extras'],
@@ -46,6 +47,10 @@ describe('bargain reactions from shopper chat', () => {
     expect(reactionForShopperMessage('714 is too much', 1000)).toBe('lowball')
   })
 
+  it('routes a price-less complaint to service recovery, not the floor', () => {
+    expect(reactionForShopperMessage('This is way too expensive.', 1000)).toBe('scene_recovery')
+  })
+
   it('maps the shopkeeper reply to cheerful and contextual reactions', () => {
     expect(reactionForShopperReply('Great question! Let me check that for you.')).toBe('flattery')
     expect(reactionForShopperReply("Sorry, I can't go below ₹900.")).toBe('lowball')
@@ -53,7 +58,16 @@ describe('bargain reactions from shopper chat', () => {
     expect(reactionForShopperReply('Done deal, I have reserved it for you.')).toBe('deal')
     expect(reactionForShopperReply('Take your time while you decide.')).toBe('hesitation')
     expect(reactionForShopperReply('You are welcome.')).toBe('thanks')
-    expect(reactionForShopperReply('Here are two options.')).toBe('recommendation')
+    expect(reactionForShopperReply('Here are two options.')).toBe('scene_recommendation')
+  })
+
+  it('maps the sales-scene replies to their scene poses', () => {
+    expect(reactionForShopperReply('I can do ₹900 for you.')).toBe('scene_offer')
+    expect(reactionForShopperReply('Welcome back — shall we continue?')).toBe('scene_welcome_back')
+    expect(reactionForShopperReply('My apologies for the confusion.')).toBe('scene_apology')
+    expect(reactionForShopperReply('Sorry for the inconvenience, let me make it right.')).toBe('scene_recovery')
+    expect(reactionForShopperReply('Would you like to add the case too?')).toBe('scene_upsell')
+    expect(reactionForShopperReply('Tap checkout to complete your order.')).toBe('scene_checkout')
   })
 
   it('lets the shopkeeper reply add a reaction when the shopper cue is neutral', () => {
@@ -75,7 +89,13 @@ describe('bargain reactions from shopper chat', () => {
         expect(v2ReactionSheet(variant, cell.sheet)).toContain(`${variant}-reactions-${cell.sheet}.png`)
       }
     }
-    expect(positions.size).toBe(8)
+    expect(positions.size).toBe(16)
+  })
+
+  it('paints the wider sales-scene sheet at its own background size', () => {
+    expect(v2ReactionBackgroundSize('scene')).toBe('350% 200%')
+    expect(v2ReactionBackgroundSize('a')).toBe('200% 200%')
+    expect(v2ReactionBackgroundSize('b')).toBe('200% 200%')
   })
 
   it('gives every reaction a valid expression, body state and distinct motion hook', () => {
@@ -126,6 +146,12 @@ describe('bargain reactions from shopper chat', () => {
     expect(resolveShopkeeperAnimation('friendly_shopkeeper', 'greeting').reaction).toBeUndefined()
     expect(resolveShopkeeperAnimation('friendly_shopkeeper', 'error').reaction).toBeUndefined()
     expect(resolveShopkeeperAnimation('friendly_shopkeeper', 'deal_accepted').reaction).toBe('deal')
+  })
+
+  it('uses the scene poses for welcome-back, checkout and recommendations', () => {
+    expect(resolveShopkeeperAnimation('friendly_shopkeeper', 'greeting', { welcomeBack: true }).reaction).toBe('scene_welcome_back')
+    expect(resolveShopkeeperAnimation('friendly_shopkeeper', 'checkout_started').reaction).toBe('scene_checkout')
+    expect(resolveShopkeeperAnimation('friendly_shopkeeper', 'recommendations_shown').reaction).toBe('scene_recommendation')
   })
 })
 

@@ -30,6 +30,8 @@ export interface FireAvatarContext extends LivingEventContext {
   checkoutStarted?: boolean
   /** True while the conversation is still in its opening beat. */
   opening?: boolean
+  /** True when the shopper is resuming an existing conversation. */
+  welcomeBack?: boolean
   /** The server's conversational state for this turn, when it reported one. */
   conversationState?: string | null
   /** The reaction shown last; used so two replies never repeat the same pose. */

@@ -234,10 +234,110 @@ export const V2_REACTIONS = [
     position: '100% 100%',
     motion: 'listen',
   },
+  // ── Sales-scene sheet (4×2): higher-context poses that back the storefront
+  //    journey. The sheet is 1344×768 (336×384 cells), so it is painted at
+  //    `350% 200%` and centred per column; a square avatar box keeps the art's
+  //    true aspect without cropping.
+  {
+    id: 'scene_greeting',
+    label: 'Greeting',
+    trigger: 'Shopper opens the conversation',
+    example: 'Hey there!',
+    response: 'Hello! Tell me what you are looking for.',
+    expression: 'happy',
+    state: 'greeting',
+    sheet: 'scene',
+    position: '-2.5% 0%',
+    motion: 'wave',
+  },
+  {
+    id: 'scene_offer',
+    label: 'Presenting the offer',
+    trigger: 'The shopkeeper puts a price, discount or bundle on the table',
+    example: 'I can do ₹900 for you.',
+    response: 'Here is where we can meet.',
+    expression: 'negotiating',
+    state: 'negotiating',
+    sheet: 'scene',
+    position: '32.5% 0%',
+    motion: 'present',
+  },
+  {
+    id: 'scene_recommendation',
+    label: 'Personalised recommendation',
+    trigger: 'The shopkeeper recommends a verified alternative or matching item',
+    example: 'Do you have something else?',
+    response: 'Let me show you a few verified options.',
+    expression: 'encouraging',
+    state: 'recommending',
+    sheet: 'scene',
+    position: '67.5% 0%',
+    motion: 'present',
+  },
+  {
+    id: 'scene_checkout',
+    label: 'Checkout assistance',
+    trigger: 'The shopper moves to checkout or asks how to buy',
+    example: 'How do I check out?',
+    response: 'Let me walk you through it.',
+    expression: 'impressed',
+    state: 'guiding_to_checkout',
+    sheet: 'scene',
+    position: '102.5% 0%',
+    motion: 'nod',
+  },
+  {
+    id: 'scene_welcome_back',
+    label: 'Welcome back',
+    trigger: 'A returning shopper reopens the conversation',
+    example: 'I am back.',
+    response: 'Welcome back — shall we pick up where we left off?',
+    expression: 'happy',
+    state: 'greeting',
+    sheet: 'scene',
+    position: '-2.5% 100%',
+    motion: 'wave',
+  },
+  {
+    id: 'scene_upsell',
+    label: 'Upsell moment',
+    trigger: 'The shopkeeper suggests an add-on, bundle or upgrade',
+    example: 'Should I add the case too?',
+    response: 'It pairs well with what you picked.',
+    expression: 'excited',
+    state: 'recommending',
+    sheet: 'scene',
+    position: '32.5% 100%',
+    motion: 'pop',
+  },
+  {
+    id: 'scene_apology',
+    label: 'Apology',
+    trigger: 'The shopkeeper apologises for a mistake or confusion',
+    example: 'Sorry about that!',
+    response: 'My apologies — let me make it right.',
+    expression: 'relieved',
+    state: 'happy',
+    sheet: 'scene',
+    position: '67.5% 100%',
+    motion: 'nod',
+  },
+  {
+    id: 'scene_recovery',
+    label: 'Service recovery',
+    trigger: 'The shopkeeper resolves a bad experience without touching the price',
+    example: 'This is really frustrating.',
+    response: 'I understand — let me make this right for you.',
+    expression: 'concerned',
+    state: 'confused',
+    sheet: 'scene',
+    position: '102.5% 100%',
+    motion: 'settle',
+  },
 ] as const
 
 export type BargainReaction = (typeof V2_REACTIONS)[number]['id']
-export type ReactionSheet = 'a' | 'b'
+export type ReactionSheet = 'a' | 'b' | 'scene'
 export type ReactionMotion =
   | 'listen' | 'settle' | 'pop' | 'shake' | 'nod' | 'bounce'
   | 'wave' | 'tilt' | 'lean' | 'present' | 'recede' | 'celebrate'
@@ -261,15 +361,28 @@ const SHEET_BY_VARIANT: Record<V2AvatarVariant, Record<ReactionSheet, string>> =
   morgan: {
     a: '/assets/shopkeepers/v2/reactions/morgan-reactions-a.png',
     b: '/assets/shopkeepers/v2/reactions/morgan-reactions-b.png',
+    scene: '/assets/shopkeepers/v2/reactions/morgan-reactions-scene.png',
   },
   riley: {
     a: '/assets/shopkeepers/v2/reactions/riley-reactions-a.png',
     b: '/assets/shopkeepers/v2/reactions/riley-reactions-b.png',
+    scene: '/assets/shopkeepers/v2/reactions/riley-reactions-scene.png',
   },
   alex: {
     a: '/assets/shopkeepers/v2/reactions/alex-reactions-a.png',
     b: '/assets/shopkeepers/v2/reactions/alex-reactions-b.png',
+    scene: '/assets/shopkeepers/v2/reactions/alex-reactions-scene.png',
   },
+}
+
+/**
+ * The background-size each sheet must be painted at to land on one cell.
+ * The `a`/`b` reaction sheets are 2×2 squares; the sales-scene sheet is 4×2
+ * (336×384 cells), so it is blown up to `350% 200%` — that keeps every cell's
+ * true aspect inside a square art box and just letterboxes the sides.
+ */
+export function v2ReactionBackgroundSize(sheet: ReactionSheet): string {
+  return sheet === 'scene' ? '350% 200%' : '200% 200%'
 }
 
 export function isBargainReaction(value: unknown): value is BargainReaction {
@@ -349,13 +462,13 @@ export function reactionForShopperMessage(
   if (cue === 'insult') return 'rude'
   if (cue === 'walkout') return 'walk_away'
   if (cue === 'purchase_ready') return 'deal'
-  if (cue === 'greeting') return 'greeting'
+  if (cue === 'greeting') return 'scene_greeting'
   if (cue === 'gratitude') return 'thanks'
   if (cue === 'flattery') return 'flattery'
   if (cue === 'joke') return 'joke'
   if (cue === 'trend') return 'trend'
-  if (cue === 'recommendation') return 'recommendation'
-  if (cue === 'apology') return 'apology'
+  if (cue === 'recommendation') return 'scene_recommendation'
+  if (cue === 'apology') return 'scene_apology'
   if (cue === 'confusion') return 'confused'
   if (cue === 'mash' || cue === 'hesitation') return 'hesitation'
   if (cue === 'budget') return 'budget'
@@ -366,6 +479,9 @@ export function reactionForShopperMessage(
     ? offer / originalPrice
     : null
   if ((cue === 'lowball' || cue === 'complaint') && ratio != null && ratio <= 0.25) return 'absurd'
+  // A complaint that names no number at all is a service-recovery moment, not a
+  // bid; a complaint about a real price ("714 is too much") still reads lowball.
+  if (cue === 'complaint' && ratio == null && !/\d/.test(text)) return 'scene_recovery'
   if (cue === 'lowball' || cue === 'complaint') return 'lowball'
   if (cue === 'comparison') return 'comparing'
   if (cue === 'counter') return 'counter'
@@ -381,20 +497,32 @@ const REPLY_CHEER_RE = /\b(great|glad|happy|delighted|awesome|wonderful|excellen
 const REPLY_HESITATE_RE = /\b(maybe|not sure|take your time|think it over|hmm|while you decide)\b/i
 const REPLY_DECLINE_RE = /\b(no problem|no worries|come back|change your mind|goodbye|totally understand|i understand)\b/i
 const REPLY_FIRM_RE = /\b(can'?t|cannot|won'?t|not possible|impossible|below (?:what|my|that)|out of (?:my )?range|best i can do)\b/i
-const REPLY_OFFER_RE = /\b(counter|price|offer|meet|middle|discount|final|₹|\$|rs\.?)\b/i
+const REPLY_OFFER_RE = /\b(counter|price|offer|meet|middle|discount|final)\b|[₹$]\s*\d|\brs\.?\s*\d|\b(?:can do|i can do|let'?s do|how about|what about)\b/i
+const REPLY_RECOVERY_RE = /\b(inconvenience|make it right|make this right|fix (?:this|that)|sort (?:this|it) out|put this right)\b/i
+const REPLY_APOLOGY_RE = /\b(sorry|apologies|apologize|apologise|my bad|that was my mistake)\b/i
+const REPLY_UPSELL_RE = /\b(bundle|add[- ]?on|add (?:the|this|that|another|a|an|it)\b|also get|pair it|pairs well|upgrade|accessor|throw in|extra)\b/i
+const REPLY_CHECKOUT_RE = /\b(checkout|check out|complete your order|secure it|place your order|your cart|add to cart)\b/i
+const REPLY_WELCOME_BACK_RE = /\b(welcome back|good to see you again|nice to see you again)\b/i
 
 export function reactionForShopperReply(reply: string | null | undefined): BargainReaction | null {
   const text = reply?.trim()
   if (!text) return null
   if (REPLY_DEAL_RE.test(text)) return 'deal'
-  if (REPLY_DECLINE_RE.test(text)) return 'walk_away'
+  // A firm price refusal ("sorry, I can't go below…") is still a lowball, so
+  // the firm check runs before the apologetic/service-recovery checks.
   if (REPLY_FIRM_RE.test(text)) return 'lowball'
+  if (REPLY_RECOVERY_RE.test(text)) return 'scene_recovery'
+  if (REPLY_WELCOME_BACK_RE.test(text)) return 'scene_welcome_back'
+  if (REPLY_APOLOGY_RE.test(text)) return 'scene_apology'
+  if (REPLY_CHECKOUT_RE.test(text)) return 'scene_checkout'
+  if (REPLY_UPSELL_RE.test(text)) return 'scene_upsell'
+  if (REPLY_DECLINE_RE.test(text)) return 'walk_away'
   if (REPLY_THANKS_RE.test(text)) return 'thanks'
   if (REPLY_JOKE_RE.test(text)) return 'joke'
-  if (REPLY_RECOMMEND_RE.test(text)) return 'recommendation'
+  if (REPLY_RECOMMEND_RE.test(text)) return 'scene_recommendation'
+  if (REPLY_OFFER_RE.test(text)) return 'scene_offer'
   if (REPLY_CHEER_RE.test(text)) return 'flattery'
   if (REPLY_HESITATE_RE.test(text)) return 'hesitation'
-  if (REPLY_OFFER_RE.test(text)) return 'counter'
   if (/\?/.test(text)) return 'question'
   return null
 }
@@ -414,6 +542,8 @@ export interface ReactionAnimationContext {
   decision?: string | null
   ended?: string | null
   conversationState?: string | null
+  /** True when the shopper is resuming an existing conversation. */
+  welcomeBack?: boolean
 }
 
 /** Keep the face attached to the shopper's words across the whole turn. */
@@ -435,14 +565,16 @@ export function reactionForAnimation(
     : null
 
   if (event === 'deal_accepted' || ctx.ended === 'accepted') return 'deal'
-  if (event === 'checkout_started') return 'deal'
+  if (event === 'checkout_started') return 'scene_checkout'
   if (event === 'deal_rejected' || ctx.ended === 'rejected' || ctx.ended === 'abandoned') {
     return 'walk_away'
   }
+  if (event === 'greeting' && ctx.welcomeBack) return 'scene_welcome_back'
   if (event !== 'customer_typing' && fromMessage && STRONG_CUSTOMER_REACTIONS.has(fromMessage)) return fromMessage
+  if (event === 'recommendations_shown') return 'scene_recommendation'
   if (fromReply) return fromReply
   if (fromMessage && event !== 'customer_typing') return fromMessage
-  if (event === 'counter_offer') return 'counter'
+  if (event === 'counter_offer') return 'scene_offer'
 
   return null
 }
