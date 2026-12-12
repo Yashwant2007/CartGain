@@ -82,6 +82,10 @@
   width: min(560px, 100%);
   max-width: 100%;
   margin: 4px 0 8px;
+  min-height: 120px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 .cg-bargain-inline-frame {
   display: block;
