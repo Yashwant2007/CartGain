@@ -438,4 +438,28 @@ describe('offer route — attempt budget (chat must not cost an attempt)', () =>
     expect(prismaMock.bargainSession.updateMany).not.toHaveBeenCalled()
     expect(modelCalls).toBe(0)
   })
+
+  it('never counters a below-floor bulk bid below the floor', async () => {
+    prismaMock.bargainSession.findUnique.mockResolvedValue(activeSession(0))
+    prismaMock.bargainConfig.findUnique.mockResolvedValue({
+      enabled: true,
+      maxAttempts: 3,
+      aiPersona: 'friendly_shopkeeper',
+      language: 'auto',
+      couponsAllowed: false,
+      recommendationsEnabled: false,
+      alternativeRecommendationsEnabled: false,
+      bundleDiscountPercent: 10,
+    })
+
+    // Bid 200 per unit on a 2-unit order; the per-unit floor is 300.
+    const res = await POST(makeRequest('2 units for 400'))
+    const body = await res.json()
+
+    expect(res.status).toBe(200)
+    expect(body.decision).toBe('counter')
+    expect(body.counterOffer).toBeGreaterThanOrEqual(300)
+    expect(body.bulkOffer.unitPrice).toBeGreaterThanOrEqual(300)
+    expect(body.bulkOffer.total).toBeGreaterThanOrEqual(600)
+  })
 })

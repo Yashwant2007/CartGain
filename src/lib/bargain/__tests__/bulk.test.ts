@@ -75,6 +75,15 @@ describe('settleBulkOffer', () => {
     expect(s.unitPrice).toBeGreaterThanOrEqual(quote.floorUnit)
     expect(s.accepted).toBe(false)
   })
+
+  it('NEVER settles below the floor for any bid, and never above list', () => {
+    for (let bid = 0; bid <= quote.originalUnit * 2; bid += 25) {
+      const s = settleBulkOffer(quote, bid)
+      expect(s.unitPrice).toBeGreaterThanOrEqual(quote.floorUnit)
+      expect(s.unitPrice).toBeLessThanOrEqual(quote.originalUnit)
+      expect(s.total).toBeGreaterThanOrEqual(quote.floorUnit * quote.quantity - 0.01)
+    }
+  })
 })
 
 describe('bulkOfferReply', () => {
