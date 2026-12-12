@@ -381,4 +381,61 @@ describe('offer route — attempt budget (chat must not cost an attempt)', () =>
       }),
     }))
   })
+
+  it('answers a same-SKU bulk bid with a floor-safe per-unit volume quote (no model)', async () => {
+    prismaMock.bargainSession.findUnique.mockResolvedValue(activeSession(0))
+    prismaMock.bargainConfig.findUnique.mockResolvedValue({
+      enabled: true,
+      maxAttempts: 3,
+      aiPersona: 'friendly_shopkeeper',
+      language: 'auto',
+      couponsAllowed: false,
+      recommendationsEnabled: false,
+      alternativeRecommendationsEnabled: false,
+      bundleDiscountPercent: 10,
+    })
+
+    const res = await POST(makeRequest('2 units for 800'))
+    const body = await res.json()
+
+    expect(res.status).toBe(200)
+    expect(body.decision).toBe('counter')
+    expect(body.bulkOffer).toMatchObject({ quantity: 2 })
+    // Per-unit price stays within [floor 300, list 600] and is never the bid read
+    // as a single-unit price.
+    expect(body.counterOffer).toBeGreaterThanOrEqual(300)
+    expect(body.counterOffer).toBeLessThan(600)
+    expect(body.reply.toLowerCase()).toContain('two')
+    expect(body.attemptsUsed).toBe(1)
+    expect(prismaMock.bargainSession.updateMany).toHaveBeenCalled()
+    expect(modelCalls).toBe(0)
+    expect(track).toHaveBeenCalledWith(expect.objectContaining({
+      name: 'cartgain_bargain_bulk_offer',
+      storeId: 'store-1',
+    }))
+  })
+
+  it('prices a "how much for two" question without spending an attempt', async () => {
+    prismaMock.bargainSession.findUnique.mockResolvedValue(activeSession(0))
+    prismaMock.bargainConfig.findUnique.mockResolvedValue({
+      enabled: true,
+      maxAttempts: 3,
+      aiPersona: 'friendly_shopkeeper',
+      language: 'auto',
+      couponsAllowed: false,
+      recommendationsEnabled: false,
+      alternativeRecommendationsEnabled: false,
+      bundleDiscountPercent: 10,
+    })
+
+    const res = await POST(makeRequest('I need 2 units'))
+    const body = await res.json()
+
+    expect(res.status).toBe(200)
+    expect(body.bulkOffer).toMatchObject({ quantity: 2 })
+    expect(body.counterOffer).toBeGreaterThanOrEqual(300)
+    expect(body.attemptsUsed).toBe(0)
+    expect(prismaMock.bargainSession.updateMany).not.toHaveBeenCalled()
+    expect(modelCalls).toBe(0)
+  })
 })

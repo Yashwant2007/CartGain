@@ -104,9 +104,13 @@ export function detectMultiProductRequest(text: string): boolean {
   if (!text || text.trim().length === 0) return false
   if (isSameSkuTotalPhrase(text)) return false
   if (isSameSkuBulkGroup(text)) return false
+  // An explicit same-SKU count ("2 units", "two of these") with no distinct-product
+  // cue is a bulk order, even if the shopper later says "both"/"these two" — that
+  // "both" refers to the same item, not two different products.
+  if (SAME_SKU_COUNT_RE.test(text) && !DISTINCT_PRODUCT_CUE_RE.test(text)) return false
   // A quantity-first mention ("2 serum", "3 of these") is bulk, not a bundle —
   // strip leading numeric quantity tokens so the classifier can't misfire.
   const stripped = text
-    .replace(/\b\d+(?:\s*[×x]|\s*(?:of|nos?|units?|pcs?|pack))?\s+(?:of\s+the\s+|the\s+)?/i, '')
+    .replace(/\b\d+(?:\s*[A-x]|\s*(?:of|nos?|units?|pcs?|pack))?\s+(?:of\s+the\s+|the\s+)?/i, '')
   return MULTI_PRODUCT_PATTERNS.some((re) => re.test(stripped))
 }

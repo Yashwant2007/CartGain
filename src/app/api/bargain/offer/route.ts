@@ -26,6 +26,7 @@ import { normalizeShippingConfig, computeShipping, shippingUpsellLine } from '@/
 import { normalizePaymentConfig, detectPaymentIntent, prepaidSaving } from '@/lib/bargain/payment'
 import { applyRulePreferences } from '@/lib/bargain/rule-preferences'
 import { buildBundle, validateBundleOffer, allocateDiscount, bundleReply, type BundleItem } from '@/lib/bargain/bundle'
+import { buildBulkQuote, settleBulkOffer, bulkOfferReply } from '@/lib/bargain/bulk'
 import { walkoutOutcome } from '@/lib/bargain/negotiation-state'
 import { buildGoalContextForNegotiation, publicGoalView } from '@/lib/bargain/goals'
 import { analyzeIntent, hasRecommendationStopRequest, type ValueBudgetChoice } from '@/lib/bargain/intent'
@@ -789,6 +790,19 @@ export async function POST(request: NextRequest) {
       approvedSellingPoints: config.approvedSellingPoints,
       disallowedClaims: config.disallowedClaims,
     })
+
+    // SAME-SKU BULK: a deterministic, floor-safe per-unit volume quote for 2+ of
+    // the SAME product. The single-unit engine must never be left to read a bulk
+    // total ("two for 1600") as one unit's price. Built once here and consumed
+    // below by the deterministic reply and the single-unit volume nudge.
+    const bulkQuote = bulkQuantity != null && bulkQuantity >= 2
+      ? buildBulkQuote({
+          originalUnit: bargainSession.originalPrice,
+          floorUnit: minPrice,
+          quantity: bulkQuantity,
+          discountPercent: config.bundleDiscountPercent ?? null,
+        })
+      : null
 
     const intelligenceHistory = bargainSession.messages
       .filter((m: any) => m.role === 'customer' || m.role === 'ai')
@@ -1674,6 +1688,21 @@ export async function POST(request: NextRequest) {
         (bargainSession as any).salesOnly
           ? 'SALES-ONLY MODE: this product is NOT bargainable. You are a salesperson, not a negotiator. Never offer, counter, or accept any price below the listed price; never mint or promise a discount code. Answer questions about fit, fabric, sizing, delivery, features and availability honestly from verified facts, recommend complementary items when asked, and guide the shopper to checkout at the listed price. Be warm, helpful and conversion-focused.'
           : null,
+        // Single-unit volume nudge: when the shopper bids below the floor for ONE
+        // item, quietly allow a "two would be cheaper each" upsell computed from
+        // the same floor-safe bulk quote. Never a price below one unit's floor.
+        (!bulkQuote && !(bargainSession as any).salesOnly && !isWalkout && customerOffer != null && customerOffer < minPrice)
+          ? (() => {
+              const two = buildBulkQuote({
+                originalUnit: bargainSession.originalPrice,
+                floorUnit: minPrice,
+                quantity: 2,
+                discountPercent: config.bundleDiscountPercent ?? null,
+              })
+              if (!two || two.discountPercent <= 0) return null
+              return `VOLUME NUDGE: the shopper is bidding below your floor for ONE unit. If it genuinely helps close the sale, you may mention that TWO units come to ${formatMoney(two.unitPrice, bargainSession.store.currency)} each (${formatMoney(two.total, bargainSession.store.currency)} for two) — a better per-unit price. Only when helpful; never go below one unit's floor and never invent a lower price.`
+            })()
+          : null,
       ].filter(Boolean).join('. ') || undefined,
       customerOfferTrend,
       goal: goalCtx,
@@ -1750,6 +1779,88 @@ export async function POST(request: NextRequest) {
       publicIntelligence: publicIntelligenceView(intelligence),
     }
     ctx.intelligencePrompt = intelligence.promptBlock
+
+    // ── SAME-SKU BULK QUOTE (deterministic, floor-safe) ──
+    // "two for 1600" / "I'll take 2 for 800" must be answered with a real
+    // per-unit volume price. Left to the model, a bulk TOTAL gets misread as a
+    // single-unit price ("that's for the whole set"). This runs before the
+    // ambiguous-basis clarification so a bulk number never falls back to "is
+    // that per unit or total?". It is skipped for walkouts, sales-only
+    // products, and when the merchant floor leaves no room to discount.
+    if (bulkQuote && bulkQuote.discountPercent > 0 && !isWalkout && !(bargainSession as any).salesOnly && !effectiveOfferStructure.needsClarification) {
+      const bidUnit = customerOffer
+      const hasBid = bidUnit != null
+      const settlement = settleBulkOffer(bulkQuote, bidUnit)
+      const bulkReply = bulkOfferReply({
+        quote: bulkQuote,
+        settlement,
+        persona: enginePersonaFor(shopkeeperPersonality),
+        language: lang,
+        hasBid,
+        money: (n) => formatMoney(n, bargainSession.store.currency),
+      })
+      const engineResponse = earlyEngineResponse(intelligence, 'counter', bulkReply, settlement.unitPrice, {
+        tactic: 'bulk_offer',
+        policy: 'same_sku_bulk',
+        source: 'bulk_offer',
+      })
+      const bulkOffer = {
+        quantity: bulkQuote.quantity,
+        unitPrice: settlement.unitPrice,
+        total: settlement.total,
+        listTotal: bulkQuote.listTotal,
+        discountPercent: bulkQuote.discountPercent,
+      }
+      await prisma.$transaction([
+        prisma.bargainMessage.create({
+          data: {
+            sessionId: bargainSession.id, role: 'customer', content: data.message,
+            offeredPrice: customerOffer ?? null,
+            metadata: { ...turnMetadata, bulkQuantity: bulkQuote.quantity } as any,
+          },
+        }),
+        prisma.bargainMessage.create({
+          data: {
+            sessionId: bargainSession.id, role: 'ai', content: bulkReply,
+            offeredPrice: settlement.unitPrice,
+            metadata: {
+              ...turnMetadata, decision: 'counter', tactic: 'bulk_offer',
+              bulkQuantity: bulkQuote.quantity, bulkOffer, engineResponse,
+            } as any,
+          },
+        }),
+        prisma.bargainSession.update({
+          where: { id: bargainSession.id },
+          data: { currentOffer: settlement.unitPrice },
+        }),
+      ])
+      await track({
+        name: 'cartgain_bargain_bulk_offer',
+        storeId: bargainSession.storeId,
+        properties: {
+          sessionId: bargainSession.id,
+          quantity: bulkQuote.quantity,
+          unitPrice: settlement.unitPrice,
+          total: settlement.total,
+          discountPercent: bulkQuote.discountPercent,
+          accepted: settlement.accepted,
+          hasBid,
+        },
+      })
+      return NextResponse.json({
+        reply: bulkReply,
+        decision: 'counter',
+        counterOffer: settlement.unitPrice,
+        sessionStatus: 'active',
+        sessionId: bargainSession.id,
+        attemptsUsed,
+        conversationState: intelligence.state.current,
+        engineResponse,
+        offerInterpretation: offerView,
+        negotiationIntelligence: publicIntelligenceView(intelligence),
+        bulkOffer,
+      })
+    }
 
     if (effectiveOfferStructure.needsClarification && !isWalkout) {
       const clarificationReply = uiText(lang, 'clarify_offer_basis')
