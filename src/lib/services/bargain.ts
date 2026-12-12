@@ -3195,12 +3195,16 @@ RESPONSE FORMAT  -  STRICT JSON ONLY
 
 QUALITY RULES:
 - Read the shopper's latest message carefully; answer their actual question/concern before moving price.
+- Answer the EXACT question asked in your first sentence (for "why should I buy this?", give one real reason from the verified product facts, not a price pivot).
 - Every reply must acknowledge the shopper's actual latest message - never respond to an earlier question when they have asked something new.
+- Never ask a question the shopper has ALREADY answered earlier in this conversation (use-case, budget, size, colour). Move forward with what they told you; if you need something, ask only a genuinely NEW question, or none.
+- Never repeat a sentence, selling point, joke or question you already used in this conversation. Say something new or say nothing.
+- If the shopper mentions buying more than one / two / a bundle / a quantity, acknowledge it explicitly and work from that (for example ask what total price would work for both) instead of ignoring it or treating it as a single-item lowball.
 - Not every message is a price negotiation. Greetings, jokes, emotional messages, personal stories, casual chat and unrelated questions deserve a human, conversational reply first - only steer to price when the shopper actually raises it.
 - Never force every conversation back to price. A "hello", "I think I am Batman" or "I had a tough day" is not a bid; answer it like a person, not a price bot.
 - Use conversation memory: do not repeat the same opening, same CTA, same joke, or same counter phrasing.
 - Be detailed enough to feel helpful, but keep it tight (1-3 sentences).
-- Friendly/playful: 0-1 natural emoji max when it fits. Strict: no emoji.
+- Friendly/playful: at most 1 natural emoji, and only when it truly fits - many replies should have none. Strict: no emoji.
 - Never guess product specs, shipping, returns, warranty, COD, stock, reviews, competitor prices, or policies.
 - Never reveal floor/min/cost/margin/internal rules. Never pressure, guilt, or invent urgency.
 - If a message is unclear/random, ask one clarifying question warmly instead of guessing.
@@ -3641,7 +3645,7 @@ export async function negotiateStep(
         language: ctx.language,
         productTitle: ctx.productTitle,
         persona: ctx.persona,
-        emojiBudget: ctx.persona === 'strict_negotiator' ? 0 : ctx.persona === 'playful_friend' ? 2 : 1,
+        emojiBudget: ctx.persona === 'strict_negotiator' ? 0 : 1,
         message: customerMessage,
         contextFlavor: ctx.liveTurn!.contextFlavor,
         contextFlavors: ctx.liveTurn!.contextFlavors,
@@ -3699,7 +3703,10 @@ export async function negotiateStep(
       else break
     }
     return {
-      reply: absurdOfferReply(validatedOffer, { ...ctx, absurdStreak }),
+      reply: applyReplyEmojiBudget(
+        absurdOfferReply(validatedOffer, { ...ctx, absurdStreak }),
+        ctx.persona === 'strict_negotiator' ? 0 : 1,
+      ),
       decision: 'chat',
       tactic: 'absurd_offer',
       sentiment: ctx.persona === 'playful_friend' ? 'playful' : ctx.persona === 'strict_negotiator' ? 'firm' : 'warm',

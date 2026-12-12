@@ -558,7 +558,7 @@ describe('primary outage is absorbed inside the same request', () => {
 
     expect(seen[0].messages[0].content).toContain('professional salesperson and master negotiator')
     expect(seen[0].messages[0].content).not.toContain('NEGOTIATION PSYCHOLOGY')
-    expect(seen[0].max_completion_tokens).toBe(700)
+    expect(seen[0].max_completion_tokens).toBe(280)
   })
 
   it('rewrites a below-floor price the model named so the spoken price matches the real offer', async () => {

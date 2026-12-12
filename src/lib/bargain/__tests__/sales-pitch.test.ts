@@ -126,4 +126,39 @@ describe('strengthenSalesPitchReply', () => {
     expect(out).toContain('reinforced stitching and a 2-year replacement')
     expect(out).toMatch(/Shall I lock it in and get this sorted/i)
   })
+
+  it('never duplicates a pitch that is already in the reply', () => {
+    const reply =
+      'Here is what I can honestly stand behind: reinforced stitching and a 2-year replacement. What\'s your number?'
+    const out = strengthenSalesPitchReply(reply, {
+      persona: 'playful_friend',
+      product: product(),
+    })
+
+    expect(out).toBe(reply)
+    expect(out.match(/stand behind/gi)?.length).toBe(1)
+  })
+
+  it('treats a budget question as a close and grounds only once', () => {
+    const out = strengthenSalesPitchReply('What number are you comfortable with?', {
+      persona: 'friendly_shopkeeper',
+      product: product(),
+    })
+
+    expect(out.match(/reinforced stitching and a 2-year replacement/gi)?.length).toBe(1)
+    expect(out).toMatch(/What number are you comfortable with\?/i)
+  })
+
+  it('is idempotent when run twice on the same reply', () => {
+    const once = strengthenSalesPitchReply('Sure, it is a great product.', {
+      persona: 'friendly_shopkeeper',
+      product: product(),
+    })
+    const twice = strengthenSalesPitchReply(once, {
+      persona: 'friendly_shopkeeper',
+      product: product(),
+    })
+
+    expect(twice).toBe(once)
+  })
 })

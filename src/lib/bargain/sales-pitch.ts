@@ -14,6 +14,39 @@ const VALUE_PATTERN =
 const CLOSE_PATTERN =
   /\b(shall i|shall we|would you like|ready to|lock|confirm|go ahead|take it|done|deal|decide|suits you|works for you|want me to|should i|can i|let me know)\b/i
 
+// A price/budget question is a legitimate next step even though it is not a
+// "shall I lock it in" close. Without this, a reply that already asks the shopper
+// for a number is treated as having no close, so a second pitch + close gets
+// bolted on and the shopkeeper visibly repeats itself.
+const ASK_PATTERN =
+  /\b(what'?s your (?:number|price|budget|offer)|name (?:a|your) price|what (?:number|price)|how much|what are you (?:looking|willing|hoping)|budget|what would you (?:pay|spend)|your offer)\b/i
+
+function normalizeForMatch(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/**
+ * True when the reply already carries the pitch we would add: either the
+ * "stand behind" framing, or the verified fact itself (so a model that copied an
+ * earlier reply is not grounded a second time).
+ */
+function replyAlreadyGrounded(reply: string, fact: string | null): boolean {
+  if (/stand behind|what i can verify|verified details|won'?t invent/i.test(reply)) return true
+  if (!fact) return false
+  const normalizedReply = normalizeForMatch(reply)
+  const normalizedFact = normalizeForMatch(fact)
+  if (!normalizedReply || !normalizedFact) return false
+  if (normalizedFact.length <= 60) return normalizedReply.includes(normalizedFact)
+  // Long facts: match on the leading words so a paraphrase still counts without
+  // requiring an exact character-for-character copy.
+  const window = normalizedFact.split(' ').slice(0, 6).join(' ')
+  return window.length >= 20 && normalizedReply.includes(window)
+}
+
 const DISMISSIVE_PATTERN =
   /^(?:nice try|ha+|hah|nice one|come on|you'll have to do better|that'?s not serious|not a serious offer)\b[^.!?]*[.!?]\s*/i
 
@@ -107,22 +140,29 @@ export function buildSalesPitch(ctx: ComparisonPitchContext): string {
 export function strengthenSalesPitchReply(reply: string, ctx: ComparisonPitchContext): string {
   const trimmed = reply.trim()
   if (!trimmed) return reply
-  const hasValue = VALUE_PATTERN.test(trimmed)
-  const hasClose = CLOSE_PATTERN.test(trimmed)
+  const fact = verifiedProductFact(ctx)
+  const grounded = replyAlreadyGrounded(trimmed, fact)
+  const hasValue = grounded || VALUE_PATTERN.test(trimmed)
+  const hasClose = CLOSE_PATTERN.test(trimmed) || ASK_PATTERN.test(trimmed)
   if (hasValue && hasClose) return reply
 
-  const fact = verifiedProductFact(ctx)
   const pitch = fact
     ? `Here is what I can honestly stand behind: ${fact}.`
     : "I won't invent reasons to buy it - I can only answer from the store's verified details."
 
+  // Already grounded: never prepend/append the same pitch again. If the reply
+  // still has no next step, add only the close.
+  if (grounded) {
+    return hasClose ? reply : `${trimmed} ${closeLine(ctx)}`.trim()
+  }
+
   const base = DISMISSIVE_PATTERN.test(trimmed)
     ? trimmed.replace(DISMISSIVE_PATTERN, `${pitch} `).trim()
     : trimmed
-  if (CLOSE_PATTERN.test(base)) {
+  if (CLOSE_PATTERN.test(base) || ASK_PATTERN.test(base)) {
     if (VALUE_PATTERN.test(base)) return base
     const parts = splitSentences(base)
-    const index = parts.findIndex((part) => CLOSE_PATTERN.test(part))
+    const index = parts.findIndex((part) => CLOSE_PATTERN.test(part) || ASK_PATTERN.test(part))
     if (index >= 0) {
       parts.splice(index, 0, `${pitch} `)
       return parts.join('').trim()
@@ -134,18 +174,27 @@ export function strengthenSalesPitchReply(reply: string, ctx: ComparisonPitchCon
 export function strengthenComparisonPitch(reply: string, ctx: ComparisonPitchContext): string {
   const trimmed = reply.trim()
   if (!trimmed) return reply
-  const pitch = pitchLine(ctx)
+  const fact = verifiedProductFact(ctx)
+  const grounded = replyAlreadyGrounded(trimmed, fact)
+  const hasClose = CLOSE_PATTERN.test(trimmed) || ASK_PATTERN.test(trimmed)
   const dismissive = DISMISSIVE_PATTERN.test(trimmed)
 
-  if (!dismissive && VALUE_PATTERN.test(trimmed) && CLOSE_PATTERN.test(trimmed)) {
+  if (!dismissive && (grounded || VALUE_PATTERN.test(trimmed)) && hasClose) {
     return reply
   }
 
+  const pitch = pitchLine(ctx)
+
+  // Already grounded: add only a close, never a duplicate pitch.
+  if (grounded && !dismissive) {
+    return hasClose ? reply : `${trimmed} ${closeLine(ctx)}`.trim()
+  }
+
   const base = dismissive ? trimmed.replace(DISMISSIVE_PATTERN, `${pitch} `).trim() : trimmed
-  if (CLOSE_PATTERN.test(base)) {
+  if (CLOSE_PATTERN.test(base) || ASK_PATTERN.test(base)) {
     if (VALUE_PATTERN.test(base) && !dismissive) return base
     const parts = splitSentences(base)
-    const index = parts.findIndex((part) => CLOSE_PATTERN.test(part))
+    const index = parts.findIndex((part) => CLOSE_PATTERN.test(part) || ASK_PATTERN.test(part))
     if (index >= 0) {
       parts.splice(index, 0, `${pitch} `)
       return parts.join('').trim()

@@ -427,7 +427,6 @@ export default function StorefrontBargainWidget({
       const seenFor = Date.now() - thinkingShownAtRef.current
       const hold = minThinkingMs(data.reply ?? '') - seenFor
       if (hold > 0) await wait(hold)
-      reactAvatar('ai_typing')
       pushAi(data.reply, priceTag)
       setAttempts(isAbsurdTurn ? attempts : nextAttempt)
 
@@ -543,7 +542,6 @@ export default function StorefrontBargainWidget({
       const seenFor = Date.now() - thinkingShownAtRef.current
       const hold = minThinkingMs(result.reply) - seenFor
       if (hold > 0) await wait(hold)
-      reactAvatar('ai_typing')
       pushAi(result.reply, result.counterOffer)
       reactAvatar(exhausted && result.decision !== 'accept' ? 'deal_rejected' : result.decision === 'accept' ? 'deal_accepted' : result.decision === 'counter' ? 'counter_offer' : 'ai_reply', {
         customerMessage: userText,

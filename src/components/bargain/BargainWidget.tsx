@@ -1190,7 +1190,6 @@ export default function BargainWidget({
       const hold = minThinkingMs(data.reply) - seenFor
       if (hold > 0) await wait(hold)
       if (seq !== requestSeqRef.current) return
-      fireAvatar('ai_typing', { hasRecommendations: Boolean(data.recommendations?.length) })
       const aiId = `${turnId}-a`
       setMessages(prev => prev.some((m) => m.id === aiId)
         ? prev
@@ -1209,16 +1208,26 @@ export default function BargainWidget({
       // acceptDeal().
       if (data.decision === 'reject') setDecision('reject')
       const nextRecommendations = Array.isArray(data.recommendations) && data.recommendations.length > 0 ? data.recommendations : null
-      fireAvatar(data.decision === 'counter' ? 'counter_offer' : 'ai_reply', {
-        customerMessage: msg,
-        aiReply: data.reply,
-        counterOffer: data.counterOffer ?? null,
-        originalPrice: livePrice,
-        decision: data.decision,
-        ended: endedForAvatar,
-        hasRecommendations: Boolean(nextRecommendations),
-        conversationState: data.conversationState ?? null,
-      })
+      // One outcome reaction per reply: when verified cards arrived, the
+      // "recommending" pose IS the reaction, so it replaces the generic reply
+      // pose instead of playing both in quick succession.
+      fireAvatar(
+        nextRecommendations
+          ? 'recommendations_shown'
+          : data.decision === 'counter'
+            ? 'counter_offer'
+            : 'ai_reply',
+        {
+          customerMessage: msg,
+          aiReply: data.reply,
+          counterOffer: data.counterOffer ?? null,
+          originalPrice: livePrice,
+          decision: data.decision,
+          ended: endedForAvatar,
+          hasRecommendations: Boolean(nextRecommendations),
+          conversationState: data.conversationState ?? null,
+        },
+      )
       if (data.discountCode) setDiscountCode(data.discountCode)
       if (data.quoteToken) setQuoteToken(data.quoteToken)
       if (data.purchaseUrl) setPurchaseUrl(data.purchaseUrl)
@@ -1229,15 +1238,6 @@ export default function BargainWidget({
       if (data.goal) setGoal(data.goal)
       if (data.finalPrice != null) setFinalPrice(data.finalPrice)
       setRecommendations(nextRecommendations)
-      if (nextRecommendations) {
-        fireAvatar('recommendations_shown', {
-          customerMessage: msg,
-          aiReply: data.reply,
-          hasRecommendations: true,
-          ended: endedForAvatar,
-          conversationState: data.conversationState ?? null,
-        })
-      }
       if (typeof data.recommendationReason === 'string') setRecommendationReason(data.recommendationReason)
       if (data.recommendationHistory) setRecommendationHistory(data.recommendationHistory)
       lastFailedRef.current = null
