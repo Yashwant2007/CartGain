@@ -71,7 +71,7 @@
   {% else %}
     <!-- Live storefront: render the published bargain experience inline.
          The controller mounts the iframe and grows it with cg_resize. -->
-    <div class="cg-bargain-inline" data-cg-inline-mount></div>
+    <div class="cg-bargain-inline" data-cg-inline-mount data-cg-position="{{ block.settings.position | default: 'inline' | escape }}"></div>
   {% endif %}
 </div>
 {% unless cg_design_mode %}

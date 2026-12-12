@@ -54,18 +54,46 @@ describe('theme editor safety', () => {
 })
 
 describe('desktop invitation docking', () => {
-  it('floats the inline experience to the right edge on desktop only, leaving mobile in flow', () => {
+  it('floats only non-inline cards to the right edge on desktop, leaving inline and mobile in flow', () => {
     const css = fs.readFileSync(
       path.join(process.cwd(), 'extensions/storefront-bargain/assets/bargain.css'),
       'utf8',
     )
-    // The product/cart inline card is docked to the viewport's right edge.
+    // Non-inline cards (explicit bottom corners / legacy / app embed) dock to the
+    // viewport's right edge; inline-position blocks are excluded by the selector.
     expect(css).toMatch(
-      /@media \(min-width: 681px\) \{\s*\.cg-bargain-inline:not\(\.cg-bargain-inline--floating\) \{[^}]*position: fixed;[^}]*right: max\(18px, env\(safe-area-inset-right, 0px\)\);[^}]*width: min\(520px, calc\(100vw - 32px\)\);/,
+      /@media \(min-width: 681px\) \{[\s\S]*?\.cg-bargain-inline:not\(\[data-cg-position="inline"\]\):not\(\.cg-bargain-inline--floating\) \{[^}]*position: fixed;[^}]*right: max\(18px, env\(safe-area-inset-right, 0px\)\);[^}]*width: min\(520px, calc\(100vw - 32px\)\);/,
     )
     // The app-embed launcher already floats on its own; the guard keeps it out.
-    expect(css).toContain('.cg-bargain-inline:not(.cg-bargain-inline--floating)')
+    expect(css).toContain(':not(.cg-bargain-inline--floating)')
     // Desktop docking must not apply below the mobile breakpoint.
     expect(css).not.toMatch(/@media \(max-width: 680px\)[^{]*\{[^}]*cg-bargain-inline:not/)
+  })
+
+  it('keeps an inline-position card static in the product/cart column', () => {
+    const css = fs.readFileSync(
+      path.join(process.cwd(), 'extensions/storefront-bargain/assets/bargain.css'),
+      'utf8',
+    )
+    expect(css).toMatch(
+      /\.cg-bargain-inline\[data-cg-position="inline"\] \{[^}]*position: static !important;[^}]*width: min\(520px, 100%\) !important;/,
+    )
+  })
+})
+
+describe('inline position reaches the mount element', () => {
+  it('emits data-cg-position on the inline mount div so the CSS selector matches', () => {
+    for (const rel of [
+      'extensions/storefront-bargain/blocks/product-bargain.liquid',
+      'extensions/storefront-bargain/blocks/cart-bargain.liquid',
+    ]) {
+      const src = fs.readFileSync(path.join(process.cwd(), rel), 'utf8')
+      // The position attribute must live on the same element the controller
+      // mounts the iframe into; when it lived only on the outer root the CSS
+      // ignored it and docked the card to the bottom-right on desktop.
+      expect(src).toMatch(
+        /data-cg-inline-mount data-cg-position="\{\{ block\.settings\.position \| default: 'inline' \| escape \}\}"/,
+      )
+    }
   })
 })

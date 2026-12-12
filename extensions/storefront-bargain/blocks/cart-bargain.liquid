@@ -65,7 +65,7 @@
     </div>
     <p class="cg-bargain-note">CartGain Cart Bargain — shows the published experience inline on the live storefront.</p>
   {% else %}
-    <div class="cg-bargain-inline" data-cg-inline-mount></div>
+    <div class="cg-bargain-inline" data-cg-inline-mount data-cg-position="{{ block.settings.position | default: 'inline' | escape }}"></div>
   {% endif %}
 </div>
 {% unless cg_design_mode %}
