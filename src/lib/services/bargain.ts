@@ -78,12 +78,12 @@ import { findBargainProductOverride, isWooCommerce } from '@/lib/woocommerce/bar
 // `message.content` came back empty, `JSON.parse('')` threw, and every shopper
 // was served a canned template line (`BARGAIN_AI_DEGRADED reason=parse_fallback`).
 // Give the model enough headroom to think AND answer.
-const BARGAIN_MAX_TOKENS = Number(process.env.BARGAIN_MAX_TOKENS) || 1200
+const BARGAIN_MAX_TOKENS = Number(process.env.BARGAIN_MAX_TOKENS) || 400
 
 // Completion budget on the token-constrained fallback tier. Groq's free tier
 // counts input + output against an 8000 tokens/min bucket, so the output cap
 // must stay small enough to leave room for the prompt.
-const FALLBACK_MAX_TOKENS = Number(process.env.BARGAIN_FALLBACK_MAX_TOKENS) || 700
+const FALLBACK_MAX_TOKENS = Number(process.env.BARGAIN_FALLBACK_MAX_TOKENS) || 280
 
 /**
  * Providers reject an oversized request outright (Groq free tier returns

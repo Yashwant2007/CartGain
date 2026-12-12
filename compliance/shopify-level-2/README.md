@@ -15,11 +15,10 @@ only the operator or an external provider can confirm.
 | ⚠️ | Implemented, but production evidence must be attached by the operator |
 | ⛔ | Blocked on Shopify / an external provider — not claimed as complete |
 
-**Current submission state:** ⛔ The app is in App Store review, so Partner
-Dashboard protected-data settings are read-only/hidden. Level 2 approval for
-`AbandonedCheckout.abandonedCheckoutUrl` must be confirmed by Shopify Partner
-Support before **2026-11-23**. Until then the code degrades safely (see
-`14-level-2-evidence-request.md`).
+**Current submission state:** ✅ Level 2 protected customer data access approved in the
+Dev Dashboard (Dec 7, 2026). The code isolates `abandonedCheckoutUrl` into its own
+query, records availability, and falls back safely (`/cart/<id>`) when Shopify denies
+it — see `14-level-2-evidence-request.md`.
 
 ## Documents
 

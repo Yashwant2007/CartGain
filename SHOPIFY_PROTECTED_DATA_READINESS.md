@@ -149,7 +149,7 @@ questionnaire answer no longer applies.
 - [x] GraphQL Admin API only; no REST Admin resource calls.
 - [x] Webhooks registered by app config, not at runtime.
 - [x] Shopify Billing for subscriptions; no non-Shopify app charges.
-- [ ] Protected customer data access approved in the Dev Dashboard.
+- [x] Protected customer data access approved in the Dev Dashboard (Dec 7, 2026).
 - [ ] Backup encryption/restore evidence attached.
 - [ ] Fresh live-store install, consent, recovery, and billing smoke test.
 
