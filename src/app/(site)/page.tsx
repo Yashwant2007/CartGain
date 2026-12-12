@@ -9,11 +9,21 @@ import {
   ShoppingBag, Package, Settings, Link2,
 } from 'lucide-react'
 import ROICalculator from '@/components/ROICalculator'
-import CartGainAnimatic from '@/components/CartGainAnimatic'
-import HeroNegotiationDemo from '@/components/HeroNegotiationDemo'
-import DashboardPreview from '@/components/DashboardPreview'
 import { Button } from '@/components/Button'
 import Badge from '@/components/Badge'
+import dynamic from 'next/dynamic'
+import HeroNegotiationDemo from '@/components/HeroNegotiationDemo'
+
+const CartGainAnimatic = dynamic(() => import('@/components/CartGainAnimatic').then((mod) => mod.default), {
+  ssr: false,
+  loading: () => <div className="h-64 bg-slate-800/40 rounded-xl border border-blue-700/30 flex items-center justify-center" />,
+})
+
+const DashboardPreview = dynamic(() => import('@/components/DashboardPreview').then((mod) => mod.default), {
+  ssr: false,
+  loading: () => <div className="h-96 bg-slate-800/40 rounded-xl border border-blue-700/30 flex items-center justify-center" />,
+})
+
 import { useState, useEffect } from 'react'
 import { PLANS, FREE_CARTS_THRESHOLD } from '@/lib/plan-constants'
 
@@ -746,13 +756,15 @@ export default function HomePage() {
               <div className="bg-slate-800/40 border border-blue-700/30 rounded-xl p-4 sm:p-6 backdrop-blur-sm flex flex-col justify-center">
                 <h3 className="text-base sm:text-lg font-bold text-white mb-2">Full Technical Demo</h3>
                 <p className="text-blue-300 text-xs sm:text-sm mb-4">Watch the actual product in action.</p>
-                <div className="relative bg-slate-700 rounded-lg overflow-hidden">
+                <div className="relative bg-slate-700 rounded-lg overflow-hidden aspect-video">
                   <video
                     src="/videos/demo.mp4"
                     controls
                     controlsList="nodownload"
                     preload="none"
                     poster="https://images.unsplash.com/photo-1551288049-bebda4e38f71?w=1200&h=600&fit=crop"
+                    width={1200}
+                    height={600}
                     className="rounded-lg w-full h-auto border border-blue-700/30"
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}

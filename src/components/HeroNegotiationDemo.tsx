@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import Image from 'next/image'
 import Link from 'next/link'
 import { ArrowRight, BadgeCheck, Send, ShieldCheck, Sparkles, Store } from 'lucide-react'
 import ShopkeeperStage from '@/components/bargain/ShopkeeperStage'
@@ -301,8 +302,14 @@ export default function HeroNegotiationDemo() {
           {started ? (
             <>
               <div className="flex items-center gap-3 rounded-xl border border-blue-800/40 bg-slate-950/40 p-2.5 mb-3">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={PRODUCT.image} alt={PRODUCT.title} className="w-14 h-14 rounded-lg object-cover flex-shrink-0" />
+                <Image
+                  src={PRODUCT.image}
+                  alt={PRODUCT.title}
+                  width={96}
+                  height={96}
+                  className="w-14 h-14 rounded-lg object-cover flex-shrink-0"
+                  priority
+                />
                 <div className="min-w-0 flex-1">
                   <p className="text-sm sm:text-base font-semibold text-white truncate">{PRODUCT.title}</p>
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-blue-200/90">

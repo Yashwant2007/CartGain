@@ -1,12 +1,20 @@
 import type { Metadata, Viewport } from 'next'
 import Script from 'next/script'
 import { headers } from 'next/headers'
+import { Inter } from 'next/font/google'
 import './globals.css'
 import Providers from './providers'
 import { ClientErrorBoundary } from './components/ClientErrorBoundary'
 import EmbeddedAuthBootstrap from '@/components/EmbeddedAuthBootstrap'
 import GoogleAnalytics from '@/components/GoogleAnalytics'
 import AppIntroWrapper from './components/AppIntroWrapper'
+
+const interFont = Inter({
+  subsets: ['latin'],
+  display: 'swap',
+  variable: '--font-inter',
+  preload: true,
+})
 import {
   APP_BRIDGE_CDN_SRC,
   getShopifyApiKey,
@@ -72,7 +80,6 @@ export default async function RootLayout({
   return (
     <html lang="en">
       <head>
-        <GoogleAnalytics />
         <meta charSet="utf-8" />
         {shopifyApiKey ? (
           <>
@@ -228,11 +235,12 @@ export default async function RootLayout({
           }}
         />
       </head>
-      <body className="font-sans bg-gradient-to-br from-slate-950 via-blue-950 to-slate-900">
+      <body className={`font-sans ${interFont.variable} bg-gradient-to-br from-slate-950 via-blue-950 to-slate-900`}>
         <ClientErrorBoundary>
           <Providers>
             <EmbeddedAuthBootstrap />
             <AppIntroWrapper skipIntro={embedRequest}>{children}</AppIntroWrapper>
+            <GoogleAnalytics />
           </Providers>
         </ClientErrorBoundary>
       </body>
