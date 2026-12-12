@@ -1666,6 +1666,7 @@ export default function BargainWidget({
               characterStyle={experience.characterStyle}
               motionEnabled={experience.motionEnabled}
               essentialMotionOnly={experience.essentialMotionOnly}
+              avatarSize={avatarSize}
             />
           </div>
         ) : (

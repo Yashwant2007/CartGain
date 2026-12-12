@@ -68,15 +68,9 @@
     </div>
     <p class="cg-bargain-note">CartGain Bargain — shows the published experience inline on the live storefront.</p>
   {% else %}
-    <!-- Live storefront: visible CTA button; clicking opens the real drawer chat. -->
-    <button
-      class="cg-bargain-cta"
-      type="button"
-      onclick="var e=new CustomEvent('cg_open_drawer_request',{bubbles:true});this.closest('[data-cg-bargain-root]').dispatchEvent(e);"
-    >
-      <span class="cg-bargain-cta__txt">{{ block.settings.heading }}</span>
-      <span class="cg-bargain-cta__chev" aria-hidden="true">›</span>
-    </button>
+    <!-- Live storefront: render the published bargain experience inline.
+         The controller mounts the iframe and grows it with cg_resize. -->
+    <div class="cg-bargain-inline" data-cg-inline-mount></div>
   {% endif %}
 </div>
 {% unless cg_design_mode %}

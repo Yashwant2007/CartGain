@@ -15,9 +15,9 @@ import { isVrmAvatarVariant } from '@/lib/bargain/experience/vrm-shopkeepers'
 import { REACTION_MOTION, REACTION_STATE, type BargainReaction } from '@/lib/bargain/experience/reactions'
 
 /** Side-rail widths driven by the merchant's avatar-size choice in Bargain Experience. */
-const SIDE_RAIL_WIDTH: Record<AvatarSize, number> = { sm: 128, md: 152, lg: 184 }
+const SIDE_RAIL_WIDTH: Record<AvatarSize, number> = { sm: 112, md: 136, lg: 160 }
 /** Avatar box size inside the side rail. The sprite fills the box width. */
-const SIDE_AVATAR_SIZE: Record<AvatarSize, number> = { sm: 92, md: 112, lg: 128 }
+const SIDE_AVATAR_SIZE: Record<AvatarSize, number> = { sm: 80, md: 96, lg: 112 }
 
 interface Props {
   personality: ShopkeeperPersonality

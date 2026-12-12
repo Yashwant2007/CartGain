@@ -8,6 +8,7 @@ import {
 } from '@/lib/bargain/experience/analytics'
 import type {
   BargainExperienceConfig,
+  AvatarSize,
   CharacterStyle,
   InvitationFont,
   ShopkeeperPersonality,
@@ -31,6 +32,7 @@ interface Props {
   motionEnabled?: boolean
   essentialMotionOnly?: boolean
   viewport?: 'desktop' | 'mobile'
+  avatarSize?: AvatarSize
 }
 
 const DESIGN_STYLES: Record<string, { bg: string; border: string; shadow: string; accent: string }> = {
@@ -226,6 +228,7 @@ export default function StorefrontInvitation({
   motionEnabled = true,
   essentialMotionOnly = false,
   viewport,
+  avatarSize = 'md',
 }: Props) {
   const buttonRef = useRef<HTMLButtonElement | null>(null)
   const ctaRef = useRef<HTMLSpanElement | null>(null)
@@ -345,6 +348,7 @@ export default function StorefrontInvitation({
             gesture="point"
             position="conversation"
             avatarVariant={experience.avatarVariant}
+            avatarSize={avatarSize}
             characterStyle={characterStyle}
             essentialMotionOnly={essentialMotionOnly}
             name={headline}
