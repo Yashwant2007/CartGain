@@ -55,6 +55,7 @@
   data-cg-variants=""
   data-cg-cart="{{ cg_cart_context | escape }}"
   data-accent="{{ block.settings.accent | default: '#1d4ed8' | escape }}"
+  data-cg-position="{{ block.settings.position | default: 'inline' | escape }}"
   style="--cg-accent: {{ block.settings.accent | default: '#1d4ed8' }};"
 >
   {% if cg_design_mode %}
@@ -112,6 +113,17 @@
       "id": "accent",
       "label": "Accent color",
       "default": "#1d4ed8"
+    },
+    {
+      "type": "select",
+      "id": "position",
+      "label": "Position",
+      "default": "inline",
+      "options": [
+        { "value": "inline", "label": "Inline in cart" },
+        { "value": "bottom-right", "label": "Bottom-right floating" },
+        { "value": "bottom-left", "label": "Bottom-left floating" }
+      ]
     },
     {
       "type": "header",

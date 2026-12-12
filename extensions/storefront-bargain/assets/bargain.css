@@ -87,6 +87,33 @@
   align-items: center;
   justify-content: center;
 }
+/* Inline position: stay in the product/cart column on desktop — do not dock. */
+.cg-bargain-inline[data-cg-position="inline"] {
+  position: static !important;
+  width: min(520px, 100%) !important;
+  max-width: 100% !important;
+  margin: 4px 0 8px !important;
+  z-index: auto !important;
+  right: auto !important;
+  bottom: auto !important;
+}
+/* Floating positions: dock to bottom corner on desktop. */
+.cg-bargain-inline[data-cg-position="bottom-right"],
+.cg-bargain-inline[data-cg-position="bottom-left"] {
+  position: fixed !important;
+  z-index: 1005 !important;
+  width: min(520px, calc(100vw - 32px)) !important;
+  max-width: none !important;
+  margin: 0 !important;
+}
+.cg-bargain-inline[data-cg-position="bottom-right"] {
+  right: max(18px, env(safe-area-inset-right, 0px)) !important;
+  bottom: max(18px, env(safe-area-inset-bottom, 0px)) !important;
+}
+.cg-bargain-inline[data-cg-position="bottom-left"] {
+  left: max(18px, env(safe-area-inset-left, 0px)) !important;
+  bottom: max(18px, env(safe-area-inset-bottom, 0px)) !important;
+}
 .cg-bargain-inline-frame {
   display: block;
   width: 100%;
@@ -116,7 +143,9 @@
    floating card can never leave an invisible clickable overlay. The app-embed
    launcher already floats on its own, hence the :not(--floating) guard. */
 @media (min-width: 681px) {
-  .cg-bargain-inline:not(.cg-bargain-inline--floating) {
+  /* Only dock blocks that have no position attribute (legacy) or are floating.
+     Inline-position blocks stay in the product/cart column. */
+  .cg-bargain-inline:not([data-cg-position="inline"]):not(.cg-bargain-inline--floating) {
     position: fixed;
     z-index: 1005;
     right: max(18px, env(safe-area-inset-right, 0px));
