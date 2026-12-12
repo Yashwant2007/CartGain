@@ -14,7 +14,7 @@ import {
   type ShopkeeperAnimation,
 } from '@/lib/bargain/experience/living'
 import type { LivingEvent } from '@/lib/bargain/experience/avatar-state'
-import type { AvatarVariant, ShopkeeperPersonality } from '@/lib/bargain/experience/types'
+import type { AvatarSize, AvatarVariant, ShopkeeperPersonality } from '@/lib/bargain/experience/types'
 import type { BargainDemoGoal, BargainPaymentView, BargainShippingView } from '@/lib/bargain/api-types'
 import {
   createConversationId,
@@ -95,6 +95,7 @@ type Props = {
   demo?: boolean
   persona?: string
   avatarVariant?: AvatarVariant
+  avatarSize?: AvatarSize
   maxAttempts?: number
   minProfitPercent?: number
   cartToken?: string
@@ -120,6 +121,7 @@ export default function StorefrontBargainWidget({
   demo = true,
   persona: personaProp,
   avatarVariant = 'robot',
+  avatarSize = 'md',
   maxAttempts = 3,
   minProfitPercent = 25,
   cartToken,
@@ -770,6 +772,7 @@ export default function StorefrontBargainWidget({
           position={character.position}
           reaction={character.reaction}
           avatarVariant={avatarVariant}
+          avatarSize={avatarSize}
           name={`${PERSONA_NAME[persona]} · Shopkeeper`}
           status={t('online')}
           line={stageLine}
