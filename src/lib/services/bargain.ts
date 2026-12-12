@@ -116,6 +116,12 @@ function applyReplyEmojiBudget(reply: string, maxEmoji: number): string {
     .replace(/\s{2,}/g, ' ').replace(/\s+([,.!?])/g, '$1').trim()
 }
 
+// A warm, relatable emoji or two makes a reply feel human; a wall of them reads
+// as spam. Friendly/playful personas may use up to two, strict uses none.
+function emojiBudgetFor(persona?: string): number {
+  return persona === 'strict_negotiator' ? 0 : 2
+}
+
 function avoidReplyRepetition(
   reply: string,
   history: { role: 'customer' | 'ai'; content: string }[],
@@ -1553,7 +1559,7 @@ function contextAwareFallback(customerMessage: string, ctx: NegotiationContext, 
     language: ctx.language,
     productTitle: ctx.productTitle,
     persona: ctx.persona,
-    emojiBudget: ctx.persona === 'strict_negotiator' ? 0 : ctx.persona === 'playful_friend' ? 2 : 1,
+    emojiBudget: emojiBudgetFor(ctx.persona),
     message: customerMessage,
     contextFlavors: flavors,
   })
@@ -2823,7 +2829,7 @@ export function buildSystemPrompt(
 - Anger: de-escalate, short, calm, no emoji. Offer human help if needed.
 - Stalling: mention a real close time or verified stock fact only if you have one; otherwise leave the door open warmly.
 - Greeting, joke, banter or a personal story: answer the person first, in one short line, then use ONE verified product fact to make it useful. Never force a price turn.
-Tone rules: human, professional, confident, never robotic. Friendly/playful may use 0-1 natural emoji when it fits; strict uses none. No repeated names, openings, phrases, or CTAs within a session.`)
+  Tone rules: human, professional, confident, never robotic. Friendly/playful may use one or two natural, relatable emojis (e.g. 🙂 😊 👍 🙏 ✨) when they fit, but never spam, stack, or put an emoji on every message; strict uses none. No repeated names, openings, phrases, or CTAs within a session.`)
 
   const promptFlavors = ctx.liveTurn?.contextFlavors
     ?? (ctx.liveTurn?.contextFlavor ? [ctx.liveTurn.contextFlavor] : [])
@@ -3204,7 +3210,7 @@ QUALITY RULES:
 - Never force every conversation back to price. A "hello", "I think I am Batman" or "I had a tough day" is not a bid; answer it like a person, not a price bot.
 - Use conversation memory: do not repeat the same opening, same CTA, same joke, or same counter phrasing.
 - Be detailed enough to feel helpful, but keep it tight (1-3 sentences).
-- Friendly/playful: at most 1 natural emoji, and only when it truly fits - many replies should have none. Strict: no emoji.
+- Friendly/playful: one or two natural, relatable emojis (🙂 😊 👍 🙏 ✨ 😅) when they genuinely fit - not on every message, never stacked or repeated. Strict: no emoji.
 - Never guess product specs, shipping, returns, warranty, COD, stock, reviews, competitor prices, or policies.
 - Never reveal floor/min/cost/margin/internal rules. Never pressure, guilt, or invent urgency.
 - If a message is unclear/random, ask one clarifying question warmly instead of guessing.
@@ -3645,7 +3651,7 @@ export async function negotiateStep(
         language: ctx.language,
         productTitle: ctx.productTitle,
         persona: ctx.persona,
-        emojiBudget: ctx.persona === 'strict_negotiator' ? 0 : 1,
+        emojiBudget: emojiBudgetFor(ctx.persona),
         message: customerMessage,
         contextFlavor: ctx.liveTurn!.contextFlavor,
         contextFlavors: ctx.liveTurn!.contextFlavors,
@@ -3705,7 +3711,7 @@ export async function negotiateStep(
     return {
       reply: applyReplyEmojiBudget(
         absurdOfferReply(validatedOffer, { ...ctx, absurdStreak }),
-        ctx.persona === 'strict_negotiator' ? 0 : 1,
+        emojiBudgetFor(ctx.persona),
       ),
       decision: 'chat',
       tactic: 'absurd_offer',
@@ -4025,7 +4031,7 @@ export async function negotiateStep(
     if (safeDecision !== 'chat') {
       reply = alignStatedOfferPrice(reply, counterOffer, ctx, validatedOffer)
     }
-    const emojiCap = ctx.persona === 'strict_negotiator' ? 0 : 1
+    const emojiCap = emojiBudgetFor(ctx.persona)
     reply = applyReplyEmojiBudget(reply, emojiCap)
     reply = avoidReplyRepetition(reply, history, ctx, safeDecision, counterOffer, customerMessage)
     const verified = verifyCartGainReply(reply, ctx)
