@@ -47,6 +47,9 @@ export type CgEmbedMessage =
   | { type: 'cg_close'; height?: never }
   /** Inline experience: open the full side drawer straight into the chat. */
   | { type: 'cg_open_drawer'; height?: never }
+  /** Inline experience: place the card using the published position
+   *  (in-column, or docked to a bottom corner on desktop). */
+  | { type: 'cg_position'; position: 'inline' | 'bottom-right' | 'bottom-left'; height?: never }
 
 // ── Bargain messages / sessions ──────────────────────────────────────────
 export type BargainMessageRole = 'customer' | 'ai' | 'system'

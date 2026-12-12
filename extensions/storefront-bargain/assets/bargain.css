@@ -97,23 +97,8 @@
   right: auto !important;
   bottom: auto !important;
 }
-/* Floating positions: dock to bottom corner on desktop. */
-.cg-bargain-inline[data-cg-position="bottom-right"],
-.cg-bargain-inline[data-cg-position="bottom-left"] {
-  position: fixed !important;
-  z-index: 1005 !important;
-  width: min(520px, calc(100vw - 32px)) !important;
-  max-width: none !important;
-  margin: 0 !important;
-}
-.cg-bargain-inline[data-cg-position="bottom-right"] {
-  right: max(18px, env(safe-area-inset-right, 0px)) !important;
-  bottom: max(18px, env(safe-area-inset-bottom, 0px)) !important;
-}
-.cg-bargain-inline[data-cg-position="bottom-left"] {
-  left: max(18px, env(safe-area-inset-left, 0px)) !important;
-  bottom: max(18px, env(safe-area-inset-bottom, 0px)) !important;
-}
+/* Floating positions dock to a bottom corner on desktop — see the
+   min-width:681px block below, so phones always keep the in-flow card. */
 .cg-bargain-inline-frame {
   display: block;
   width: 100%;
@@ -143,6 +128,25 @@
    floating card can never leave an invisible clickable overlay. The app-embed
    launcher already floats on its own, hence the :not(--floating) guard. */
 @media (min-width: 681px) {
+  /* Floating positions: dock to the chosen bottom corner on desktop. */
+  .cg-bargain-inline[data-cg-position="bottom-right"],
+  .cg-bargain-inline[data-cg-position="bottom-left"] {
+    position: fixed !important;
+    z-index: 1005 !important;
+    width: min(520px, calc(100vw - 32px)) !important;
+    max-width: none !important;
+    margin: 0 !important;
+  }
+  .cg-bargain-inline[data-cg-position="bottom-right"] {
+    right: max(18px, env(safe-area-inset-right, 0px)) !important;
+    left: auto !important;
+    bottom: max(18px, env(safe-area-inset-bottom, 0px)) !important;
+  }
+  .cg-bargain-inline[data-cg-position="bottom-left"] {
+    left: max(18px, env(safe-area-inset-left, 0px)) !important;
+    right: auto !important;
+    bottom: max(18px, env(safe-area-inset-bottom, 0px)) !important;
+  }
   /* Only dock blocks that have no position attribute (legacy) or are floating.
      Inline-position blocks stay in the product/cart column. */
   .cg-bargain-inline:not([data-cg-position="inline"]):not(.cg-bargain-inline--floating) {

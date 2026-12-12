@@ -97,3 +97,47 @@ describe('inline position reaches the mount element', () => {
     }
   })
 })
+
+describe('published experience position drives storefront placement', () => {
+  it('posts the experience position from the widget instead of only the block setting', () => {
+    const widget = fs.readFileSync(
+      path.join(process.cwd(), 'src/components/bargain/BargainWidget.tsx'),
+      'utf8',
+    )
+    expect(widget).toMatch(/type: 'cg_position',\s*position: experience\.position/)
+    const types = fs.readFileSync(
+      path.join(process.cwd(), 'src/lib/bargain/api-types.ts'),
+      'utf8',
+    )
+    expect(types).toMatch(/type: 'cg_position'; position: 'inline' \| 'bottom-right' \| 'bottom-left'/)
+  })
+
+  it('applies the position to the inline mount in the theme controller, never the floating app embed', () => {
+    const js = fs.readFileSync(
+      path.join(process.cwd(), 'extensions/storefront-bargain/assets/bargain.js'),
+      'utf8',
+    )
+    expect(js).toMatch(
+      /else if\("cg_position"===t\)\{[\s\S]*?closest\("\.cg-bargain-inline"\)[\s\S]*?setAttribute\("data-cg-position"/,
+    )
+    expect(js).toContain('cg-bargain-inline--floating')
+    // Shopify caps theme app-block JS at 10 KB.
+    expect(fs.statSync(path.join(process.cwd(), 'extensions/storefront-bargain/assets/bargain.js')).size).toBeLessThan(10240)
+  })
+
+  it('docks the chosen bottom corner only on desktop, so phones keep the in-flow card', () => {
+    const css = fs.readFileSync(
+      path.join(process.cwd(), 'extensions/storefront-bargain/assets/bargain.css'),
+      'utf8',
+    )
+    const mediaIdx = css.indexOf('@media (min-width: 681px)')
+    const bottomLeftIdx = css.indexOf('.cg-bargain-inline[data-cg-position="bottom-left"] {')
+    expect(mediaIdx).toBeGreaterThan(-1)
+    // The explicit corner rules must live inside the desktop media query; a
+    // global rule would float the card on phones too.
+    expect(bottomLeftIdx).toBeGreaterThan(mediaIdx)
+    expect(css).toMatch(
+      /@media \(min-width: 681px\) \{[\s\S]*?\[data-cg-position="bottom-left"\] \{[^}]*position: fixed !important;/,
+    )
+  })
+})

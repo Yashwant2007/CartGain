@@ -804,13 +804,22 @@ export default function BargainWidget({
   const lastAnnouncedHeightRef = useRef<number | null>(null)
   const announceHeight = useCallback((force = false) => {
     if (!isEmbed || isDrawer || typeof window === 'undefined' || !rootRef.current) return
+    // Published-experience position: tell the theme controller where to place
+    // the inline card (in the product/cart column, or docked to a bottom
+    // corner on desktop). Sent on the same channel as cg_resize so it lands as
+    // soon as the controller is listening; the attr drives the CSS placement.
+    if (experience?.position) {
+      try {
+        window.parent?.postMessage({ type: 'cg_position', position: experience.position }, '*')
+      } catch {}
+    }
     const h = Math.round(rootRef.current.getBoundingClientRect().height)
     if (!force && lastAnnouncedHeightRef.current === h) return
     lastAnnouncedHeightRef.current = h
     try {
       window.parent?.postMessage({ type: 'cg_resize', height: h }, '*')
     } catch {}
-  }, [isEmbed, isDrawer])
+  }, [isEmbed, isDrawer, experience?.position])
 
   useEffect(() => {
     if (!isEmbed) return
