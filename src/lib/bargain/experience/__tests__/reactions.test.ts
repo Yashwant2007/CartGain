@@ -6,6 +6,8 @@ import {
   REACTION_MOTION,
   REACTION_STATE,
   V2_REACTIONS,
+  distinctReplyReaction,
+  reactionCellKey,
   reactionForAnimation,
   reactionForShopperMessage,
   reactionForShopperReply,
@@ -124,5 +126,46 @@ describe('bargain reactions from shopper chat', () => {
     expect(resolveShopkeeperAnimation('friendly_shopkeeper', 'greeting').reaction).toBeUndefined()
     expect(resolveShopkeeperAnimation('friendly_shopkeeper', 'error').reaction).toBeUndefined()
     expect(resolveShopkeeperAnimation('friendly_shopkeeper', 'deal_accepted').reaction).toBe('deal')
+  })
+})
+
+describe('distinct reply reactions', () => {
+  it('always returns a reaction, defaulting a cue-less reply to listening', () => {
+    expect(distinctReplyReaction(null, null)).toBe('extras')
+    expect(distinctReplyReaction(undefined, 'counter')).toBeTruthy()
+  })
+
+  it('never repeats the previous sprite cell for a weak reaction', () => {
+    const first = distinctReplyReaction('counter', 'extras')
+    expect(first).toBe('counter')
+    const second = distinctReplyReaction('counter', first)
+    expect(second).not.toBe(first)
+    expect(reactionCellKey(second)).not.toBe(reactionCellKey(first))
+  })
+
+  it('passes strong event reactions through untouched, even when repeated', () => {
+    expect(distinctReplyReaction('deal', 'deal')).toBe('deal')
+    expect(distinctReplyReaction('lowball', 'lowball')).toBe('lowball')
+    expect(distinctReplyReaction('walk_away', 'walk_away')).toBe('walk_away')
+  })
+
+  it('keeps consecutive identical replies on different sprite cells', () => {
+    const reply = 'I can meet you at the middle on that price.'
+    let previous: BargainReaction | null = null
+    const seen: string[] = []
+    for (let i = 0; i < 4; i++) {
+      const animation = resolveShopkeeperAnimation('friendly_shopkeeper', 'ai_reply', {
+        customerMessage: 'What can you do for me?',
+        aiReply: reply,
+        originalPrice: 1000,
+        reaction: previous,
+      })
+      expect(animation.reaction).toBeTruthy()
+      seen.push(reactionCellKey(animation.reaction as BargainReaction))
+      previous = animation.reaction ?? null
+    }
+    for (let i = 1; i < seen.length; i++) {
+      expect(seen[i]).not.toBe(seen[i - 1])
+    }
   })
 })

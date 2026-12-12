@@ -285,6 +285,55 @@ export function v2ReactionCell(reaction: BargainReaction): { sheet: ReactionShee
   return { sheet: cell?.sheet ?? 'b', position: cell?.position ?? '100% 100%' }
 }
 
+/** The sprite cell a reaction paints. Two reactions with the same key look identical. */
+export function reactionCellKey(reaction: BargainReaction): string {
+  const { sheet, position } = v2ReactionCell(reaction)
+  return `${sheet}:${position}`
+}
+
+/** Strong reactions are tied to a real event and must never be swapped for variety. */
+const STRONG_REACTION_IDS: ReadonlySet<BargainReaction> = new Set<BargainReaction>([
+  'rude',
+  'walk_away',
+  'deal',
+  'absurd',
+  'lowball',
+])
+
+/**
+ * Safe, non-terminal reactions ordered so consecutive picks land on different
+ * sprite cells. Used only to keep two replies from showing the same face.
+ */
+const DISTINCT_ROTATION: readonly BargainReaction[] = [
+  'counter',
+  'question',
+  'hesitation',
+  'recommendation',
+  'flattery',
+  'thanks',
+  'extras',
+]
+
+/**
+ * Guarantee a reply always gets a reaction and never repeats the previous
+ * reply's sprite cell. Presentation only: the cell table is not remapped, and
+ * strong event reactions pass through untouched.
+ */
+export function distinctReplyReaction(
+  primary: BargainReaction | null | undefined,
+  previous: BargainReaction | null | undefined,
+): BargainReaction {
+  const next = primary ?? 'extras'
+  if (STRONG_REACTION_IDS.has(next)) return next
+  if (!previous) return next
+  const previousKey = reactionCellKey(previous)
+  if (reactionCellKey(next) !== previousKey) return next
+  for (const alt of DISTINCT_ROTATION) {
+    if (!STRONG_REACTION_IDS.has(alt) && reactionCellKey(alt) !== previousKey) return alt
+  }
+  return next
+}
+
 /**
  * Pick the visual reaction from the shopper's own words. This is presentation
  * only: it never changes the reply, the counter-offer or the floor.

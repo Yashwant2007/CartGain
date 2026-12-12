@@ -21,7 +21,7 @@ import { gestureFor, type GestureName } from './character'
 import { positionForContext, type AvatarPosition } from './positions'
 import { isConversationState, priorityReaction } from '../conversation-state'
 import type { ConversationState } from '../conversation-state'
-import { reactionForAnimation, type BargainReaction } from './reactions'
+import { reactionForAnimation, distinctReplyReaction, type BargainReaction } from './reactions'
 
 export interface FireAvatarContext extends LivingEventContext {
   /** True when verified product cards are on screen. */
@@ -32,6 +32,8 @@ export interface FireAvatarContext extends LivingEventContext {
   opening?: boolean
   /** The server's conversational state for this turn, when it reported one. */
   conversationState?: string | null
+  /** The reaction shown last; used so two replies never repeat the same pose. */
+  reaction?: BargainReaction | null
 }
 
 export interface ShopkeeperAnimation extends FireAvatarContext {
@@ -47,11 +49,12 @@ export interface ShopkeeperAnimation extends FireAvatarContext {
   gesture: GestureName
   /** Where the character stands. */
   position: AvatarPosition
-  /** Sprite reaction chosen from the shopper's latest chat, for V2 avatars. */
-  reaction?: BargainReaction | null
 }
 
 let livingEventSequence = 0
+
+/** Events that present an answer to the shopper: these always show a reaction. */
+const REPLY_EVENTS: ReadonlySet<LivingEvent> = new Set<LivingEvent>(['ai_reply', 'counter_offer'])
 
 const LEGACY_EVENT: Record<LivingEvent, AvatarEvent> = {
   idle: 'CUSTOMER_DISENGAGED',
@@ -149,6 +152,10 @@ export function resolveShopkeeperAnimation(
     opening: turnCtx.opening,
   })
   const override = priorityAnimationForConversationState(personality, turnCtx.conversationState)
+  const rawReaction = reactionForAnimation(event, turnCtx)
+  const reaction = REPLY_EVENTS.has(event)
+    ? distinctReplyReaction(rawReaction, turnCtx.reaction ?? null)
+    : (rawReaction ?? undefined)
   return {
     ...turnCtx,
     event,
@@ -157,7 +164,7 @@ export function resolveShopkeeperAnimation(
     expression: override?.expression ?? expression,
     gesture: override?.gesture ?? gesture,
     position: override?.position ?? position,
-    reaction: reactionForAnimation(event, turnCtx) ?? undefined,
+    reaction,
   }
 }
 
