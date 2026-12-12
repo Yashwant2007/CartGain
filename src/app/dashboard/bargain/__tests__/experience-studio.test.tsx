@@ -1,11 +1,10 @@
 /**
  * @jest-environment jsdom
  */
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { shopifySessionFetch } from '@/lib/shopify-session-fetch'
 import { useResolvedStoreId } from '@/hooks/useResolvedStoreId'
 import { DEFAULT_BARGAIN_EXPERIENCE } from '@/lib/bargain/experience/types'
-import { V2_REACTIONS } from '@/lib/bargain/experience/reactions'
 import { BargainExperienceStudio } from '../experience-studio'
 
 jest.mock('@/lib/shopify-session-fetch', () => ({ shopifySessionFetch: jest.fn() }))
@@ -29,21 +28,24 @@ beforeEach(() => {
 
 afterEach(() => cleanup())
 
-it('shows all eight chat reactions for the selected avatar and previews the clicked pose', async () => {
+it('previews real chat reactions from four example scenarios for the selected avatar', async () => {
   const { container } = render(<BargainExperienceStudio />)
-  await waitFor(() => expect(screen.getByText(/Chat reactions · Alex/)).toBeTruthy())
+  await waitFor(() => expect(screen.getByText('Live Preview')).toBeTruthy())
 
-  for (const reaction of V2_REACTIONS) {
-    const button = container.querySelector(`[data-reaction-option="${reaction.id}"]`) as HTMLElement | null
-    expect(button).toBeTruthy()
-    expect(within(button as HTMLElement).getByText(reaction.label)).toBeTruthy()
+  const cases: Array<[string, string, string]> = [
+    ['Lowball', 'lowball', 'alex-reactions-a.png'],
+    ['Walkout', 'walk_away', 'alex-reactions-b.png'],
+    ['Accept deal', 'deal', 'alex-reactions-b.png'],
+    ['Say hello', 'greeting', 'alex-reactions-a.png'],
+  ]
+
+  for (const [label, reaction, sheet] of cases) {
+    fireEvent.click(screen.getByRole('button', { name: label }))
+    await waitFor(() => {
+      expect(container.querySelector('.cg-stage')?.getAttribute('data-avatar-reaction')).toBe(reaction)
+      expect(container.querySelector('.cg-v2-art')?.getAttribute('style')).toContain(sheet)
+    })
   }
-
-  fireEvent.click(container.querySelector('[data-reaction-option="rude"]') as HTMLElement)
-  await waitFor(() => {
-    expect(container.querySelector('.cg-stage')?.getAttribute('data-avatar-reaction')).toBe('rude')
-    expect(container.querySelector('.cg-v2-art')?.getAttribute('style')).toContain('alex-reactions-a.png')
-  })
 })
 
 it('applies the complete invitation preset when a design is selected', async () => {
