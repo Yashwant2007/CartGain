@@ -128,4 +128,38 @@ describe('structured offer interpretation', () => {
       discountPercent: 0,
     })
   })
+
+  it('reads a bare "N for AMOUNT" as the per-unit price, never the count', () => {
+    expect(parseStructuredOffer('2 for 800', null, 1000)).toMatchObject({
+      rawAmount: 800,
+      unitPrice: 800,
+      totalAmount: 1600,
+      quantity: 2,
+      basis: 'per_unit',
+      needsClarification: false,
+    })
+    expect(parseStructuredOffer('three for 1500', null, 2000)).toMatchObject({
+      unitPrice: 1500,
+      totalAmount: 4500,
+      quantity: 3,
+      basis: 'per_unit',
+    })
+  })
+
+  it('reads "N for AMOUNT total/both" as an order total', () => {
+    expect(parseStructuredOffer('2 for 800 total', null, 1000)).toMatchObject({
+      rawAmount: 800,
+      unitPrice: 400,
+      totalAmount: 800,
+      quantity: 2,
+      basis: 'total',
+      needsClarification: false,
+    })
+    expect(parseStructuredOffer('2 for 800 for both', null, 1000)).toMatchObject({
+      unitPrice: 400,
+      totalAmount: 800,
+      quantity: 2,
+      basis: 'total',
+    })
+  })
 })

@@ -68,6 +68,23 @@ function countForSameSkuTotal(text: string): number | null {
   return null
 }
 
+// Bare "<count> for <amount>" ("2 for 800", "three for 1500"). The amount is NOT
+// necessarily a same-SKU total: shoppers overwhelmingly mean the per-unit price
+// ("2 for 800" = 800 each). `extractPrice` would otherwise grab the count as the
+// price ("2 for 800" -> price 2), so this resolves the two numbers explicitly.
+const COUNT_FOR_AMOUNT_RE =
+  /\b(two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d{1,2})\s+for\s+(?:₹|rs\.?|inr|usd|\$)?\s*(\d{2,6}(?:[.,]\d{1,3})?)\b/i
+
+function parseCountForAmount(text: string): { quantity: number; amount: number } | null {
+  const matched = text.match(COUNT_FOR_AMOUNT_RE)
+  if (!matched) return null
+  const token = matched[1].toLowerCase()
+  const quantity = WORD_COUNT[token] ?? parseInt(token, 10)
+  const amount = parseFloat(matched[2].replace(/,/g, ''))
+  if (!(quantity >= 2 && quantity <= 100) || !(amount > 0)) return null
+  return { quantity, amount }
+}
+
 const EXPLICIT_BUNDLE_RE = /\b(?:bundles?|combos?|package(?:\s+deal)?|value\s+set|plus)\b/i
 
 export function isSameSkuTotalPhrase(text: string): boolean {
@@ -95,6 +112,39 @@ export function parseStructuredOffer(
   listUnitPrice?: number | null,
 ): StructuredOffer {
   const normalized = normalizeCustomerText(text)
+  const countFor = parseCountForAmount(normalized)
+  if (countFor) {
+    const amountMinor = toMinorUnits(countFor.amount)
+    const explicitTotal =
+      /\b(?:total|overall|altogether|the\s+lot)\b/i.test(normalized) ||
+      /\b(?:for|at)\s+both\b/i.test(normalized) ||
+      /\bboth\s+for\b/i.test(normalized)
+    const explicitEach = PER_UNIT_RE.test(normalized)
+    if (explicitTotal && !explicitEach) {
+      const unitMinor = Math.floor(amountMinor / countFor.quantity)
+      return {
+        rawAmount: countFor.amount,
+        unitPrice: fromMinorUnits(unitMinor),
+        totalAmount: fromMinorUnits(amountMinor),
+        quantity: countFor.quantity,
+        basis: 'total',
+        needsClarification: false,
+        ...moneyContext(amountMinor, listUnitPrice, countFor.quantity),
+      }
+    }
+    // Default (and explicit "each"): the amount is the per-unit price. The reply
+    // always states the full total too, so a shopper who meant "total" can correct.
+    return {
+      rawAmount: countFor.amount,
+      unitPrice: fromMinorUnits(amountMinor),
+      totalAmount: fromMinorUnits(amountMinor * countFor.quantity),
+      quantity: countFor.quantity,
+      basis: 'per_unit',
+      needsClarification: false,
+      ...moneyContext(amountMinor * countFor.quantity, listUnitPrice, countFor.quantity),
+    }
+  }
+
   const rawAmount = extractPrice(normalized)
   const messageQuantity = countForSameSkuTotal(normalized) ?? extractQuantity(normalized)
   const quantity = messageQuantity && messageQuantity >= 2
