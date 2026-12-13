@@ -294,6 +294,7 @@ export async function sendRecoveryReminder({
         const whatsappBargainUrl = cart ? whatsappBargainLink?.url || null : productBargainUrl
         const composed = await composeRecoveryMessage({ ...sharedFacts, channel: 'whatsapp' }).catch(() => null)
         const body = composed?.body || `Your ${productSummary} from ${store.name} is still available.`
+        const whatsappBodyLine = singleLineMessage(stripLeadingGreeting(body, firstName))
         const offerLine = buildRecoveryOfferLine({
           firstName,
           storeName: store.name,
@@ -306,12 +307,13 @@ export async function sendRecoveryReminder({
           linkUrl: whatsappCheckoutUrl,
           bargainUrl: whatsappBargainUrl,
           includeLink: true,
+          bodyText: whatsappBodyLine,
         })
         const result =
           decision.action.kind === 'send_free_form'
             ? await sendWhatsAppMessage({
                 to: phone,
-                content: [singleLineMessage(stripLeadingGreeting(body, firstName)), offerLine].filter(Boolean).join('\n\n'),
+                content: [whatsappBodyLine, offerLine].filter(Boolean).join('\n\n'),
               })
             : await sendWhatsAppMessage({
                 to: phone,
@@ -321,7 +323,7 @@ export async function sendRecoveryReminder({
                     : WhatsAppTemplates.abandoned_cart.name,
                 templateParams: WhatsAppTemplates.abandoned_cart.generateParams(
                   firstName,
-                  singleLineMessage(stripLeadingGreeting(body, firstName)),
+                  whatsappBodyLine,
                   offerLine,
                   headerImage,
                   { buttonUrlSuffix: whatsappCheckoutLink?.code || undefined, buttonText: 'Complete Your Order' },
