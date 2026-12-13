@@ -36,6 +36,12 @@ export type RecoveryOfferLineInput = {
   /** Optional negotiation link, kept secondary to the checkout link. */
   bargainUrl?: string | null
   includeLink?: boolean
+  /**
+   * The message body that will sit directly before this offer line. When set,
+   * the offer line drops any fact (store, product, price, code, shipping note)
+   * the body already states, so the shopper never reads the same detail twice.
+   */
+  bodyText?: string | null
 }
 
 function currencyAmount(symbol: string, value: number): string {
@@ -43,14 +49,32 @@ function currencyAmount(symbol: string, value: number): string {
 }
 
 export function buildRecoveryOfferLine(input: RecoveryOfferLineInput): string {
-  const products = shorten(oneLine(input.productSummary), MAX_PRODUCT_CHARS) || 'cart'
+  const productName = shorten(oneLine(input.productSummary), MAX_PRODUCT_CHARS)
+  const products = productName || 'cart'
   const storeName = shorten(oneLine(input.storeName), MAX_STORE_CHARS)
-  const storeBit = storeName ? `At ${storeName}, ` : ''
   const discount = oneLine(input.discountLabel)
   const code = oneLine(input.code)
 
+  // Only restate a fact the preceding body does not already carry.
+  const body = input.bodyText ? oneLine(input.bodyText).toLowerCase() : ''
+  const bodyHasStore = Boolean(storeName && body.includes(storeName.toLowerCase()))
+  const bodyHasProduct = Boolean(
+    productName && productName.length >= 3 && body.includes(productName.toLowerCase()),
+  )
+  const bodyHasCode = Boolean(code && body.includes(code.toLowerCase()))
+  const bodyHasShipping = /shipping|taxes|calculated at checkout/.test(body)
+  const bodyDigits = body.replace(/[^\d.]/g, '')
+  const bodyHasPrice =
+    typeof input.productPrice === 'number' &&
+    input.productPrice > 0 &&
+    (bodyDigits.includes(String(Number(input.productPrice))) ||
+      bodyDigits.includes(Number(input.productPrice).toFixed(2)))
+
+  const storeBit = storeName && !bodyHasStore ? `At ${storeName}, ` : ''
+  const productBit = bodyHasProduct ? 'your order' : `your ${products}`
+
   let priceBit = ''
-  if (typeof input.productPrice === 'number' && input.productPrice > 0) {
+  if (typeof input.productPrice === 'number' && input.productPrice > 0 && !bodyHasPrice) {
     const symbol = oneLine(input.currencySymbol)
     priceBit = ` (${currencyAmount(symbol, input.productPrice)}`
     if (input.productQty && input.productQty > 1) priceBit += ` × ${input.productQty}`
@@ -59,13 +83,16 @@ export function buildRecoveryOfferLine(input: RecoveryOfferLineInput): string {
 
   // A code is only advertised when the merchant/Shopify actually produced one.
   let offer = ''
-  if (discount && code) {
-    offer = ` — ${discount} with ${code}`
-  } else if (code) {
-    offer = ` — code ${code}`
+  if (!bodyHasCode) {
+    if (discount && code) {
+      offer = ` — ${discount} with ${code}`
+    } else if (code) {
+      offer = ` — code ${code}`
+    }
   }
 
-  const base = `${storeBit}your ${products}${priceBit} is waiting${offer}. Shipping/taxes calculated at checkout.`
+  const shippingBit = bodyHasShipping ? '' : ' Shipping/taxes calculated at checkout.'
+  const base = `${storeBit}${productBit}${priceBit} is waiting${offer}.${shippingBit}`
 
   // Append one link as text: Meta's approved button may be static, so the
   // customer needs a reliable in-message CTA to the merchant's own store.

@@ -89,11 +89,18 @@ export async function POST(request: NextRequest) {
     }
 
     if (type === 'email.delivered') {
+      const now = new Date()
       const updated = await prisma.message.updateMany({
         where: { providerId, deliveredAt: null },
-        data: { status: 'delivered', deliveredAt: new Date() },
+        data: { status: 'delivered', deliveredAt: now },
       })
-      logInfo('email', 'delivery_status', 'Email delivered', { providerId, updated: updated.count })
+      // The immediate opt-in / send-now path records a RecoveryReminder (not a
+      // Message), so without this its delivery receipt was never persisted.
+      const reminders = await prisma.recoveryReminder.updateMany({
+        where: { providerId, channel: 'email', deliveredAt: null },
+        data: { status: 'delivered', deliveredAt: now },
+      })
+      logInfo('email', 'delivery_status', 'Email delivered', { providerId, updated: updated.count, reminders: reminders.count })
       return NextResponse.json({ status: 'ok' })
     }
 
@@ -102,7 +109,11 @@ export async function POST(request: NextRequest) {
         where: { providerId },
         data: { status: 'failed' },
       })
-      logInfo('email', 'delivery_status', `Email ${type}`, { providerId, updated: updated.count })
+      const reminders = await prisma.recoveryReminder.updateMany({
+        where: { providerId, channel: 'email' },
+        data: { status: 'failed' },
+      })
+      logInfo('email', 'delivery_status', `Email ${type}`, { providerId, updated: updated.count, reminders: reminders.count })
       return NextResponse.json({ status: 'ok' })
     }
 

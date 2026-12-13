@@ -145,6 +145,7 @@ export async function processBargainDealFollowups(limitStores = 50) {
             subject: dealFollowupSubject(stage, ctx),
             html: dealFollowupHtml(stage, ctx),
             text: dealFollowupText(stage, ctx),
+            unsubscribeUrl: optOutUrl || undefined,
           })
           if (!res.success) throw new Error(res.error || 'email failed')
           await prisma.bargainDealFollowup.update({ where: { id: followupId }, data: { providerId: res.messageId ?? null } })

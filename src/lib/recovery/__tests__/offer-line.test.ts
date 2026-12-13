@@ -101,6 +101,49 @@ describe('buildRecoveryOfferLine', () => {
     expect(line).toContain('https://cart-gain.com/r/def?c=whatsapp&to=bargain')
   })
 
+  it('drops facts the body already carries so nothing is said twice', () => {
+    const line = buildRecoveryOfferLine({
+      storeName: 'CartGaintest',
+      productSummary: 'Snowboard',
+      productPrice: 299,
+      currencySymbol: '₹',
+      discountLabel: '10% off',
+      code: 'GAINABC123',
+      linkType: 'checkout',
+      linkUrl: 'https://cart-gain.com/r/abc',
+      bodyText:
+        'At CartGaintest, your Snowboard is still saved - ₹299. Use GAINABC123 for 10% off. Shipping and taxes are calculated at checkout.',
+    })
+
+    expect(line).not.toContain('CartGaintest')
+    expect(line).not.toContain('Snowboard')
+    expect(line).not.toContain('GAINABC123')
+    expect(line).not.toContain('Shipping/taxes')
+    expect(line).not.toContain('₹299')
+    expect(line).toContain('your order')
+    expect(line).toContain('Complete purchase: https://cart-gain.com/r/abc')
+  })
+
+  it('keeps a fact the body does not mention', () => {
+    const line = buildRecoveryOfferLine({
+      storeName: 'Acme',
+      productSummary: 'Snowboard',
+      productPrice: 299,
+      currencySymbol: '₹',
+      discountLabel: '10% off',
+      code: 'GAINABC123',
+      linkType: 'checkout',
+      linkUrl: 'https://cart-gain.com/r/abc',
+      bodyText: 'Your Snowboard is saved. See you soon.',
+    })
+
+    expect(line).toContain('At Acme,')
+    expect(line).toContain('your order')
+    expect(line).toContain('(₹299)')
+    expect(line).toContain('10% off with GAINABC123')
+    expect(line).toContain('Shipping/taxes calculated at checkout.')
+  })
+
   it('omits inline links when explicitly asked', () => {
     const line = buildRecoveryOfferLine({
       productSummary: 'Snowboard',

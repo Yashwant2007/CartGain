@@ -13,7 +13,7 @@
 import { ConversationFacts, trustedFirstName } from './facts'
 import { BrandVoice, maxEmojis, maxWords, voicePromptBlock } from './voice'
 
-export const CONVERSATION_PROMPT_VERSION = 'recovery-v9'
+export const CONVERSATION_PROMPT_VERSION = 'recovery-v10'
 
 export type ConversationStage = 'reminder_1' | 'reminder_2' | 'reminder_3'
 
@@ -110,6 +110,8 @@ STYLE (how it should read)
 - If you mention any price or total, add that shipping and taxes are calculated at checkout and may add to the total.
 - Use emoji sparingly (max ${maxEmojis(voice, facts.channel)}), at most one in a short WhatsApp message, and only where it adds meaning.
 - End with ONE polished conversion CTA: "Complete Your Order". Never use "Name Your Price" as this primary CTA. Do not write a URL or a second CTA in the body.
+- The email subject must be specific and benefit-led (name the item or the good feeling of owning it), aim for ~50 characters, sentence case, no ALL CAPS, no "Don't miss out", no fake deadline, and different wording from the headline.
+- Give ONE truthful reason to come back now drawn only from the FACTS (the item is still saved/available, an authorised offer exists, or it is the one they picked). Never invent urgency; a calm, confident nudge recovers more carts than a scare.
 - Make the headline and CTA specific to THIS stage and THESE items. Never use a generic "Your cart is waiting" on every message.
 - Vary your opening and sentence rhythm. Do not reuse the previous message's opener, structure or joke.
 - Never repeat a line or sentence inside the message. Say each idea once; a second version of the same thought is worse than leaving it out.

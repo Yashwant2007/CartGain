@@ -2,11 +2,12 @@ import { Resend } from 'resend'
 import nodemailer from 'nodemailer'
 import { redactSensitive } from '@/lib/data-protection'
 
-// NOTE: cart-gain.com is NOT domain-verified in Resend (no resend._domainkey /
-// Resend SPF records exist on the domain). Resend silently drops sends from
-// unverified domains. SMTP fallback (EMAIL_SERVER_*) covers this case — any
-// SMTP relay (e.g. a verified domain, Brevo, Mailgun, etc.) works immediately.
-// Preferred fix long-term: verify cart-gain.com in the Resend dashboard.
+// cart-gain.com is domain-verified in Resend (DKIM at resend._domainkey, SPF on
+// the send.cart-gain.com subdomain) and publishes a DMARC record, so Resend
+// sends authenticate. Deliverability is further protected here: every outgoing
+// message gets one-click `List-Unsubscribe` headers and a plain-text part, the
+// two signals bulk mailbox providers weigh most heavily. SMTP fallback
+// (EMAIL_SERVER_*) is still supported when configured.
 
 const apiKey = process.env.RESEND_API_KEY
 const fromEmail = process.env.FROM_EMAIL || 'noreply@cart-gain.com'
@@ -46,6 +47,15 @@ export interface EmailOptions {
   html: string
   text?: string
   from?: string
+  /** Extra RFC 5322 headers to attach (sent by both providers). */
+  headers?: Record<string, string>
+  /**
+   * One-click unsubscribe URL. When it is an http(s) URL the message is sent
+   * with `List-Unsubscribe` and `List-Unsubscribe-Post: List-Unsubscribe=One-Click`
+   * so Gmail/Yahoo/Microsoft can offer a native unsubscribe button. This is a
+   * primary inbox-placement signal for bulk/recovery mail.
+   */
+  unsubscribeUrl?: string
 }
 
 export interface EmailSendResult {
@@ -85,6 +95,48 @@ function safeImageSrc(value: unknown): string {
   return /^https?:\/\//i.test(s) ? escapeHtml(s) : ''
 }
 
+/**
+ * Turn an HTML email into a readable plain-text alternative. HTML-only mail is
+ * a known spam signal and breaks some clients/replies, so every send carries a
+ * text part even when the caller did not hand one over.
+ */
+export function htmlToText(html: string): string {
+  return String(html ?? '')
+    .replace(/<style[\s\S]*?<\/style>/gi, '')
+    .replace(/<script[\s\S]*?<\/script>/gi, '')
+    .replace(/<\s*br\s*\/?>/gi, '\n')
+    .replace(/<\s*\/\s*(p|div|h[1-6]|tr|li|table)\s*>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/&amp;/gi, '&')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\n[ \t]+/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
+/**
+ * Build the bulk-sender unsubscribe headers. Explicit caller headers win, so a
+ * merchant can always override. The one-click POST is handled by
+ * `/api/opt-out`, which reads the signed `t` token from the URL query.
+ */
+export function buildUnsubscribeHeaders(
+  unsubscribeUrl?: string | null,
+  extra?: Record<string, string>,
+): Record<string, string> | undefined {
+  const headers: Record<string, string> = { ...(extra || {}) }
+  const url = typeof unsubscribeUrl === 'string' ? unsubscribeUrl.trim() : ''
+  if (/^https?:\/\//i.test(url)) {
+    if (!headers['List-Unsubscribe']) headers['List-Unsubscribe'] = `<${url}>`
+    if (!headers['List-Unsubscribe-Post']) headers['List-Unsubscribe-Post'] = 'List-Unsubscribe=One-Click'
+  }
+  return Object.keys(headers).length > 0 ? headers : undefined
+}
+
 export function getEmailProviderStatus(): {
   resend: boolean
   smtp: boolean
@@ -110,12 +162,19 @@ export function getEmailProviderStatus(): {
   return { resend: hasResend, smtp: hasSmtp, configured, fromDomain, warning }
 }
 
-function sendViaResend({ to, subject, html, text, from }: Required<Pick<EmailOptions, 'to' | 'subject' | 'html' | 'from'>> & { text?: string }): Promise<{
+function sendViaResend({ to, subject, html, text, from, headers }: Required<Pick<EmailOptions, 'to' | 'subject' | 'html' | 'from'>> & { text?: string; headers?: Record<string, string> }): Promise<{
   success: boolean
   messageId?: string
   error?: string
 }> {
-  return resend!.emails.send({ from, to: [to], subject, html, ...(text ? { text } : {}) }).then(
+  return resend!.emails.send({
+    from,
+    to: [to],
+    subject,
+    html,
+    ...(text ? { text } : {}),
+    ...(headers ? { headers } : {}),
+  }).then(
     ({ data, error }) => {
       if (error) throw error
       return { success: true, messageId: data?.id }
@@ -124,7 +183,7 @@ function sendViaResend({ to, subject, html, text, from }: Required<Pick<EmailOpt
   )
 }
 
-function sendViaSmtp({ to, subject, html, text, from }: Required<Pick<EmailOptions, 'to' | 'subject' | 'html' | 'from'>> & { text?: string }): Promise<{
+function sendViaSmtp({ to, subject, html, text, from, headers }: Required<Pick<EmailOptions, 'to' | 'subject' | 'html' | 'from'>> & { text?: string; headers?: Record<string, string> }): Promise<{
   success: boolean
   messageId?: string
   error?: string
@@ -132,7 +191,14 @@ function sendViaSmtp({ to, subject, html, text, from }: Required<Pick<EmailOptio
   if (!smtpTransport) {
     return Promise.resolve({ success: false, error: 'SMTP not configured' })
   }
-  return smtpTransport.sendMail({ from, to, subject, html, ...(text ? { text } : {}) }).then(
+  return smtpTransport.sendMail({
+    from,
+    to,
+    subject,
+    html,
+    ...(text ? { text } : {}),
+    ...(headers ? { headers } : {}),
+  }).then(
     (info) => ({ success: true, messageId: info.messageId }),
     (error) => ({ success: false, error: error?.message || 'Failed to send email' })
   )
@@ -144,6 +210,8 @@ export async function sendEmail({
   html,
   text,
   from = `${fromName} <${fromEmail}>`,
+  headers,
+  unsubscribeUrl,
 }: EmailOptions): Promise<EmailSendResult> {
   const channels: { name: string; send: typeof sendViaResend }[] = []
   if (resend) channels.push({ name: 'resend', send: sendViaResend })
@@ -154,10 +222,16 @@ export async function sendEmail({
     return { success: false, error: 'Email service not configured', channel: 'none' }
   }
 
+  // Deliverability: a plain-text part and one-click unsubscribe headers are the
+  // two signals bulk mailbox providers weigh most. Both are guaranteed here so
+  // no caller can silently ship HTML-only or headerless mail.
+  const safeText = typeof text === 'string' && text.trim() ? text : htmlToText(html)
+  const mergedHeaders = buildUnsubscribeHeaders(unsubscribeUrl, headers)
+
   for (let i = 0; i < channels.length; i++) {
     const channel = channels[i]
     try {
-      const result = await channel.send({ to, subject, html, text, from })
+      const result = await channel.send({ to, subject, html, text: safeText, from, headers: mergedHeaders })
       if (result.success) {
         const fellBack = i > 0
         if (fellBack) {
@@ -256,9 +330,63 @@ export const EmailTemplates = {
       })
       .join('')
 
-    const textBody = aiBody
-      ? escapeHtmlMultiline(aiBody)
+    const aiBodyText = typeof aiBody === 'string' ? aiBody : ''
+    const aiBodyLower = aiBodyText.toLowerCase()
+    const codeInBody = Boolean(
+      opts?.offer?.code && aiBodyLower.includes(opts.offer.code.toLowerCase()),
+    )
+    const shippingInBody =
+      /shipping\s*(and|&)\s*taxes|taxes are calculated|calculated at checkout/.test(aiBodyLower)
+
+    const textBody = aiBodyText
+      ? escapeHtmlMultiline(aiBodyText)
       : `Hello ${escapeHtml(greetingName)},<br><br>At <strong>${escapeHtml(storeName)}</strong>, your ${itemCount > 1 ? 'items are' : 'item is'} right where you left ${itemCount > 1 ? 'them' : 'it'}, saved and ready for checkout.<br><br>No rush — finish whenever you're ready.`
+
+    // Inbox preview line (preheader). It never shows in the body but is what
+    // most clients show next to the subject — a real, specific line lifts opens
+    // and is a positive engagement signal for spam scoring. It must not simply
+    // echo the visible hero or repeat the greeting name.
+    const normLine = (value: string) =>
+      value
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toLowerCase()
+        .replace(/[.!?,;:]+$/, '')
+    const escapeRe = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const stripGreeting = (line: string) => {
+      let cleaned = line.replace(/^\s*(hi|hey|hello|hii|namaste|yo)\b[\s,!.\-]*/i, '').trim()
+      if (firstName) {
+        cleaned = cleaned.replace(new RegExp(`^${escapeRe(firstName)}\\b[\\s,!.\-]*`, 'i'), '').trim()
+      }
+      return cleaned
+    }
+    const heroKey = normLine(hero)
+    let preheaderSource = ''
+    for (const line of aiBodyText.split(/\r?\n/)) {
+      let cleaned = stripGreeting(line)
+      if (!cleaned) continue
+      if (normLine(cleaned) === heroKey) continue
+      // If the line opens with the visible hero, keep only the new part.
+      if (heroKey && normLine(cleaned).startsWith(heroKey)) {
+        const rest = cleaned.slice(hero.length).replace(/^[\s.!?,;:—–-]+/, '').trim()
+        if (!rest) continue
+        cleaned = rest
+      }
+      preheaderSource = cleaned
+      break
+    }
+    if (!preheaderSource) {
+      preheaderSource = hasCartContext
+        ? 'Your cart is still saved - pick up where you left off.'
+        : 'The item you viewed is still available.'
+    }
+    const preheaderHasName = Boolean(
+      firstName && new RegExp(`(^|\\s)${escapeRe(firstName)}\\b`, 'i').test(preheaderSource),
+    )
+    const preheader = `${firstName && !preheaderHasName ? `${firstName}, ` : ''}${preheaderSource
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 120)}`
 
     return `<!DOCTYPE html>
 <html>
@@ -284,6 +412,7 @@ export const EmailTemplates = {
   </style>
 </head>
 <body style="margin: 0; padding: 0; background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Inter', Roboto, Helvetica, Arial, sans-serif;">
+  <div style="display: none; max-height: 0; overflow: hidden; mso-hide: all; font-size: 1px; line-height: 1px; color: #ffffff; opacity: 0;">${escapeHtml(preheader)}</div>
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color: #f8fafc;">
     <tr>
       <td align="center" class="cg-shell" style="padding: 24px 16px;">
@@ -294,7 +423,7 @@ export const EmailTemplates = {
               <h1 class="cg-hero" style="margin: 12px 0 0; color: #0f172a; font-size: 26px; font-weight: 700; letter-spacing: -0.01em;">${escapeHtml(hero)}</h1>
               <p style="margin: 10px 0 0; color: #64748b; font-size: 14px;">${
                 hasCartContext
-                  ? `Your ${itemCount > 1 ? 'picks are' : 'pick is'} saved & ready when you are.`
+                  ? 'Saved and waiting — finish whenever you like.'
                   : 'Here is the item you were looking at.'
               }</p>
             </td>
@@ -342,13 +471,13 @@ export const EmailTemplates = {
               }
 
               ${
-                hasCartTotal || hasItemPrice
+                (hasCartTotal || hasItemPrice) && !shippingInBody
                   ? '<p style="margin: 16px 0 0; font-size: 12px; line-height: 1.5; color: #64748b;">Shipping and taxes are calculated at checkout and may add to the total.</p>'
                   : ''
               }
 
               ${
-                opts?.offer
+                opts?.offer && !codeInBody
                   ? `
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-top: 28px;">
                 <tr>

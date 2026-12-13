@@ -401,6 +401,7 @@ export async function sendRecoveryReminder({
         subject,
         html,
         text: [body, checkoutUrl ? `Complete your order: ${checkoutUrl}` : `View your pick: ${cartUrl}`, bargainUrl ? `Name Your Price: ${bargainUrl}` : '', `Unsubscribe: ${optOutUrl}`].filter(Boolean).join('\n\n'),
+        unsubscribeUrl: optOutUrl,
       })
       if (result.success || result.messageId) {
         sentChannels.push('email')
@@ -540,6 +541,7 @@ export async function sendOptInConfirmation({
         subject,
         html,
         text: `Hi ${firstName}, thanks for opting in to reminders from ${store?.name}. We'll message you about your cart - you can stop anytime.\n\nStop reminders: ${optOutUrl}\n\nCartGain - cart-gain.com`,
+        unsubscribeUrl: optOutUrl,
       })
       if (result.success || result.messageId) {
         didSend = true

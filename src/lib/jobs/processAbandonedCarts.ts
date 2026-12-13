@@ -1068,19 +1068,18 @@ async function getCustomerMessageCounts(storeId: string, carts: any[]): Promise<
         previousMessage,
       })
 
+      // WhatsApp gets the single-line body with the redundant greeting stripped
+      // (the template already greets with {{1}}), email gets the full body.
+      // Reused below so the offer line can avoid restating facts it already has.
+      const whatsappBodyLine = singleLineMessage(stripLeadingGreeting(composed.body, personalName))
+
       // ── Claim the step BEFORE sending ───────────────────────────────
       const claim = {
         cartId: cart.id,
         campaignId: campaign.id,
         channel: ch,
         step,
-        // Store what the customer actually receives: WhatsApp gets the
-        // single-line body with the redundant greeting stripped (the
-        // template already greets with {{1}}), email gets the full body.
-        content:
-          ch === 'whatsapp'
-            ? singleLineMessage(stripLeadingGreeting(composed.body, personalName))
-            : composed.body,
+        content: ch === 'whatsapp' ? whatsappBodyLine : composed.body,
         status: 'pending',
         sentAt: null,
         deliveredAt: null,
@@ -1148,6 +1147,7 @@ async function getCustomerMessageCounts(storeId: string, carts: any[]): Promise<
           subject: composed.subject || `${personalName ? `${personalName}, ` : ''}your cart is still saved`,
           html: emailHtml,
           text: dedupeCopy([composed.body, ...textLinks].join('\n\n')),
+          unsubscribeUrl: emailOptOutUrl,
         })
         sendSuccess = emailResult.success
         providerId = emailResult.messageId
@@ -1200,6 +1200,8 @@ async function getCustomerMessageCounts(storeId: string, carts: any[]): Promise<
           linkType,
           linkUrl,
           includeLink: true,
+          // Drop any store/product/price/code/shipping detail the body already says.
+          bodyText: whatsappBodyLine,
         })
 
         const previousFailure = existingMessage?.status === 'failed'
@@ -1255,7 +1257,7 @@ async function getCustomerMessageCounts(storeId: string, carts: any[]): Promise<
           )
           const params = template.generateParams(
             firstName || 'there',
-            singleLineMessage(stripLeadingGreeting(composed.body, personalName)),
+            whatsappBodyLine,
             offerLine,
             headerImage,
             { buttonUrlSuffix: buttonSuffix, buttonText },

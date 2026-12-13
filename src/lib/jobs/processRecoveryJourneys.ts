@@ -562,6 +562,7 @@ export async function processRecoveryJourneys(limit = 50) {
             ]
               .filter(Boolean)
               .join('\n\n'),
+            unsubscribeUrl: optOutUrl,
           } as any)
           if (result.success || result.messageId) {
             didSend = true

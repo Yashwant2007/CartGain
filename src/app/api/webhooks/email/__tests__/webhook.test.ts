@@ -4,6 +4,7 @@ jest.mock('@/lib/db', () => ({
   __esModule: true,
   default: {
     message: { updateMany: jest.fn(async () => ({ count: 1 })) },
+    recoveryReminder: { updateMany: jest.fn(async () => ({ count: 1 })) },
   },
 }))
 
@@ -78,12 +79,20 @@ describe('POST /api/webhooks/email', () => {
       where: { providerId: 're_123', deliveredAt: null },
       data: expect.objectContaining({ status: 'delivered' }),
     })
+    expect(prismaMock.recoveryReminder.updateMany).toHaveBeenCalledWith({
+      where: { providerId: 're_123', channel: 'email', deliveredAt: null },
+      data: expect.objectContaining({ status: 'delivered' }),
+    })
   })
 
   it('marks bounces and complaints as failed', async () => {
     await POST(signedRequest({ type: 'email.bounced', data: { email_id: 're_456' } }))
     expect(prismaMock.message.updateMany).toHaveBeenCalledWith({
       where: { providerId: 're_456' },
+      data: { status: 'failed' },
+    })
+    expect(prismaMock.recoveryReminder.updateMany).toHaveBeenCalledWith({
+      where: { providerId: 're_456', channel: 'email' },
       data: { status: 'failed' },
     })
   })

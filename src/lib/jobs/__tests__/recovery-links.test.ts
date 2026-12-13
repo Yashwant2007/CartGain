@@ -180,8 +180,11 @@ describe('recovery message wiring', () => {
 
     const body: string[] = lastWhatsAppParams().body
     expect(body[0]).toBe('Priya')
-    expect(body[2]).toMatch(/^At Acme, your /)
-    expect(body[2]).toContain('Sneaker')
+    // The body already named the store and product, so the offer line must not
+    // repeat them; it keeps the price and the CTA link instead.
+    expect(body[2]).not.toMatch(/^At Acme, your /)
+    expect(body[2]).not.toContain('Sneaker')
+    expect(body[2]).toContain('your order')
     expect(body[2]).toContain('is waiting.')
     expect(body[2]).not.toContain('Priya')
   })
