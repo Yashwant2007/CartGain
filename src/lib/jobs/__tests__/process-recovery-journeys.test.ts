@@ -15,7 +15,7 @@ import { resolveWhatsAppUtilityTemplateName } from '@/lib/whatsapp/config'
 jest.mock('@/lib/db', () => ({
   __esModule: true,
   default: {
-    recoveryJourney: { findMany: jest.fn(), findUnique: jest.fn(), update: jest.fn() },
+    recoveryJourney: { findMany: jest.fn(), findUnique: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
     recoveryReminder: { findFirst: jest.fn(), create: jest.fn() },
     customerProductReminder: { findUnique: jest.fn() },
     cart: { findUnique: jest.fn() },
@@ -99,6 +99,7 @@ beforeEach(() => {
   prismaMock.recoveryJourney.findMany.mockResolvedValue([journey()])
   prismaMock.recoveryJourney.findUnique.mockResolvedValue({ id: 'journey-1', status: 'SCHEDULED' })
   prismaMock.recoveryJourney.update.mockResolvedValue({})
+  prismaMock.recoveryJourney.updateMany.mockResolvedValue({ count: 1 })
   prismaMock.recoveryReminder.create.mockResolvedValue({})
   prismaMock.recoveryReminder.findFirst.mockResolvedValue(null)
   prismaMock.customerProductReminder.findUnique.mockResolvedValue(null)
@@ -417,5 +418,16 @@ describe('processRecoveryJourneys', () => {
       where: { id: 'journey-1' },
       data: { status: 'SUPPRESSED', reasonCode: 'opted_out' },
     })
+  })
+
+  it('skips a journey another process already claimed instead of double-sending', async () => {
+    prismaMock.recoveryJourney.updateMany.mockResolvedValue({ count: 0 })
+
+    const result = await processRecoveryJourneys()
+
+    expect(result).toEqual({ sent: 0, failed: 0, suppressed: 1, processed: 1 })
+    expect(emailMock).not.toHaveBeenCalled()
+    expect(whatsappMock).not.toHaveBeenCalled()
+    expect(prismaMock.recoveryReminder.create).not.toHaveBeenCalled()
   })
 })

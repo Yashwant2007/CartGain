@@ -303,6 +303,23 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // Claim the fresh journey before sending. The 5-minute sweep uses the same
+    // atomic claim, so it can never deliver a second copy of the reminder while
+    // this request is still sending.
+    let journeyClaimed = false
+    if (journeyId) {
+      const claim = await prisma.recoveryJourney
+        .updateMany({
+          where: {
+            id: journeyId,
+            status: { in: ['OBSERVED', 'IDENTIFIED', 'ELIGIBILITY_CHECKED', 'SCHEDULED'] },
+          },
+          data: { status: 'SENDING', lastProcessedAt: new Date() },
+        })
+        .catch(() => null)
+      journeyClaimed = (claim?.count ?? 0) === 1
+    }
+
     // The shopper pressed "send my reminder": deliver it NOW on every channel
     // they consented to, and keep the scheduled journey alive for follow-ups.
     // The sends are awaited (never fire-and-forget): a serverless function
@@ -315,7 +332,12 @@ export async function POST(request: NextRequest) {
     let emailError: string | null = null
     let reminderSent = false
 
-    if (linkedCartId && linkedCartPending && (emailApplied || whatsappApplied)) {
+    if (
+      linkedCartId &&
+      linkedCartPending &&
+      (emailApplied || whatsappApplied) &&
+      (!journeyId || journeyClaimed)
+    ) {
       const store = await prisma.store.findFirst({
         where: { id: storeId },
         select: {
@@ -351,18 +373,23 @@ export async function POST(request: NextRequest) {
         }
         // The shopper just got the immediate reminder on every consented channel.
         // Mark the journey SENT so the sweep does not fire a second copy seconds
-        // later (the journey was created with delay 0 above). Follow-ups still
-        // run from the journey's normal schedule.
-        if (reminderSent && journeyId) {
+        // later. Follow-ups still run from the journey's normal schedule. If no
+        // channel accepted, release the claim so the sweep can retry.
+        if (journeyId && journeyClaimed) {
           await prisma.recoveryJourney.update({
             where: { id: journeyId },
-            data: { status: 'SENT', reasonCode: null, lastProcessedAt: new Date() },
+            data: reminderSent
+              ? { status: 'SENT', reasonCode: null, lastProcessedAt: new Date() }
+              : { status: 'SCHEDULED', lastProcessedAt: null },
           }).catch(() => {})
         }
       }
     }
 
-    if (!reminderSent) {
+    // A cart-linked journey owns delivery (it was just sent, or the sweep owns
+    // the claim and will send); only cart-less product reminders fall back to a
+    // confirmation here. This is what prevents a reminder + confirmation pair.
+    if (!reminderSent && !journeyId) {
       const confirmation = await sendOptInConfirmation({
         identity,
         store: { id: storeId, name: shop, currency: 'USD' },

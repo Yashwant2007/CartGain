@@ -14,7 +14,7 @@ jest.mock('@/lib/db', () => ({
   default: {
     store: { findFirst: jest.fn() },
     cart: { findUnique: jest.fn(), update: jest.fn() },
-    recoveryJourney: { findFirst: jest.fn(), update: jest.fn() },
+    recoveryJourney: { findFirst: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
   },
 }))
 
@@ -79,6 +79,7 @@ beforeEach(() => {
   prismaMock.cart.update.mockResolvedValue({})
   prismaMock.recoveryJourney.findFirst.mockResolvedValue(null)
   prismaMock.recoveryJourney.update.mockResolvedValue({})
+  prismaMock.recoveryJourney.updateMany.mockResolvedValue({ count: 1 })
   consentMock.mockResolvedValue({
     id: 'identity-1',
     email: 'buyer@example.com',
@@ -409,6 +410,65 @@ describe('POST /api/recovery/opt-in', () => {
     expect(body.whatsappSent).toBe(false)
     expect(body.emailSent).toBe(true)
     expect(body.whatsappError).toContain('timed out')
+  })
+
+  it('leaves delivery to the sweep when another process already claimed the journey', async () => {
+    prismaMock.cart.findUnique.mockResolvedValue({
+      id: 'cart-row-1',
+      customerEmail: null,
+      customerPhone: null,
+      customerName: null,
+      convertedAt: null,
+      isRecovered: false,
+    })
+    prismaMock.recoveryJourney.updateMany.mockResolvedValue({ count: 0 })
+
+    const res = await POST(
+      makeRequest({ source: 'storefront_cart', cartToken: 'cart-token-1' }),
+    )
+    const body = await res.json()
+
+    expect(res.status).toBe(200)
+    expect(body.reminderScheduled).toBe(true)
+    expect(body.reminderSent).toBe(false)
+    expect(reminderMock).not.toHaveBeenCalled()
+    expect(confirmationMock).not.toHaveBeenCalled()
+    expect(prismaMock.recoveryJourney.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ id: 'journey-1' }),
+        data: expect.objectContaining({ status: 'SENDING' }),
+      }),
+    )
+  })
+
+  it('releases the journey for the sweep when no channel accepts the immediate send', async () => {
+    prismaMock.cart.findUnique.mockResolvedValue({
+      id: 'cart-row-1',
+      customerEmail: null,
+      customerPhone: null,
+      customerName: null,
+      convertedAt: null,
+      isRecovered: false,
+    })
+    reminderMock.mockResolvedValue({
+      ok: false,
+      channel: 'none',
+      emailSent: false,
+      whatsappSent: false,
+      whatsappError: 'failed',
+      emailError: 'failed',
+    })
+
+    const res = await POST(
+      makeRequest({ source: 'storefront_cart', cartToken: 'cart-token-1' }),
+    )
+
+    expect(res.status).toBe(200)
+    expect(prismaMock.recoveryJourney.update).toHaveBeenCalledWith({
+      where: { id: 'journey-1' },
+      data: { status: 'SCHEDULED', lastProcessedAt: null },
+    })
+    expect(confirmationMock).not.toHaveBeenCalled()
   })
 
   it('falls back to the opt-in confirmation when there is no cart to remind about', async () => {

@@ -148,6 +148,19 @@ async function trackedLink(opts: {
 
 export async function processRecoveryJourneys(limit = 50) {
   const now = new Date()
+
+  // A function can time out after claiming a journey; without this the row
+  // would stay SENDING forever and never retry or send.
+  await prisma.recoveryJourney
+    .updateMany({
+      where: {
+        status: 'SENDING',
+        lastProcessedAt: { lt: new Date(now.getTime() - 10 * 60 * 1000) },
+      },
+      data: { status: 'SCHEDULED', lastProcessedAt: null },
+    })
+    .catch(() => {})
+
   const journeys = await prisma.recoveryJourney.findMany({
     where: {
       status: { in: ['IDENTIFIED', 'ELIGIBILITY_CHECKED', 'SCHEDULED'] },
@@ -164,14 +177,16 @@ export async function processRecoveryJourneys(limit = 50) {
 
   for (const journey of journeys) {
     try {
-      const freshJourney = await prisma.recoveryJourney.findUnique({
-        where: { id: journey.id },
-        select: { id: true, status: true },
+      // Claim the journey atomically so the immediate opt-in send and this
+      // sweep can never both deliver the same reminder.
+      const claim = await prisma.recoveryJourney.updateMany({
+        where: {
+          id: journey.id,
+          status: { in: ['IDENTIFIED', 'ELIGIBILITY_CHECKED', 'SCHEDULED'] },
+        },
+        data: { status: 'SENDING', lastProcessedAt: new Date() },
       })
-      if (
-        !freshJourney ||
-        !['IDENTIFIED', 'ELIGIBILITY_CHECKED', 'SCHEDULED'].includes(freshJourney.status)
-      ) {
+      if (claim.count !== 1) {
         suppressed++
         continue
       }
@@ -602,6 +617,14 @@ export async function processRecoveryJourneys(limit = 50) {
       }
     } catch (err) {
       console.error('journey processing error:', err)
+      // Give the claim back only if we still own it, so the next sweep retries
+      // instead of leaving the journey stuck in SENDING.
+      await prisma.recoveryJourney
+        .updateMany({
+          where: { id: journey.id, status: 'SENDING' },
+          data: { status: 'SCHEDULED', lastProcessedAt: null },
+        })
+        .catch(() => {})
       failed++
     }
   }
