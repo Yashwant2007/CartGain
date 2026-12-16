@@ -60,17 +60,17 @@ const AGENT_PREVIEWS: Array<{ variant: V2AvatarVariant; customer: string; agent:
   {
     variant: 'morgan',
     customer: 'Can you do ₹1,200 for this?',
-    agent: 'I can meet you at ₹1,849 — a fair price that keeps this serum in your cart.',
+    agent: '₹1,999 is my best friendly price, and I’ll keep this serum reserved for you.',
   },
   {
     variant: 'riley',
     customer: 'Found it cheaper elsewhere 😄',
-    agent: 'Nice try! ₹1,949 is my best, and I’ll hold it while you decide.',
+    agent: '₹2,049 is my playful best — I’ll hold it while you decide 😊',
   },
   {
     variant: 'alex',
     customer: '₹1,500 or I walk.',
-    agent: '₹1,999 is the price I can honor today. I can hold it while you decide.',
+    agent: '₹2,099 is the price I honor today. Take it or leave it.',
   },
 ]
 
