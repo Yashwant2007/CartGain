@@ -532,7 +532,7 @@ export default function HeroNegotiationDemo() {
               <span className="text-emerald-300 text-lg font-bold">✓</span>
             </div>
             <p className="text-sm text-blue-200/80 leading-relaxed">
-              Questions stay questions — only a real bid spends a bargaining round. The hidden limit is enforced by the engine and never spoken by the shopkeeper.
+              Illustrative sample prices only — real pricing comes from your connected store. Questions stay questions — only a real bid spends a bargaining round. The hidden limit is enforced by the engine and never spoken by the shopkeeper.
             </p>
             <div className="rounded-xl border border-blue-700/40 bg-blue-950/40 px-3 py-2.5 flex items-center gap-2 text-sm text-blue-200">
               <Store className="w-5 h-5 text-cyan-300" /> Sample catalog product · no store connection required
