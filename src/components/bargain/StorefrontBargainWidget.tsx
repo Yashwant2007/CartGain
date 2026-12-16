@@ -18,12 +18,9 @@ import type { AvatarSize, AvatarVariant, ShopkeeperPersonality } from '@/lib/bar
 import type { BargainDemoGoal, BargainPaymentView, BargainShippingView } from '@/lib/bargain/api-types'
 import {
   createConversationId,
-  minThinkingMs,
   REQUEST_TIMEOUT_MS,
-  THINKING_DELAY_MS,
   TICK_MS,
   useConversationAutoScroll,
-  wait,
 } from '@/components/bargain/conversation-utils'
 
 type Line =
@@ -184,8 +181,6 @@ export default function StorefrontBargainWidget({
     messageCount: messages.length,
     activityKey: showThinking,
   })
-  const thinkingTimerRef = useRef<number | null>(null)
-  const thinkingShownAtRef = useRef(0)
   // Synchronous in-flight guard: blocks a second Enter/click that lands before
   // the `loading` state re-render, so a message is never sent twice.
   const busyRef = useRef(false)
@@ -338,19 +333,8 @@ export default function StorefrontBargainWidget({
     // tick lands even when the round-trip resolves faster than the timer.
     const ack = window.setTimeout(() => markDelivered(userMsgId), TICK_MS)
 
-    // Hold the thinking bubble back until the tick has landed, then guarantee a
-    // minimum visible "typing" beat before the reply is revealed.
-    setShowThinking(false)
-    thinkingShownAtRef.current = 0
-    const thinkingReady = new Promise<void>((resolve) => {
-      if (thinkingTimerRef.current) window.clearTimeout(thinkingTimerRef.current)
-      thinkingTimerRef.current = window.setTimeout(() => {
-        thinkingShownAtRef.current = Date.now()
-        setShowThinking(true)
-        reactAvatar('ai_thinking')
-        resolve()
-      }, THINKING_DELAY_MS)
-    })
+    setShowThinking(true)
+    reactAvatar('ai_thinking')
 
     try {
       const history = messages.map((m) => ({
@@ -386,7 +370,6 @@ export default function StorefrontBargainWidget({
 
       if (data.terminal) {
         const human = data.terminationKind === 'human_support' || data.escalation === 'human_support_required'
-        await thinkingReady
         pushAi(data.message ?? data.reply ?? t('sessionEnded'))
         setStep('rejected')
         reactAvatar('session_ended', {
@@ -423,10 +406,6 @@ export default function StorefrontBargainWidget({
       const priceTag = data.decision !== 'chat' && typeof data.counterOffer === 'number'
         ? data.counterOffer
         : undefined
-      await thinkingReady
-      const seenFor = Date.now() - thinkingShownAtRef.current
-      const hold = minThinkingMs(data.reply ?? '') - seenFor
-      if (hold > 0) await wait(hold)
       pushAi(data.reply, priceTag)
       setAttempts(isAbsurdTurn ? attempts : nextAttempt)
 
@@ -538,10 +517,6 @@ export default function StorefrontBargainWidget({
         setStep('chat')
       }
 
-      await thinkingReady
-      const seenFor = Date.now() - thinkingShownAtRef.current
-      const hold = minThinkingMs(result.reply) - seenFor
-      if (hold > 0) await wait(hold)
       pushAi(result.reply, result.counterOffer)
       reactAvatar(exhausted && result.decision !== 'accept' ? 'deal_rejected' : result.decision === 'accept' ? 'deal_accepted' : result.decision === 'counter' ? 'counter_offer' : 'ai_reply', {
         customerMessage: userText,
@@ -560,7 +535,6 @@ export default function StorefrontBargainWidget({
       window.clearTimeout(ack)
       window.clearTimeout(requestTimer)
       if (requestAbortRef.current === controller) requestAbortRef.current = null
-      if (thinkingTimerRef.current) window.clearTimeout(thinkingTimerRef.current)
       markDelivered(userMsgId)
       setShowThinking(false)
       setLoading(false)
@@ -929,6 +903,7 @@ export default function StorefrontBargainWidget({
               ref={composerInputRef}
               value={input}
               onChange={(e) => {
+                if (!(e.nativeEvent as InputEvent).isComposing) composingRef.current = false
                 setInput(e.target.value)
                 if (e.target.value.trim() && !customerTypingRef.current) {
                   customerTypingRef.current = true

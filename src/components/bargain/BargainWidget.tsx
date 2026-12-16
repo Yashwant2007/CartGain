@@ -63,14 +63,11 @@ import BargainOfferSummary from '@/components/bargain/BargainOfferSummary'
 import BargainRecommendationPanel, { type RecommendationEventAction } from '@/components/bargain/BargainRecommendationPanel'
 import {
   createConversationId,
-  minThinkingMs,
   REQUEST_TIMEOUT_MS,
-  THINKING_DELAY_MS,
   TICK_MS,
   useCompactChatLayout,
   useConversationAutoScroll,
   useVisualViewportMetrics,
-  wait,
 } from '@/components/bargain/conversation-utils'
 
 // Stable per-device+cart bargain identity. Persists across tabs/refreshes on the
@@ -487,8 +484,6 @@ export default function BargainWidget({
   const busyRef = useRef(false)
   // Drives the message → tick → thinking → reply sequence without ever slowing
   // the actual network round-trip.
-  const thinkingTimerRef = useRef<number | null>(null)
-  const thinkingShownAtRef = useRef(0)
   const requestAbortRef = useRef<AbortController | null>(null)
   const requestSeqRef = useRef(0)
   const lastFailedRef = useRef<{ kind: 'start' | 'offer' | 'accept'; payload?: string; turnId?: string } | null>(null)
@@ -1097,17 +1092,8 @@ export default function BargainWidget({
     // later, and the reply is never yanked in faster than a typed pace. None of
     // this slows the actual round-trip — it only sequences the reveal.
     const ackTimer = window.setTimeout(() => markMessageDelivered(localId), TICK_MS)
-    setShowThinking(false)
-    thinkingShownAtRef.current = 0
-    const thinkingReady = new Promise<void>((resolve) => {
-      if (thinkingTimerRef.current) window.clearTimeout(thinkingTimerRef.current)
-      thinkingTimerRef.current = window.setTimeout(() => {
-        thinkingShownAtRef.current = Date.now()
-        setShowThinking(true)
-        fireAvatar('ai_thinking')
-        resolve()
-      }, THINKING_DELAY_MS)
-    })
+    setShowThinking(true)
+    fireAvatar('ai_thinking')
     try {
       const res = await fetch(`${apiBase}/api/bargain/offer`, {
         method: 'POST',
@@ -1182,13 +1168,6 @@ export default function BargainWidget({
         }
         throw new Error(data.message ?? 'Bargain failed')
       }
-      // Reveal the reply only after the tick has landed and the thinking bubble
-      // has been visible for a natural beat — never slower than the network.
-      await thinkingReady
-      if (seq !== requestSeqRef.current) return
-      const seenFor = Date.now() - thinkingShownAtRef.current
-      const hold = minThinkingMs(data.reply) - seenFor
-      if (hold > 0) await wait(hold)
       if (seq !== requestSeqRef.current) return
       const aiId = `${turnId}-a`
       setMessages(prev => prev.some((m) => m.id === aiId)
@@ -1250,7 +1229,6 @@ export default function BargainWidget({
       window.clearTimeout(ackTimer)
       window.clearTimeout(requestTimer)
       if (requestAbortRef.current === controller) requestAbortRef.current = null
-      if (thinkingTimerRef.current) window.clearTimeout(thinkingTimerRef.current)
       if (seq === requestSeqRef.current) {
         markMessageDelivered(localId)
         setShowThinking(false)
@@ -1676,6 +1654,7 @@ export default function BargainWidget({
               motionEnabled={experience.motionEnabled}
               essentialMotionOnly={experience.essentialMotionOnly}
               avatarSize={avatarSize}
+              viewport={isCompact ? 'mobile' : 'desktop'}
             />
           </div>
         ) : (
@@ -2485,6 +2464,7 @@ export default function BargainWidget({
                       customerTypingRef.current = false
                     }}
                     onChange={e => {
+                      if (!(e.nativeEvent as InputEvent).isComposing) composingRef.current = false
                       setInput(e.target.value)
                       if (e.target.value.trim() && !customerTypingRef.current) {
                         customerTypingRef.current = true

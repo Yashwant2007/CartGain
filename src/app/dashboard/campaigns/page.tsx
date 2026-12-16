@@ -601,10 +601,10 @@ function ABTestModal({ campaign, onClose }: { campaign: Campaign; onClose: () =>
       role="dialog"
       aria-modal="true"
       aria-labelledby="ab-test-modal-title"
-      className={`fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4 transition-opacity duration-200 ${fadeIn ? 'opacity-100' : 'opacity-0'}`}
+      className={`fixed inset-0 bg-black/70 z-[70] flex items-center justify-center p-4 transition-opacity duration-200 ${fadeIn ? 'opacity-100' : 'opacity-0'}`}
       onClick={onClose}
     >
-      <div className="bg-gradient-to-br from-slate-800 to-slate-900 border border-blue-700/30 rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-2xl" onClick={(e) => e.stopPropagation()}>
+      <div className="bg-gradient-to-br from-slate-800 to-slate-900 border border-blue-700/30 rounded-2xl max-w-lg w-full max-h-[calc(100dvh-2rem)] overflow-y-auto shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="p-6 border-b border-blue-700/30">
           <div className="flex items-center justify-between">
             <div>
@@ -807,8 +807,8 @@ function CreateCampaignModal({ onClose, onCreate, plan }: {
   ]
 
   return (
-    <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
-      <div className="bg-gradient-to-br from-slate-800 to-slate-900 border border-blue-700/30 rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-2xl">
+    <div className="fixed inset-0 bg-black/70 z-[70] flex items-center justify-center p-4">
+      <div className="bg-gradient-to-br from-slate-800 to-slate-900 border border-blue-700/30 rounded-2xl max-w-2xl w-full max-h-[calc(100dvh-2rem)] overflow-y-auto shadow-2xl">
         {/* Header */}
         <div className="p-6 border-b border-blue-700/30">
           <h2 className="text-xl font-bold text-white">Create New Campaign</h2>

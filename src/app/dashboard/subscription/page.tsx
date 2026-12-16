@@ -493,7 +493,7 @@ export default function SubscriptionPage() {
 
       {hasPendingPlanChange && pendingPlanKey && (
         <div className="bg-cyan-900/20 border border-cyan-500/30 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
+          <div className="min-w-0">
             <h2 className="text-sm font-semibold text-cyan-200">
               {isShopifyPendingChange
                 ? `Approve your ${pendingPlan?.name ?? 'new plan'} change in Shopify`
@@ -521,7 +521,7 @@ export default function SubscriptionPage() {
             <button
               onClick={() => handlePurchase(pendingPlanKey)}
               disabled={processing !== null || billingInfo?.razorpayConfigured === false}
-              className="px-5 py-2 rounded-lg text-xs font-medium whitespace-nowrap bg-gradient-to-r from-cyan-500 to-blue-500 text-white disabled:opacity-50 disabled:cursor-wait"
+              className="w-full px-5 py-2 rounded-lg text-xs font-medium sm:w-auto sm:whitespace-nowrap bg-gradient-to-r from-cyan-500 to-blue-500 text-white disabled:opacity-50 disabled:cursor-wait"
             >
               {processing === pendingPlanKey ? 'Opening checkout...' : 'Authorize plan change'}
             </button>
@@ -535,7 +535,7 @@ export default function SubscriptionPage() {
                     top.location.href = pendingApprovalUrl
                   }}
                   disabled={processing !== null}
-                  className="px-5 py-2 rounded-lg text-xs font-medium whitespace-nowrap bg-gradient-to-r from-cyan-500 to-blue-500 text-white disabled:opacity-50 disabled:cursor-wait"
+                  className="w-full px-5 py-2 rounded-lg text-xs font-medium sm:w-auto sm:whitespace-nowrap bg-gradient-to-r from-cyan-500 to-blue-500 text-white disabled:opacity-50 disabled:cursor-wait"
                 >
                   Approve in Shopify
                 </button>
@@ -543,7 +543,7 @@ export default function SubscriptionPage() {
               <button
                 onClick={handleCancelPendingChange}
                 disabled={cancelling}
-                className="px-5 py-2 rounded-lg text-xs font-medium whitespace-nowrap bg-slate-700 text-blue-200 hover:bg-slate-600 transition disabled:opacity-50 disabled:cursor-wait"
+                className="w-full px-5 py-2 rounded-lg text-xs font-medium sm:w-auto sm:whitespace-nowrap bg-slate-700 text-blue-200 hover:bg-slate-600 transition disabled:opacity-50 disabled:cursor-wait"
               >
                 {cancelling ? 'Cancelling...' : 'Cancel this change'}
               </button>
@@ -597,8 +597,8 @@ export default function SubscriptionPage() {
       )}
 
       {!isRazorpayBilling && billingInfo?.shopifyUnavailableReason === 'reconnect_required' && (
-        <div className="bg-amber-900/20 border border-amber-500/30 rounded-xl p-5 flex items-center justify-between gap-4">
-          <div>
+        <div className="bg-amber-900/20 border border-amber-500/30 rounded-xl p-5 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+          <div className="min-w-0">
             <h2 className="text-sm font-semibold text-amber-200">Reconnect Shopify to manage billing</h2>
             <p className="text-xs text-blue-300/70 mt-1">
               Your Shopify access token has expired. Reconnect the store, then choose a plan again.
@@ -606,7 +606,7 @@ export default function SubscriptionPage() {
           </div>
           <a
             href="/dashboard/integrations"
-            className="px-4 py-2 rounded-lg text-xs font-medium whitespace-nowrap bg-gradient-to-r from-amber-500 to-orange-500 text-white"
+            className="w-full px-4 py-2 rounded-lg text-center text-xs font-medium sm:w-auto sm:whitespace-nowrap bg-gradient-to-r from-amber-500 to-orange-500 text-white"
           >
             Open Integrations
           </a>

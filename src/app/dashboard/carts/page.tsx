@@ -290,14 +290,14 @@ export default function CartsPage() {
 
       {timelineCart && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4"
           onClick={closeTimeline}
           role="dialog"
           aria-modal="true"
           aria-label="Recovery timeline"
         >
           <div
-            className="w-full max-w-lg max-h-[85vh] overflow-y-auto bg-slate-900 border border-blue-700/30 rounded-xl p-5 space-y-4"
+            className="w-full max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto bg-slate-900 border border-blue-700/30 rounded-xl p-4 sm:p-5 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
