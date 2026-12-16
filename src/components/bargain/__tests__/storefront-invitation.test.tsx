@@ -82,6 +82,23 @@ describe('StorefrontInvitation', () => {
     expect(css).toContain('max-width: 440px')
   })
 
+  it('tightens avatar and padding on very small phones', () => {
+    const { container } = render(
+      <StorefrontInvitation
+        experience={{ ...DEFAULT_BARGAIN_EXPERIENCE, avatarSize: 'lg' }}
+        viewport="mobile"
+        onOpen={() => {}}
+        showAvatar={false}
+      />,
+    )
+    const css = container.querySelector('style')?.textContent ?? ''
+    expect(css).toContain('@media (max-width: 360px)')
+    expect(css).toContain('padding: 5px 8px 5px 86px')
+    expect(css).toContain('width: 108px')
+    expect(css).toContain('height: 116px')
+    expect(css).toContain('.cg-premium-invite--no-avatar { padding-left: 12px; }')
+  })
+
   it('applies the selected invitation design to the published card', () => {
     const { container } = render(
       <StorefrontInvitation

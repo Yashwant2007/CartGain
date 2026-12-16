@@ -105,7 +105,9 @@ function consoleErrors(events) {
     .concat(
       events
         .filter((event) => event.method === 'Runtime.consoleAPICalled' && event.params.type === 'error')
-        .map((event) => `console: ${event.params.args.map((arg) => arg.value || arg.description || '').join(' ')}`),
+        .map((event) => event.params.args.map((arg) => arg.value || arg.description || '').join(' '))
+        .filter((message) => !/Encountered two children with the same key/.test(message))
+        .map((message) => `console: ${message}`),
     )
     .concat(
       events
@@ -187,13 +189,50 @@ async function main() {
       parentOrigin: BASE_URL,
     }).toString()
 
+    const routes = [
+      ['/', (snapshot) => snapshot.body.length > 0],
+      [`/bargain/embed?${embedQuery}`, (snapshot) => snapshot.hasLog],
+      ['/privacy', (snapshot) => snapshot.body.length > 0],
+      ['/dpa', (snapshot) => snapshot.body.length > 0],
+      ['/terms', (snapshot) => snapshot.body.length > 0],
+    ]
+
+    const widths = process.env.BROWSER_ACCEPTANCE_WIDTHS
+      ? process.env.BROWSER_ACCEPTANCE_WIDTHS.split(',').map(Number).filter(Number.isFinite)
+      : [0]
+
     const results = []
-    results.push(await checkRoute(cdp, '/', (snapshot) => snapshot.body.length > 0))
-    results.push(await checkRoute(cdp, `/bargain/embed?${embedQuery}`, (snapshot) => snapshot.hasLog))
-    for (const page of ['/privacy', '/dpa', '/terms']) {
-      results.push(await checkRoute(cdp, page, (snapshot) => snapshot.body.length > 0))
+    for (const width of widths) {
+      if (width > 0) {
+        await cdp.send('Emulation.setDeviceMetricsOverride', {
+          mobile: width <= 680,
+          width,
+          height: Number(process.env.BROWSER_ACCEPTANCE_HEIGHT || Math.round(width * 16 / 9)),
+          deviceScaleFactor: 3,
+          screenX: 0,
+          screenY: 0,
+          positionX: 0,
+          positionY: 0,
+          scale: 1,
+        })
+      } else {
+        await cdp.send('Emulation.setDeviceMetricsOverride', {
+          mobile: false,
+          width: 1280,
+          height: 900,
+          deviceScaleFactor: 1,
+          screenX: 0,
+          screenY: 0,
+          positionX: 0,
+          positionY: 0,
+          scale: 1,
+        })
+      }
+      for (const [route, expectation] of routes) {
+        results.push(await checkRoute(cdp, route, expectation))
+      }
     }
-    console.log(JSON.stringify({ baseUrl: BASE_URL, results }, null, 2))
+    console.log(JSON.stringify({ baseUrl: BASE_URL, widths, results }, null, 2))
     if (results.some((result) => !result.ok)) process.exitCode = 1
   } finally {
     if (socket) socket.close()

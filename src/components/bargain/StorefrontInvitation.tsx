@@ -207,6 +207,17 @@ const INVITATION_CSS = `
   .cg-premium-invite-cta { margin-top: 5px; min-height: 28px; }
   .cg-premium-invite-indicator { font-size: 9px; padding: 2px 5px; }
 }
+@media (max-width: 360px) {
+  .cg-premium-invite { --cg-invite-avatar-scale: .78; min-height: 74px; padding: 5px 8px 5px 86px; }
+  .cg-premium-invite--no-avatar { padding-left: 12px; }
+  .cg-premium-invite--mobile.cg-premium-invite--compact { padding-left: 80px; }
+  .cg-premium-invite-avatar { width: 108px; height: 116px; left: -3px; bottom: -2px; }
+  .cg-premium-invite-title { font-size: 13.5px; line-height: 1.1; }
+  .cg-premium-invite-subtitle { font-size: 10px; line-height: 1.25; margin-top: 1px; }
+  .cg-premium-invite-cta { margin-top: 4px; min-height: 27px; padding: 0 10px; font-size: 12px; }
+  .cg-premium-invite-indicators { gap: 3px; margin-top: 4px; }
+  .cg-premium-invite-indicator { font-size: 8.5px; padding: 2px 4px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .cg-premium-invite, .cg-premium-invite * { animation: none !important; transition: none !important; }
 }

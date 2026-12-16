@@ -117,6 +117,10 @@
   box-shadow: 0 18px 50px rgba(15, 23, 42, 0.18);
   border-radius: 18px;
 }
+@media (max-width: 420px) {
+  .cg-bargain-inline { min-height: 100px; margin: 2px 0 6px !important; }
+  .cg-bargain-embed .cg-bargain-inline { width: 100% !important; margin: 0 !important; }
+}
 
 /* ── Desktop: dock the product/cart invitation to the right edge ─────────
    Inline cards otherwise live inside the product's narrow info column (often

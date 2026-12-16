@@ -760,7 +760,7 @@ function GeneralSettings({ store, onSave }: { store: StoreSettings | null; onSav
               <label className="block text-sm font-medium text-blue-200 mb-2">Shopify Store Domain</label>
               <div className="flex space-x-2">
                 {shopifyEmbedded ? (
-                  <div className="flex-1 px-4 py-2 bg-slate-700/50 border border-blue-700/50 text-white rounded-lg">
+                  <div className="flex-1 min-w-0 px-4 py-2 bg-slate-700/50 border border-blue-700/50 text-white rounded-lg">
                     {embeddedShop || 'Detecting store from your Shopify admin session…'}
                   </div>
                 ) : (
@@ -769,13 +769,13 @@ function GeneralSettings({ store, onSave }: { store: StoreSettings | null; onSav
                     placeholder="mystore.myshopify.com"
                     value={shopifyShop}
                     onChange={(e) => setShopifyShop(e.target.value)}
-                    className="flex-1 px-4 py-2 bg-slate-700/50 border border-blue-700/50 text-white placeholder-blue-300/40 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-400"
+                    className="flex-1 min-w-0 px-4 py-2 bg-slate-700/50 border border-blue-700/50 text-white placeholder-blue-300/40 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-400"
                   />
                 )}
                 <button
                   onClick={() => setShopifyConsentModal(true)}
                   disabled={shopifyEmbedded ? !embeddedShop : !shopifyShop.trim()}
-                  className="px-6 py-2 rounded-lg bg-gradient-to-r from-cyan-500 to-blue-500 text-white font-medium hover:shadow-lg hover:shadow-cyan-500/50 disabled:opacity-50 transition-all whitespace-nowrap"
+                  className="shrink-0 px-6 py-2 rounded-lg bg-gradient-to-r from-cyan-500 to-blue-500 text-white font-medium hover:shadow-lg hover:shadow-cyan-500/50 disabled:opacity-50 transition-all whitespace-nowrap"
                 >
                   Connect
                 </button>
@@ -792,10 +792,10 @@ function GeneralSettings({ store, onSave }: { store: StoreSettings | null; onSav
           role="dialog"
           aria-modal="true"
           aria-labelledby="shopify-consent-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
           onClick={() => setShopifyConsentModal(false)}
         >
-          <div className="bg-slate-800 border border-blue-700/50 rounded-xl p-6 w-full max-w-md shadow-2xl shadow-cyan-500/10" onClick={e => e.stopPropagation()}>
+          <div className="bg-slate-800 border border-blue-700/50 rounded-xl p-4 sm:p-6 w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto shadow-2xl shadow-cyan-500/10" onClick={e => e.stopPropagation()}>
             <div className="flex items-center space-x-3 mb-4">
               <span className="text-2xl">🛍️</span>
               <h3 id="shopify-consent-modal-title" className="text-lg font-semibold text-white">Connect Shopify Store</h3>
@@ -1156,10 +1156,10 @@ function SecuritySettings() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="twofa-setup-modal-title"
-          className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4"
+          className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[70] p-4"
           onClick={() => { if (setupStep !== 'loading') { setShow2FASetup(false); setTwoFactorError(null) }}}
         >
-          <div className="bg-slate-800 border border-cyan-700/50 rounded-xl p-6 max-w-md w-full shadow-2xl shadow-cyan-500/10" onClick={e => e.stopPropagation()}>
+          <div className="bg-slate-800 border border-cyan-700/50 rounded-xl p-4 sm:p-6 max-w-md w-full max-h-[calc(100dvh-2rem)] overflow-y-auto shadow-2xl shadow-cyan-500/10" onClick={e => e.stopPropagation()}>
             <h3 id="twofa-setup-modal-title" className="text-xl font-bold text-white mb-2">Set Up Two-Factor Auth</h3>
             {setupStep === 'loading' && <p className="text-blue-300/80 py-4">Generating setup key...</p>}
             {setupStep === 'showqr' && (
@@ -1206,10 +1206,10 @@ function SecuritySettings() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="twofa-disable-modal-title"
-          className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4"
+          className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[70] p-4"
           onClick={() => { setShow2FADisable(false); setTwoFactorError(null) }}
         >
-          <div className="bg-slate-800 border border-red-700/50 rounded-xl p-6 max-w-md w-full" onClick={e => e.stopPropagation()}>
+          <div className="bg-slate-800 border border-red-700/50 rounded-xl p-4 sm:p-6 max-w-md w-full max-h-[calc(100dvh-2rem)] overflow-y-auto" onClick={e => e.stopPropagation()}>
             <h3 id="twofa-disable-modal-title" className="text-xl font-bold text-white mb-4">Disable Two-Factor Auth</h3>
             <p className="text-sm text-blue-300/80 mb-4">Enter a code from your authenticator app to confirm disabling 2FA:</p>
             <input type="text" maxLength={6} value={disableCode} onChange={(e) => { setDisableCode(e.target.value.replace(/\D/g, '').slice(0, 6)); setTwoFactorError(null) }} placeholder="000000" aria-label="2FA code to disable" className="w-full px-4 py-2 bg-slate-700/50 border border-blue-700/50 text-white rounded-lg font-mono text-lg tracking-widest text-center focus:outline-none focus:ring-2 focus:ring-red-400 mb-4" />
@@ -1237,9 +1237,9 @@ function SecuritySettings() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="delete-account-modal-title"
-          className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4"
+          className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[70] p-4"
         >
-          <div className="bg-slate-800 border border-red-700/50 rounded-xl p-6 max-w-md w-full">
+          <div className="bg-slate-800 border border-red-700/50 rounded-xl p-4 sm:p-6 max-w-md w-full max-h-[calc(100dvh-2rem)] overflow-y-auto">
             <h3 id="delete-account-modal-title" className="text-xl font-bold text-white mb-4">Delete Account?</h3>
             <p className="text-blue-300/80 mb-6">This action cannot be undone. All your data, including stores, campaigns, and analytics will be permanently deleted.</p>
             <div className="mb-6">
@@ -1431,10 +1431,10 @@ function APISettings({ store }: { store: StoreSettings | null }) {
           role="dialog"
           aria-modal="true"
           aria-labelledby="generate-key-modal-title"
-          className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4"
+          className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[70] p-4"
           onClick={() => { if (!generatedKey) { setShowGenerate(false); setError(null) }}}
         >
-          <div className="bg-slate-800 border border-cyan-700/50 rounded-xl p-6 max-w-md w-full shadow-2xl" onClick={e => e.stopPropagation()}>
+          <div className="bg-slate-800 border border-cyan-700/50 rounded-xl p-4 sm:p-6 max-w-md w-full max-h-[calc(100dvh-2rem)] overflow-y-auto shadow-2xl" onClick={e => e.stopPropagation()}>
             {generatedKey ? (
               <div className="space-y-4">
                 <div className="flex items-center space-x-3">
@@ -1526,10 +1526,10 @@ function APISettings({ store }: { store: StoreSettings | null }) {
           role="dialog"
           aria-modal="true"
           aria-labelledby="revoke-key-modal-title"
-          className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4"
+          className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[70] p-4"
           onClick={() => setShowRevokeConfirm(null)}
         >
-          <div className="bg-slate-800 border border-red-700/50 rounded-xl p-6 max-w-md w-full" onClick={e => e.stopPropagation()}>
+          <div className="bg-slate-800 border border-red-700/50 rounded-xl p-4 sm:p-6 max-w-md w-full max-h-[calc(100dvh-2rem)] overflow-y-auto" onClick={e => e.stopPropagation()}>
             <h3 id="revoke-key-modal-title" className="text-lg font-semibold text-white mb-2">Revoke API Key?</h3>
             <p className="text-sm text-blue-300/80 mb-6">Any service using this key will immediately lose access. This cannot be undone.</p>
             <div className="flex space-x-3">

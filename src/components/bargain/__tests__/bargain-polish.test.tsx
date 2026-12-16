@@ -53,6 +53,25 @@ describe('shared conversation rhythm', () => {
   })
 })
 
+describe('reply reveal on mobile', () => {
+  const widgetPath = join(process.cwd(), 'src', 'components', 'bargain', 'BargainWidget.tsx')
+  const storefrontPath = join(process.cwd(), 'src', 'components', 'bargain', 'StorefrontBargainWidget.tsx')
+
+  it.each([
+    ['embedded widget', widgetPath],
+    ['storefront widget', storefrontPath],
+  ])('%s reveals replies from the network response instead of a timer', (_name, file) => {
+    const source = readFileSync(file, 'utf8')
+    expect(source).not.toContain('thinkingReady')
+    expect(source).not.toContain('thinkingTimerRef')
+    expect(source).not.toContain('thinkingShownAtRef')
+    expect(source).not.toContain('minThinkingMs')
+    expect(source).not.toContain('THINKING_DELAY_MS')
+    expect(source).toContain('setShowThinking(true)')
+    expect(source).toContain('isComposing')
+  })
+})
+
 describe('theme controller integration', () => {
   const assets = join(process.cwd(), 'extensions', 'storefront-bargain', 'assets')
 

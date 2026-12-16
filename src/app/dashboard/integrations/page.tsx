@@ -485,10 +485,10 @@ export default function IntegrationsPage() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="woocommerce-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
           onClick={() => setWooModal(false)}
         >
-          <div className="bg-slate-800 border border-blue-700/50 rounded-xl p-6 w-full max-w-lg shadow-2xl shadow-cyan-500/10" onClick={e => e.stopPropagation()}>
+          <div className="bg-slate-800 border border-blue-700/50 rounded-xl p-4 sm:p-6 w-full max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto shadow-2xl shadow-cyan-500/10" onClick={e => e.stopPropagation()}>
             <h3 id="woocommerce-modal-title" className="text-lg font-semibold text-white mb-2">Connect WooCommerce</h3>
             <p className="text-sm text-blue-300/70 mb-4">
               Generate a one-time code here, then finish the connection inside the CartGain plugin on your WordPress site.
@@ -550,10 +550,10 @@ export default function IntegrationsPage() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="shopify-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
           onClick={() => setShopifyModal(false)}
         >
-          <div className="bg-slate-800 border border-blue-700/50 rounded-xl p-6 w-full max-w-md shadow-2xl shadow-cyan-500/10" onClick={e => e.stopPropagation()}>
+          <div className="bg-slate-800 border border-blue-700/50 rounded-xl p-4 sm:p-6 w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto shadow-2xl shadow-cyan-500/10" onClick={e => e.stopPropagation()}>
             <div className="flex items-center space-x-3 mb-4">
               <span className="text-2xl">🛍️</span>
               <h3 id="shopify-modal-title" className="text-lg font-semibold text-white">Connect Shopify Store</h3>
@@ -856,10 +856,10 @@ function CredentialModalComponent({
       role="dialog"
       aria-modal="true"
       aria-labelledby="credential-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
       onClick={onClose}
     >
-      <div className="bg-slate-800 border border-blue-700/50 rounded-xl p-6 w-full max-w-md shadow-2xl shadow-cyan-500/10" onClick={(e) => e.stopPropagation()}>
+      <div className="bg-slate-800 border border-blue-700/50 rounded-xl p-4 sm:p-6 w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto shadow-2xl shadow-cyan-500/10" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center space-x-3 mb-4">
           <span className="text-2xl">{modal.icon}</span>
           <h3 id="credential-modal-title" className="text-lg font-semibold text-white">{form.title}</h3>

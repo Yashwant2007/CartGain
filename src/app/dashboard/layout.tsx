@@ -150,14 +150,14 @@ function DashboardLayoutInner({
       {/* Mobile sidebar backdrop */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 bg-black/50 z-40 lg:hidden"
+          className="fixed inset-0 bg-black/50 z-[55] lg:hidden"
           onClick={closeSidebar}
           role="presentation"
         />
       )}
 
       {/* Sidebar - hidden on mobile, shown on lg and up */}
-      <aside className={`fixed inset-y-0 left-0 z-50 w-72 sm:w-64 bg-slate-900/95 border-r border-blue-800/30 transform transition-transform duration-150 lg:translate-x-0 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+      <aside className={`fixed inset-y-0 left-0 z-[60] w-72 sm:w-64 bg-slate-900/95 border-r border-blue-800/30 transform transition-transform duration-150 lg:translate-x-0 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
         <div className="flex flex-col h-full">
           {/* Logo */}
           <div className="flex items-center justify-between h-14 sm:h-16 px-4 sm:px-6 border-b border-blue-800/30">
@@ -257,17 +257,17 @@ function DashboardLayoutInner({
         {/* Subscription banner */}
         {!subLoading && subStatus?.isExpired && (
           <div className="mx-3 sm:mx-4 md:mx-6 lg:mx-8 mt-3 sm:mt-4 md:mt-6 lg:mt-8">
-            <div className="bg-red-900/30 border border-red-500/40 rounded-xl p-4 backdrop-blur-sm flex items-center justify-between gap-4">
-              <div className="flex items-start space-x-3">
+            <div className="bg-red-900/30 border border-red-500/40 rounded-xl p-4 backdrop-blur-sm flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:gap-4">
+              <div className="flex min-w-0 items-start space-x-3">
                 <XCircle className="w-5 h-5 text-red-400 mt-0.5 flex-shrink-0" />
-                <div>
+                <div className="min-w-0">
                   <p className="text-sm font-medium text-red-200">Your paid plan has expired</p>
                   <p className="text-xs text-blue-300/70 mt-0.5">Paid features are paused. Renew now to restore your plan and usage limits.</p>
                 </div>
               </div>
               <Link
                 href={embedHref('/dashboard/subscription')}
-                className="px-4 py-2 rounded-lg text-xs font-medium whitespace-nowrap bg-gradient-to-r from-red-500 to-orange-500 text-white hover:shadow-lg hover:shadow-red-500/50 transition-all flex-shrink-0"
+                className="w-full px-4 py-2 rounded-lg text-center text-xs font-medium sm:w-auto sm:whitespace-nowrap bg-gradient-to-r from-red-500 to-orange-500 text-white hover:shadow-lg hover:shadow-red-500/50 transition-all flex-shrink-0"
               >
                 Renew Now
               </Link>
@@ -277,10 +277,10 @@ function DashboardLayoutInner({
 
         {!subLoading && subStatus && !subStatus.isExpired && subStatus.renewalDueSoon && !subStatus.isFree && (
           <div className="mx-3 sm:mx-4 md:mx-6 lg:mx-8 mt-3 sm:mt-4 md:mt-6 lg:mt-8">
-            <div className="bg-amber-900/20 border border-amber-500/30 rounded-xl p-4 backdrop-blur-sm flex items-center justify-between gap-4">
-              <div className="flex items-start space-x-3">
+            <div className="bg-amber-900/20 border border-amber-500/30 rounded-xl p-4 backdrop-blur-sm flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:gap-4">
+              <div className="flex min-w-0 items-start space-x-3">
                 <AlertTriangle className="w-5 h-5 text-amber-400 mt-0.5 flex-shrink-0" />
-                <div>
+                <div className="min-w-0">
                   <p className="text-sm font-medium text-amber-200">
                     Renewal due{subStatus.daysRemaining != null ? ` in ${subStatus.daysRemaining} day${subStatus.daysRemaining === 1 ? '' : 's'}` : ' soon'}
                   </p>
@@ -289,7 +289,7 @@ function DashboardLayoutInner({
               </div>
               <Link
                 href={embedHref('/dashboard/subscription')}
-                className="px-4 py-2 rounded-lg text-xs font-medium whitespace-nowrap bg-gradient-to-r from-amber-500 to-orange-500 text-white hover:shadow-lg hover:shadow-amber-500/50 transition-all flex-shrink-0"
+                className="w-full px-4 py-2 rounded-lg text-center text-xs font-medium sm:w-auto sm:whitespace-nowrap bg-gradient-to-r from-amber-500 to-orange-500 text-white hover:shadow-lg hover:shadow-amber-500/50 transition-all flex-shrink-0"
               >
                 Manage Plan
               </Link>
@@ -299,17 +299,17 @@ function DashboardLayoutInner({
 
         {!subLoading && subStatus?.isExhausted && !subStatus.isExpired && (
           <div className="mx-3 sm:mx-4 md:mx-6 lg:mx-8 mt-3 sm:mt-4 md:mt-6 lg:mt-8">
-            <div className="bg-red-900/30 border border-red-500/40 rounded-xl p-4 backdrop-blur-sm flex items-center justify-between gap-4">
-              <div className="flex items-start space-x-3">
+            <div className="bg-red-900/30 border border-red-500/40 rounded-xl p-4 backdrop-blur-sm flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:gap-4">
+              <div className="flex min-w-0 items-start space-x-3">
                 <XCircle className="w-5 h-5 text-red-400 mt-0.5 flex-shrink-0" />
-                <div>
+                <div className="min-w-0">
                   <p className="text-sm font-medium text-red-200">Free trial exhausted</p>
                   <p className="text-xs text-blue-300/70 mt-0.5">Cart recovery has been paused. Choose a plan to continue recovering abandoned carts.</p>
                 </div>
               </div>
               <Link
                 href={embedHref('/dashboard/subscription')}
-                className="px-4 py-2 rounded-lg text-xs font-medium whitespace-nowrap bg-gradient-to-r from-red-500 to-orange-500 text-white hover:shadow-lg hover:shadow-red-500/50 transition-all flex-shrink-0"
+                className="w-full px-4 py-2 rounded-lg text-center text-xs font-medium sm:w-auto sm:whitespace-nowrap bg-gradient-to-r from-red-500 to-orange-500 text-white hover:shadow-lg hover:shadow-red-500/50 transition-all flex-shrink-0"
               >
                 Upgrade Now
               </Link>
@@ -319,17 +319,17 @@ function DashboardLayoutInner({
 
         {!subLoading && subStatus && !subStatus.isExpired && !subStatus.isExhausted && subStatus.isFree && subStatus.cartsUsed > 0 && (
           <div className="mx-3 sm:mx-4 md:mx-6 lg:mx-8 mt-3 sm:mt-4 md:mt-6 lg:mt-8">
-            <div className="bg-amber-900/20 border border-amber-500/30 rounded-xl p-4 backdrop-blur-sm flex items-center justify-between gap-4">
-              <div className="flex items-start space-x-3">
+            <div className="bg-amber-900/20 border border-amber-500/30 rounded-xl p-4 backdrop-blur-sm flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:gap-4">
+              <div className="flex min-w-0 items-start space-x-3">
                 <AlertTriangle className="w-5 h-5 text-amber-400 mt-0.5 flex-shrink-0" />
-                <div>
+                <div className="min-w-0">
                   <p className="text-sm font-medium text-amber-200">Free trial — {subStatus.cartsRemaining} of 50 carts remaining</p>
                   <p className="text-xs text-blue-300/70 mt-0.5">Upgrade to a paid plan to unlock unlimited cart recovery.</p>
                 </div>
               </div>
               <Link
                 href={embedHref('/dashboard/subscription')}
-                className="px-4 py-2 rounded-lg text-xs font-medium whitespace-nowrap bg-gradient-to-r from-amber-500 to-orange-500 text-white hover:shadow-lg hover:shadow-amber-500/50 transition-all flex-shrink-0"
+                className="w-full px-4 py-2 rounded-lg text-center text-xs font-medium sm:w-auto sm:whitespace-nowrap bg-gradient-to-r from-amber-500 to-orange-500 text-white hover:shadow-lg hover:shadow-amber-500/50 transition-all flex-shrink-0"
               >
                 View Plans
               </Link>
@@ -343,14 +343,14 @@ function DashboardLayoutInner({
         </main>
 
         {/* Mobile Bottom Navigation */}
-        <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-50 bg-slate-900/95 backdrop-blur-sm border-t border-blue-800/40" style={{paddingBottom:'env(safe-area-inset-bottom)'}}>
-          <div className="grid grid-cols-5 gap-1 px-1 py-1">
+        <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-slate-900/95 backdrop-blur-sm border-t border-blue-800/40" style={{paddingBottom:'env(safe-area-inset-bottom)'}}>
+          <div className="grid grid-cols-6 gap-1 px-1 py-1">
             {[
               { name: 'Home', href: '/dashboard', icon: LayoutDashboard },
               { name: 'Campaigns', href: '/dashboard/campaigns', icon: Megaphone },
               { name: 'Bargain', href: '/dashboard/bargain', icon: Sparkles },
               { name: 'Carts', href: '/dashboard/carts', icon: ShoppingCart },
-    { name: 'Recipients', href: '/dashboard/recipients', icon: Users },
+              { name: 'Recipients', href: '/dashboard/recipients', icon: Users },
               { name: 'More', href: '#more', icon: Menu },
             ].map((item) => {
               if (item.name === 'More') {
