@@ -38,7 +38,7 @@ const PRODUCT = {
   title: 'Vitamin C Brightening Serum',
   image: 'https://images.unsplash.com/photo-1620916566398-39f1143ab7be?w=96&h=96&fit=crop',
   basePrice: 1499,
-  merchantPrice: 1299,
+  merchantPrice: 1999,
   currency: '₹',
 }
 
@@ -59,18 +59,18 @@ const AVATAR_VARIANTS: V2AvatarVariant[] = ['morgan', 'riley', 'alex']
 const AGENT_PREVIEWS: Array<{ variant: V2AvatarVariant; customer: string; agent: string }> = [
   {
     variant: 'morgan',
-    customer: '₹999 feels low. Can you do better?',
-    agent: 'I can meet you at ₹1,299 and keep this serum in your cart.',
+    customer: 'Can you do ₹1,200 for this?',
+    agent: 'I can meet you at ₹1,849 — a fair price that keeps this serum in your cart.',
   },
   {
     variant: 'riley',
     customer: 'Found it cheaper elsewhere 😄',
-    agent: 'Nice try! ₹1,299 is the price I can honor, and I will keep it available while you decide.',
+    agent: 'Nice try! ₹1,949 is my best, and I’ll hold it while you decide.',
   },
   {
     variant: 'alex',
-    customer: '₹1,000 or I walk.',
-    agent: '₹1,299 is the price I can honor today. I can hold it while you decide.',
+    customer: '₹1,500 or I walk.',
+    agent: '₹1,999 is the price I can honor today. I can hold it while you decide.',
   },
 ]
 
