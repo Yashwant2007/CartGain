@@ -188,6 +188,7 @@ export async function sendRecoveryReminder({
   cart,
   journeyId,
   meta = {},
+  channels,
 }: {
   cartId: string | null
   identity: any | null
@@ -195,6 +196,8 @@ export async function sendRecoveryReminder({
   cart: any | null
   journeyId: string | null
   meta?: Record<string, any>
+  /** When provided, only these explicitly-selected channels may be sent. */
+  channels?: { email?: boolean; whatsapp?: boolean }
 }): Promise<SendReminderResult> {
   const now = new Date()
   const appUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://cart-gain.com').replace(/\/$/, '')
@@ -261,14 +264,16 @@ export async function sendRecoveryReminder({
   const utilityTemplateName = resolveWhatsAppUtilityTemplateName()
   const phone = identity?.phone
   const email = identity?.email
+  const allowEmail = channels?.email !== false
+  const allowWhatsApp = channels?.whatsapp !== false
   const sentChannels: Array<'whatsapp' | 'email'> = []
   let lastMessageId: string | undefined = undefined
   let whatsappError: string | null = null
   let emailError: string | null = null
 
-  // ── WhatsApp: utility template first, then marketing / free-form ──────────
+  // WhatsApp: utility template first, then marketing / free-form
   const whatsappGate = await canSendToIdentity(identity, 'whatsapp')
-  if (phone && whatsappGate.ok) {
+  if (allowWhatsApp && phone && whatsappGate.ok) {
     try {
       const decision = decideWhatsAppMessage({
         phone,
@@ -365,7 +370,7 @@ export async function sendRecoveryReminder({
       whatsappError = error?.message || 'whatsapp_send_error'
       console.warn(`[recovery] WhatsApp send error for store=${store.id}: ${whatsappError}`)
     }
-  } else if (phone) {
+  } else if (allowWhatsApp && phone) {
     whatsappError = `blocked:${whatsappGate.reason || 'not_eligible'}`
   }
 
@@ -373,7 +378,7 @@ export async function sendRecoveryReminder({
   // Email is its own consented channel, not a fallback for a failed WhatsApp
   // send: a shopper who ticked both boxes expects both messages.
   const emailGate = await canSendToIdentity(identity, 'email')
-  if (email && emailGate.ok) {
+  if (allowEmail && email && emailGate.ok) {
     try {
       const optOutUrl = buildOptOutUrl(appUrl, { storeId: store.id, email })
       const composed = await composeRecoveryMessage({ ...sharedFacts, channel: 'email' }).catch(() => null)

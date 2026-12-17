@@ -13,6 +13,7 @@ jest.mock('@/lib/db', () => ({
   default: {
     store: { findFirst: jest.fn(), findUnique: jest.fn() },
     cart: { findFirst: jest.fn(), update: jest.fn() },
+    recoveryJourney: { findFirst: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
   },
 }))
 
@@ -73,6 +74,9 @@ beforeEach(() => {
   })
   prismaMock.cart.findFirst.mockResolvedValue(null)
   prismaMock.cart.update.mockResolvedValue({})
+  prismaMock.recoveryJourney.findFirst.mockResolvedValue(null)
+  prismaMock.recoveryJourney.update.mockResolvedValue({})
+  prismaMock.recoveryJourney.updateMany.mockResolvedValue({ count: 1 })
   consentMock.mockResolvedValue({
     id: 'identity-1',
     email: 'buyer@example.com',
@@ -119,7 +123,70 @@ describe('POST /api/recovery/reminder-set', () => {
       expect.objectContaining({ storeId: 'store-1', cartId: 'cart-row-1', journeyType: 'checkout_abandon' }),
     )
     expect(reminderMock).toHaveBeenCalledTimes(1)
-    expect(reminderMock.mock.calls[0][0]).toMatchObject({ cartId: 'cart-row-1', journeyId: 'journey-1' })
+    expect(reminderMock.mock.calls[0][0]).toMatchObject({
+      cartId: 'cart-row-1',
+      journeyId: 'journey-1',
+      channels: { email: true, whatsapp: true },
+      meta: { source: 'storefront_reminder_set' },
+    })
+    expect(prismaMock.recoveryJourney.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: 'journey-1',
+        status: { in: ['OBSERVED', 'IDENTIFIED', 'ELIGIBILITY_CHECKED', 'SCHEDULED'] },
+      },
+      data: { status: 'SENDING', lastProcessedAt: expect.any(Date) },
+    })
+    expect(prismaMock.recoveryJourney.update).toHaveBeenCalledWith({
+      where: { id: 'journey-1' },
+      data: { status: 'SENT', reasonCode: null, lastProcessedAt: expect.any(Date) },
+    })
+  })
+
+  it('does not send or create a second journey when a recent reminder exists', async () => {
+    prismaMock.cart.findFirst.mockResolvedValue({
+      id: 'cart-row-1',
+      storeId: 'store-1',
+      cartId: 'cart-token-1',
+      customerEmail: null,
+      customerPhone: null,
+      customerName: null,
+      totalValue: 1499,
+      currency: 'INR',
+      items: [{ name: 'Sneaker', price: 1499, quantity: 1 }],
+    })
+    prismaMock.recoveryJourney.findFirst.mockResolvedValue({ id: 'recent-journey' })
+
+    const res = await POST(makeRequest({ cartToken: 'cart-token-1', name: 'Priya' }))
+    const body = await res.json()
+
+    expect(res.status).toBe(200)
+    expect(body).toMatchObject({ linkedCart: true, reminderSent: false, alreadyRemindedRecently: true })
+    expect(journeyMock).not.toHaveBeenCalled()
+    expect(reminderMock).not.toHaveBeenCalled()
+    expect(prismaMock.recoveryJourney.updateMany).not.toHaveBeenCalled()
+  })
+
+  it('leaves delivery to the sweep when another process already claimed the journey', async () => {
+    prismaMock.cart.findFirst.mockResolvedValue({
+      id: 'cart-row-1',
+      storeId: 'store-1',
+      cartId: 'cart-token-1',
+      customerEmail: null,
+      customerPhone: null,
+      customerName: null,
+      totalValue: 1499,
+      currency: 'INR',
+      items: [{ name: 'Sneaker', price: 1499, quantity: 1 }],
+    })
+    prismaMock.recoveryJourney.updateMany.mockResolvedValue({ count: 0 })
+
+    const res = await POST(makeRequest({ cartToken: 'cart-token-1', name: 'Priya' }))
+    const body = await res.json()
+
+    expect(res.status).toBe(200)
+    expect(body).toMatchObject({ linkedCart: true, reminderSent: false, journeyId: 'journey-1' })
+    expect(reminderMock).not.toHaveBeenCalled()
+    expect(prismaMock.recoveryJourney.update).not.toHaveBeenCalled()
   })
 
   it('scopes the cart lookup to the merchant store', async () => {

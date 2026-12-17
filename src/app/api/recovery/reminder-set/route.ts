@@ -182,10 +182,38 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Keep the normal follow-up journey alive so the shopper still gets the
-    // scheduled reminders after this immediate one.
+    // A double submit must not create a second journey while the first send is
+    // still in flight. Mirror the storefront opt-in: look for a recent reminder
+    // on either requested channel before creating or sending anything.
+    const channelsWanted = [
+      ...(whatsappApplied ? (['whatsapp'] as const) : []),
+      ...(emailApplied ? (['email'] as const) : []),
+    ]
+    let alreadyRemindedRecently = false
+    if (linkedCart && channelsWanted.length > 0) {
+      const recent = await prisma.recoveryJourney
+        .findFirst({
+          where: {
+            storeId,
+            cartId: linkedCart.id,
+            createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+            status: { in: ['SCHEDULED', 'SENT'] },
+            reminders: {
+              some: {
+                channel: { in: [...channelsWanted] },
+                sentAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+              },
+            },
+          },
+          select: { id: true },
+        })
+        .catch(() => null)
+      alreadyRemindedRecently = Boolean(recent)
+    }
+
+    // Keep a journey for follow-ups, but deliver this immediate reminder only once.
     let journey: { id: string } | null = null
-    if (linkedCart && (emailApplied || whatsappApplied)) {
+    if (linkedCart && !alreadyRemindedRecently && (emailApplied || whatsappApplied)) {
       journey = await createOrUpdateJourney({
         storeId,
         journeyType: 'checkout_abandon',
@@ -196,6 +224,22 @@ export async function POST(request: NextRequest) {
         rescheduleImmediate: false,
         metadata: { source: 'storefront_reminder_opt_in' },
       })
+    }
+
+    // Claim the journey before sending. The sweep uses the same atomic claim,
+    // so it cannot deliver a second copy while this request is in flight.
+    let journeyClaimed = false
+    if (journey?.id) {
+      const claim = await prisma.recoveryJourney
+        .updateMany({
+          where: {
+            id: journey.id,
+            status: { in: ['OBSERVED', 'IDENTIFIED', 'ELIGIBILITY_CHECKED', 'SCHEDULED'] },
+          },
+          data: { status: 'SENDING', lastProcessedAt: new Date() },
+        })
+        .catch(() => null)
+      journeyClaimed = (claim?.count ?? 0) === 1
     }
 
     // The shopper pressed "send my reminder": deliver it now instead of
@@ -211,19 +255,35 @@ export async function POST(request: NextRequest) {
       emailError?: string | null
     }
     let reminder: ReminderOutcome | null = null
-    if (linkedCart && (emailApplied || whatsappApplied)) {
+    if (
+      linkedCart &&
+      !alreadyRemindedRecently &&
+      (emailApplied || whatsappApplied) &&
+      (!journey?.id || journeyClaimed)
+    ) {
       reminder = await sendRecoveryReminder({
         cartId: linkedCart.id,
         identity,
         store: store as any,
         cart: linkedCart as any,
         journeyId: journey?.id || null,
-        meta: {},
+        meta: { source: 'storefront_reminder_set' },
+        channels: { email: emailApplied, whatsapp: whatsappApplied },
       }).catch((error) => {
         console.warn('[RECOVERY_REMINDER_SET] send failed:', error?.message || error)
         return null
       })
-    } else {
+      // Mark SENT so the sweep does not fire a duplicate seconds later. If no
+      // channel accepted, release the claim so the sweep can retry.
+      if (journey?.id && journeyClaimed) {
+        await prisma.recoveryJourney.update({
+          where: { id: journey.id },
+          data: reminder?.ok
+            ? { status: 'SENT', reasonCode: null, lastProcessedAt: new Date() }
+            : { status: 'SCHEDULED', lastProcessedAt: null },
+        }).catch(() => {})
+      }
+    } else if (!linkedCart && (emailApplied || whatsappApplied)) {
       // No cart to remind about: still confirm the opt-in so the shopper has
       // proof that we saved their preference.
       const confirmation = await sendOptInConfirmation({
@@ -245,15 +305,18 @@ export async function POST(request: NextRequest) {
       whatsapp: whatsappApplied,
       linkedCart: Boolean(linkedCart),
       reminderSent: Boolean(reminder?.ok),
+      alreadyRemindedRecently,
       channel: reminder?.channel || 'none',
       emailSent,
       whatsappSent,
       whatsappError: reminder?.whatsappError ?? null,
       emailError: reminder?.emailError ?? null,
       journeyId: journey?.id || null,
-      message: reminder?.ok
-        ? 'Reminder sent - check your inbox or WhatsApp.'
-        : 'Your preference is saved. We will remind you shortly.',
+      message: alreadyRemindedRecently
+        ? 'A reminder was already sent. Check your inbox or WhatsApp.'
+        : reminder?.ok
+          ? 'Reminder sent - check your inbox or WhatsApp.'
+          : 'Your preference is saved. We will remind you shortly.',
     })
   } catch (error: any) {
     console.error('[RECOVERY_REMINDER_SET]', error?.message || error)

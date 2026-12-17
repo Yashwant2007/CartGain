@@ -360,6 +360,7 @@ export async function POST(request: NextRequest) {
           cart: cart as any,
           journeyId,
           meta: { source },
+          channels,
         }).catch((error) => {
           console.warn('[RECOVERY_OPT_IN] immediate reminder failed:', error?.message || error)
           return null

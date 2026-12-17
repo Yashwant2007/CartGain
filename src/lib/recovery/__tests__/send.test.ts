@@ -1,8 +1,10 @@
 /**
  * @jest-environment node
  */
-import { sendOptInConfirmation } from '../send'
+import { sendOptInConfirmation, sendRecoveryReminder } from '../send'
 import { sendEmail } from '@/lib/services/email'
+import { sendWhatsAppMessage } from '@/lib/services/whatsapp'
+import { decideWhatsAppMessage } from '@/lib/whatsapp/decision'
 
 jest.mock('@/lib/db', () => ({
   __esModule: true,
@@ -49,10 +51,14 @@ jest.mock('@/lib/opt-out', () => ({
 }))
 
 const emailMock = sendEmail as jest.Mock
+const whatsappMock = sendWhatsAppMessage as jest.Mock
+const decisionMock = decideWhatsAppMessage as jest.Mock
 
 beforeEach(() => {
   jest.clearAllMocks()
   emailMock.mockResolvedValue({ success: true, messageId: 'em-1' })
+  whatsappMock.mockResolvedValue({ success: true, messageId: 'wa-1' })
+  decisionMock.mockReturnValue({ action: { kind: 'send_template', templateName: 'cart_reminders' } })
 })
 
 describe('sendOptInConfirmation', () => {
@@ -91,5 +97,57 @@ describe('sendOptInConfirmation', () => {
     expect(result.ok).toBe(false)
     expect(result.channel).toBe('none')
     expect(emailMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('sendRecoveryReminder channel selection', () => {
+  const identity = {
+    id: 'identity-1',
+    email: 'buyer@example.com',
+    phone: '+919876543210',
+    consentEmail: true,
+    consentWhatsApp: true,
+  }
+  const store = {
+    id: 'store-1',
+    name: 'Acme',
+    currency: 'INR',
+    platform: 'shopify',
+    domain: 'test.myshopify.com',
+    isActive: true,
+  }
+
+  it('does not send WhatsApp when the shopper selected email only', async () => {
+    const result = await sendRecoveryReminder({
+      cartId: null,
+      identity,
+      store,
+      cart: null,
+      journeyId: null,
+      channels: { email: true, whatsapp: false },
+    })
+
+    expect(result.ok).toBe(true)
+    expect(result.emailSent).toBe(true)
+    expect(result.whatsappSent).toBe(false)
+    expect(emailMock).toHaveBeenCalledTimes(1)
+    expect(whatsappMock).not.toHaveBeenCalled()
+  })
+
+  it('does not send email when the shopper selected WhatsApp only', async () => {
+    const result = await sendRecoveryReminder({
+      cartId: null,
+      identity,
+      store,
+      cart: null,
+      journeyId: null,
+      channels: { email: false, whatsapp: true },
+    })
+
+    expect(result.ok).toBe(true)
+    expect(result.emailSent).toBe(false)
+    expect(result.whatsappSent).toBe(true)
+    expect(emailMock).not.toHaveBeenCalled()
+    expect(whatsappMock).toHaveBeenCalledTimes(1)
   })
 })

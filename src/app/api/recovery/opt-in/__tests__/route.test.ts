@@ -228,6 +228,11 @@ describe('POST /api/recovery/opt-in', () => {
         }),
       }),
     )
+    expect(reminderMock).toHaveBeenCalledTimes(1)
+    expect(reminderMock.mock.calls[0][0]).toMatchObject({
+      cartId: 'cart-row-1',
+      channels: { email: true, whatsapp: true },
+    })
   })
 
   it('schedules the immediate linked-cart reminder for an email-only checkout opt-in', async () => {
