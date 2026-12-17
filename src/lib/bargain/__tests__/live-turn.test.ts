@@ -1,4 +1,5 @@
 import { analyzeSocialSignals } from '../behavior'
+import { analyzeIntent } from '../intent'
 import { analyzeLiveTurn, shouldForceCompactPrompt, voiceAdjustedLiveTurn } from '../live-turn'
 import { resolveVoice } from '@/lib/conversation/voice'
 
@@ -68,6 +69,24 @@ describe('live turn analysis', () => {
   it('keeps attribute questions out of discovery mode', () => {
     const turn = analyzeLiveTurn({ message: 'do you have this in stock?', intent: 'PRODUCT_QUESTION' })
     expect(turn.mode).toBe('question')
+  })
+
+  it('reads a general product question as a question, not a price turn', () => {
+    const message = 'tell me about this product'
+    const turn = analyzeLiveTurn({ message, intent: analyzeIntent(message).intent })
+    expect(turn.mode).toBe('question')
+    expect(turn.noPrice).toBe(false)
+    expect(turn.prompt).toContain('verified product facts')
+  })
+
+  it('keeps an explicit bid ahead of a product question in the same message', () => {
+    const turn = analyzeLiveTurn({
+      message: 'tell me about this product, can you do 700?',
+      intent: 'PRODUCT_QUESTION',
+      customerOffer: 700,
+    })
+    expect(turn.mode).toBe('price')
+    expect(turn.noPrice).toBe(false)
   })
 
   it('reads role-play framing as playful, never as hesitation', () => {

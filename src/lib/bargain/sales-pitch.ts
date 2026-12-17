@@ -137,6 +137,17 @@ export function buildSalesPitch(ctx: ComparisonPitchContext): string {
  * fact comes from the verified product context (or the catalog identity), and
  * the reply is never rewritten when it already does the job.
  */
+export function strengthenProductQuestionReply(reply: string, ctx: ComparisonPitchContext): string {
+  const trimmed = reply.trim()
+  if (!trimmed) return reply
+  const fact = verifiedProductFact(ctx)
+  const grounded = replyAlreadyGrounded(trimmed, fact)
+  const hasClose = CLOSE_PATTERN.test(trimmed) || ASK_PATTERN.test(trimmed)
+  if (grounded) return hasClose ? reply : `${trimmed} ${closeLine(ctx)}`.trim()
+  if (VALUE_PATTERN.test(trimmed) && hasClose) return reply
+  return buildSalesPitch(ctx)
+}
+
 export function strengthenSalesPitchReply(reply: string, ctx: ComparisonPitchContext): string {
   const trimmed = reply.trim()
   if (!trimmed) return reply

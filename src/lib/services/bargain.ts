@@ -38,7 +38,7 @@ import { detectLanguage, detectLanguageRequest } from '@/lib/bargain/language'
 import { deriveConversationState, conversationStateGuidance } from '@/lib/bargain/conversation-state'
 import { validateReplyClaimAdherence } from '@/lib/bargain/claims'
 import { rapidReplyForTurn } from '@/lib/bargain/rapid-reply'
-import { buildSalesPitch, roleplayFramingFor, strengthenComparisonPitch, strengthenSalesPitchReply, verifiedProductFact } from '@/lib/bargain/sales-pitch'
+import { buildSalesPitch, roleplayFramingFor, strengthenComparisonPitch, strengthenProductQuestionReply, strengthenSalesPitchReply, verifiedProductFact } from '@/lib/bargain/sales-pitch'
 import {
   buildUniversalConversationState,
   composeUniversalDeterministicReply,
@@ -4072,6 +4072,14 @@ export async function negotiateStep(
     // empty "it is a great product".
     if (asksForSalesPitch && !ctx.dealAccepted) {
       reply = strengthenSalesPitchReply(reply, ctx)
+    }
+
+    // A product-information question ("tell me about this product") must answer
+    // with verified catalog facts first. The old leak-safe fallback here could
+    // produce "Nice try ... What's your number?" after a normal product query,
+    // so an ungrounded reply is replaced with a real product answer.
+    if (ctx.intent?.intent === 'PRODUCT_QUESTION' && !ctx.dealAccepted) {
+      reply = strengthenProductQuestionReply(reply, ctx)
     }
 
     const pressureGuard = scrubPressureLanguage(reply, PRESSURE_SAFE_REPLY[ctx.persona] ?? PRESSURE_SAFE_REPLY.friendly_shopkeeper)

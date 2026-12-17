@@ -112,7 +112,16 @@ function modeFor(input: LiveTurnInput): LiveTurnMode {
   if (input.repeatedMessage || signals?.reasking) return 'reask'
   // A real price/budget signal wins over the conversational classifier, so
   // "maybe 500" or "hi, can you do 700?" stays a bid.
-  if (input.customerOffer != null || input.intent === 'PRICE_ONLY' || input.intent === 'BUDGET_CONSTRAINT' || PRICE_RE.test(message)) {
+  // Product information questions win over incidental price words: "tell me
+  // about this product" needs a product answer, not the price/lowball path.
+  // A real bid or explicit price question still stays on the price path.
+  const explicitPriceTurn =
+    input.customerOffer != null ||
+    input.intent === 'PRICE_ONLY' ||
+    input.intent === 'BUDGET_CONSTRAINT' ||
+    PRICE_RE.test(lowered)
+  if (!explicitPriceTurn && (input.intent === 'PRODUCT_QUESTION' || (signals?.question && PRODUCT_RE.test(lowered)))) return 'question'
+  if (explicitPriceTurn) {
     return 'price'
   }
   // Genuine deferral - only after the price signal, so "I'm not sure I can do
@@ -129,7 +138,6 @@ function modeFor(input: LiveTurnInput): LiveTurnMode {
   if (input.intent === 'PRODUCT_DISCOVERY' || input.intent === 'RECOMMENDATION_REQUEST' || DISCOVERY_RE.test(lowered)) return 'discovery'
   // Fiction / role-play framing is playful small talk, not a product question.
   if (isRoleplayMessage(message)) return 'playful'
-  if (signals?.question || input.intent === 'PRODUCT_QUESTION') return 'question'
   if (OFF_TOPIC_RE.test(lowered) && !PRODUCT_RE.test(lowered) && !PRICE_RE.test(lowered)) return 'off_topic'
   // Deterministic conversational intents (server-classified) drive the mode so a
   // greeting, a joke or an unrelated question is never read as a price turn.

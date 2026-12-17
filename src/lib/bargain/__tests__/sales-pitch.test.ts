@@ -1,4 +1,4 @@
-import { buildSalesPitch, strengthenComparisonPitch, strengthenSalesPitchReply } from '../sales-pitch'
+import { buildSalesPitch, strengthenComparisonPitch, strengthenProductQuestionReply, strengthenSalesPitchReply } from '../sales-pitch'
 import type { ProductContext } from '../product-context'
 
 function product(over: Partial<ProductContext> = {}): ProductContext {
@@ -87,6 +87,28 @@ describe('strengthenComparisonPitch', () => {
 
     expect(out).toContain("I can't verify prices elsewhere")
     expect(out).toMatch(/Confirm if you would like me to lock this in/i)
+  })
+})
+
+describe('strengthenProductQuestionReply', () => {
+  it('replaces a price-deflection reply with verified product information', () => {
+    const out = strengthenProductQuestionReply(
+      "Nice try 😄 The price that matters is the one we can actually make work. What's your number?",
+      { persona: 'playful_friend', product: product(), productTitle: 'Trail Sneaker' },
+    )
+
+    expect(out).toContain('Trail Sneaker')
+    expect(out).toContain('reinforced stitching and a 2-year replacement')
+    expect(out).not.toMatch(/what(?:'s| is) your number/i)
+  })
+
+  it('leaves a grounded product answer untouched', () => {
+    const reply = 'For Trail Sneaker, what I can honestly stand behind is this: reinforced stitching and a 2-year replacement. Shall I lock it in and get this sorted?'
+    expect(strengthenProductQuestionReply(reply, {
+      persona: 'playful_friend',
+      product: product(),
+      productTitle: 'Trail Sneaker',
+    })).toBe(reply)
   })
 })
 

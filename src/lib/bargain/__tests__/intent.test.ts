@@ -56,6 +56,12 @@ describe('analyzeIntent', () => {
     expect(a.intent).toBe('PRODUCT_QUESTION')
   })
 
+  it('classifies general product questions as product information', () => {
+    const a = analyzeIntent('tell me about this product')
+    expect(a.intent).toBe('PRODUCT_QUESTION')
+    expect(a.objection).toBe('PRODUCT_INFORMATION')
+  })
+
   it('classifies variant mismatch', () => {
     const a = analyzeIntent('do you have this in size L? i need it in L')
     expect(a.intent).toBe('PRODUCT_MISMATCH')
