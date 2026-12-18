@@ -154,14 +154,15 @@ export function parseStructuredOffer(
       : 1
 
   if (rawAmount == null) {
+    const noPriceQuantity = messageQuantity && messageQuantity >= 2 ? messageQuantity : 1
     return {
       rawAmount: null,
       unitPrice: null,
       totalAmount: null,
-      quantity,
+      quantity: noPriceQuantity,
       basis: 'none',
       needsClarification: false,
-      ...moneyContext(0, listUnitPrice, quantity),
+      ...moneyContext(0, listUnitPrice, noPriceQuantity),
     }
   }
 

@@ -6,6 +6,8 @@ export type ComparisonPitchContext = {
   product?: ProductContext
   listedPrice?: string | null
   roleplay?: string | null
+  customerMessage?: string | null
+  turnKey?: string | number | null
 }
 
 const VALUE_PATTERN =
@@ -112,22 +114,128 @@ function splitSentences(reply: string): string[] {
 
 function salesPitchClose(ctx: ComparisonPitchContext): string {
   if (ctx.persona === 'strict_negotiator') return 'If that fits your need, I can review a fair offer.'
-  if (ctx.persona === 'playful_friend') return 'If that sounds like your kind of thing, I can make the next step easy.'
+  if (ctx.persona === 'playful_friend') return "If that sounds like your kind of thing, I can make the next step easy."
   return 'If that fits what you were looking for, I can help you take the next step.'
+}
+
+type QuestionFocus = 'quality' | 'portable' | 'use' | 'material' | 'delivery' | 'size' | 'warranty' | 'general'
+
+function questionFocus(message: string | null | undefined): QuestionFocus {
+  const t = (message || '').toLowerCase()
+  if (/\b(portable|travel|carry|compact|lightweight|light weight)\b/.test(t)) return 'portable'
+  if (/\b(quality|durable|durability|premium|high quality|good quality|solid|sturdy|reliable)\b/.test(t)) return 'quality'
+  if (/\b(material|fabric|made of|composition|leather|cotton|metal|wood)\b/.test(t)) return 'material'
+  if (/\b(ship|shipping|deliver|delivery|dispatch|arrive)\b/.test(t)) return 'delivery'
+  if (/\b(size|fit|dimension|length|width|height)\b/.test(t)) return 'size'
+  if (/\b(warranty|guarantee|return|refund|replace)\b/.test(t)) return 'warranty'
+  if (/\b(use|work|works|does it|can it|suitable|good for|best for)\b/.test(t)) return 'use'
+  return 'general'
+}
+
+function factMatchesFocus(fact: string, focus: QuestionFocus): boolean {
+  const t = fact.toLowerCase()
+  if (focus === 'portable') return /\b(portable|travel|carry|compact|lightweight|light weight|fold|wireless)\b/.test(t)
+  if (focus === 'quality') return /\b(quality|premium|durable|solid|sturdy|reliable|crafted|genuine|authentic|finish|built)\b/.test(t)
+  if (focus === 'material') return /\b(material|fabric|made|composition|leather|cotton|metal|wood|steel|silk)\b/.test(t)
+  if (focus === 'delivery') return /\b(ship|deliver|dispatch|arrival)\b/.test(t)
+  if (focus === 'size') return /\b(size|fit|dimension|length|width|height|mm|cm|inch)\b/.test(t)
+  if (focus === 'warranty') return /\b(warranty|guarantee|return|refund|replace|support)\b/.test(t)
+  if (focus === 'use') return /\b(use|works|compatible|designed|ideal|suitable|for)\b/.test(t)
+  return true
+}
+
+function verifiedProductFacts(ctx: ComparisonPitchContext): string[] {
+  const product = ctx.product
+  if (!product || product.fetchFailed) return []
+  const facts: string[] = []
+  for (const p of factList(product.merchantApprovedSellingPoints)) {
+    const fact = cleanFact(p)
+    if (fact) facts.push(fact)
+  }
+  const description = cleanFact(product.description, 150)
+  if (description) facts.push(description)
+  const identity = [cleanFact(product.vendor, 40), cleanFact(product.productType, 40)].filter(Boolean).join(' ')
+  if (identity) facts.push(identity)
+  for (const tag of factList(product.tags)) {
+    const fact = cleanFact(tag, 40)
+    if (fact) facts.push(fact)
+  }
+  const title = cleanFact(product.title || ctx.productTitle, 80)
+  if (title) facts.push(title)
+  return Array.from(new Set(facts.map((f) => f.trim()).filter(Boolean)))
+}
+
+function stableHash(input: string): number {
+  let h = 0
+  for (let i = 0; i < input.length; i++) h = (h * 31 + input.charCodeAt(i)) | 0
+  return Math.abs(h)
+}
+
+function pickVariant<T>(items: T[], seed: string): T {
+  return items[stableHash(seed) % items.length]
+}
+
+function selectVerifiedFacts(ctx: ComparisonPitchContext, limit = 2): string[] {
+  const facts = verifiedProductFacts(ctx)
+  if (facts.length === 0) return []
+  const focus = questionFocus(ctx.customerMessage)
+  const matched = facts.filter((f) => factMatchesFocus(f, focus))
+  const pool = matched.length > 0 ? matched : facts
+  const seed = String(ctx.turnKey ?? ctx.customerMessage ?? ctx.productTitle ?? '')
+  const offset = seed ? stableHash(seed) % pool.length : 0
+  const picked: string[] = []
+  for (let i = 0; i < pool.length && picked.length < limit; i++) {
+    picked.push(pool[(offset + i) % pool.length])
+  }
+  return picked
+}
+
+function questionLead(ctx: ComparisonPitchContext, focus: QuestionFocus, title: string): string {
+  const seed = `${ctx.turnKey ?? ''}|${ctx.customerMessage ?? ''}|${focus}|${ctx.persona ?? ''}`
+  const playful = {
+    portable: [`Quick travel check on ${title}:`, `Good question - here's the carry-friendly scoop on ${title}:`],
+    quality: [`Fair quality check on ${title}:`, `Good eye - here's what I can stand behind on ${title}:`],
+    general: [`Fair question - here's the honest ${title} rundown:`, `Happy to break down ${title}:`],
+  }
+  const strict = {
+    portable: [`Direct answer on ${title}:`, `On portability, here is what is verified for ${title}:`],
+    quality: [`Direct answer on ${title}:`, `On quality, here is what is verified for ${title}:`],
+    general: [`Fair question - here is what is verified for ${title}:`, `Direct answer on ${title}:`],
+  }
+  const friendly = {
+    portable: [`Good question - here's what I can confirm about carrying ${title}:`, `For portability, here is what I can honestly confirm about ${title}:`],
+    quality: [`Good question - here is the quality-side truth I can confirm for ${title}:`, `On quality, here is what I can honestly stand behind for ${title}:`],
+    general: [`Good question - here is what I can honestly confirm about ${title}:`, `Happy to help - here is what I can confirm about ${title}:`],
+  }
+  const family = ctx.persona === 'strict_negotiator' ? strict : ctx.persona === 'playful_friend' ? playful : friendly
+  const options = family[focus === 'portable' ? 'portable' : focus === 'quality' ? 'quality' : 'general']
+  return pickVariant(options, seed)
+}
+
+function focusClose(ctx: ComparisonPitchContext, focus: QuestionFocus): string {
+  if (focus === 'portable' || focus === 'quality' || focus === 'material' || focus === 'size' || focus === 'use') {
+    if (ctx.persona === 'strict_negotiator') return 'If you tell me how you plan to use it, I can confirm the fit from verified details.'
+    if (ctx.persona === 'playful_friend') return "Tell me how you'll use it and I'll match the right detail - no guesswork."
+    return "If you tell me how you'll use it, I can confirm the best-fit detail from what's verified."
+  }
+  return closeLine(ctx)
 }
 
 export function buildSalesPitch(ctx: ComparisonPitchContext): string {
   const title = cleanFact(ctx.product?.title || ctx.productTitle, 80) || 'this item'
-  const candidate = verifiedProductFact(ctx)
-  const fact = candidate && candidate.toLowerCase() !== title.toLowerCase() ? candidate : null
   const listed = cleanFact(ctx.listedPrice, 40)
   const framing = cleanFact(ctx.roleplay, 40)
-  const opener = framing ? `${framing} framing noted — ` : 'Fair question. '
-  const lead = fact
-    ? `${opener}For ${title}, what I can honestly stand behind is this: ${fact}.`
-    : `${opener}I won't invent reasons to buy ${title}, but I can help you judge it against what matters to you.`
-  const priceLine = listed ? ` It's listed at ${listed}, so you know exactly what we're working from.` : ''
-  return `${lead}${priceLine} ${salesPitchClose(ctx)}`
+  const focus = questionFocus(ctx.customerMessage)
+  const facts = selectVerifiedFacts(ctx, 2)
+  const lead = framing ? `${framing} framing noted - ${questionLead(ctx, focus, title)}` : questionLead(ctx, focus, title)
+  const factLine = facts.length > 0
+    ? facts.map((fact) => `- ${fact}`).join('\n')
+    : `- I can only confirm verified store details for ${title}, and I won't guess specs or reviews.`
+  const priceLine = listed ? `Listed at ${listed}.` : null
+  const caveat = (focus === 'portable' || focus === 'quality') && facts.length > 0 && !facts.some((f) => factMatchesFocus(f, focus))
+    ? "I don't see that exact spec listed in the verified details I have, so I won't guess."
+    : null
+  return [lead, factLine, priceLine, caveat, focusClose(ctx, focus)].filter(Boolean).join('\n')
 }
 
 /**
@@ -143,7 +251,7 @@ export function strengthenProductQuestionReply(reply: string, ctx: ComparisonPit
   const fact = verifiedProductFact(ctx)
   const grounded = replyAlreadyGrounded(trimmed, fact)
   const hasClose = CLOSE_PATTERN.test(trimmed) || ASK_PATTERN.test(trimmed)
-  if (grounded) return hasClose ? reply : `${trimmed} ${closeLine(ctx)}`.trim()
+  if (grounded) return hasClose ? reply : `${trimmed}\n${focusClose(ctx, questionFocus(ctx.customerMessage))}`.trim()
   if (VALUE_PATTERN.test(trimmed) && hasClose) return reply
   return buildSalesPitch(ctx)
 }

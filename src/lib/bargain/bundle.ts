@@ -184,19 +184,19 @@ export function bundleReply(
   const seed = `${names}|${list}|${offer}|${persona}`
 
   const strict = [
-    `Bundle for ${names}: ${offer} (was ${list}). That's ${pct}% off — take it or leave it.`,
-    `${names} together at ${offer}. No negotiation on bundles — this is my best bundle price.`,
-    `${offer} for ${names}, listed at ${list}. Final.`,
+    `Bundle for ${names}: ${offer} (was ${list}). That's ${pct}% off - a clean bundle value.`,
+    `${names} together comes to ${offer} instead of ${list}. That's the best bundle price I can do.`,
+    `${offer} for ${names} (listed ${list}, ${pct}% off). If you want, I'll lock this bundle in.`,
   ]
   const playful = [
-    `Bundle alert ?? ${names} for ${offer} instead of ${list} — you save ${saving}. Want me to lock it in?`,
-    `Hey, grab ${names} as a bundle for ${offer} — that's ${pct}% off the listed ${list}. Deal? ??`,
-    `Bundle hack: ${names} for ${offer}, not ${list}. You keep ${saving}. Shall I make it official?`,
+    `Bundle win: ${names} for ${offer} instead of ${list} - you keep ${saving}. Want me to lock it in?`,
+    `Nice combo. ${names} as a bundle is ${offer} (${pct}% off ${list}). Shall I set it up?`,
+    `Good pick - ${names} together is ${offer}, not ${list}. You save ${saving}. Want this bundle?`,
   ]
   const friendly = [
-    `I can do ${names} as a bundle for ${offer} — that's ${pct}% off the listed ${list}. Shall we wrap it up?`,
-    `How about ${names} together for ${offer}? You save ${saving} off the listed ${list}. Works for you?`,
-    `Bundle price: ${offer} for ${names} (listed at ${list}). You save ${saving}. Want me to lock it?`,
+    `I can bundle ${names} for ${offer} - that's ${pct}% off the listed ${list}. Want me to lock it in?`,
+    `Great combo: ${names} together for ${offer}. You save ${saving} off ${list}. Should I set it up?`,
+    `Bundle price for ${names}: ${offer} (listed ${list}). You keep ${saving}. Want me to lock it in?`,
   ]
 
   const pool = persona === 'strict_negotiator' ? strict : persona === 'playful_friend' ? playful : friendly

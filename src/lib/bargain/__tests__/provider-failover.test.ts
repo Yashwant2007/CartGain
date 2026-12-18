@@ -107,7 +107,7 @@ describe('primary outage is absorbed inside the same request', () => {
     // The model IS asked now (AI first) - the template is only the offline
     // fallback, and the sales-pitch flag survives the degraded path.
     expect(sentModels.length).toBeGreaterThan(0)
-    expect(res.reply).toMatch(/Fair question/i)
+    expect(res.reply).toMatch(/verified|honestly confirm|can confirm|stand behind|won't guess|break down|rundown|fair question/i)
     expect(res.reply).not.toMatch(/what price are you thinking/i)
     expect((res.metadata as any)?.aiSource).toBe('emergency')
     expect((res.metadata as any)?.salesPitchRequest).toBe(true)

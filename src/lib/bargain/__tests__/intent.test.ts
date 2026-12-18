@@ -1,4 +1,4 @@
-import { analyzeIntent, extractBudget, extractNeed, hasRecommendationStopRequest, shopperIntentToPromptBlock, intentShortLabel, objectionAction } from '../intent'
+import { analyzeIntent, extractBudget, extractNeed, hasRecommendationStopRequest, isAddOnOrDifferentProductRequest, shopperIntentToPromptBlock, intentShortLabel, objectionAction } from '../intent'
 
 describe('analyzeIntent', () => {
   it('classifies price-driven messages', () => {
@@ -49,6 +49,12 @@ describe('analyzeIntent', () => {
     expect(a.objection).toBe('COMPARISON')
     expect(a.offersPriceSignal).toBe(false)
     expect(a.nonOfferNumberContext).toBe('comparison')
+  })
+
+  it('classifies add-on / different-product asks', () => {
+    expect(isAddOnOrDifferentProductRequest('I want one speaker too')).toBe(true)
+    expect(isAddOnOrDifferentProductRequest('also need a case for it')).toBe(true)
+    expect(isAddOnOrDifferentProductRequest('I want two of these')).toBe(false)
   })
 
   it('classifies product questions about materials/features', () => {

@@ -4079,7 +4079,7 @@ export async function negotiateStep(
     // produce "Nice try ... What's your number?" after a normal product query,
     // so an ungrounded reply is replaced with a real product answer.
     if (ctx.intent?.intent === 'PRODUCT_QUESTION' && !ctx.dealAccepted) {
-      reply = strengthenProductQuestionReply(reply, ctx)
+      reply = strengthenProductQuestionReply(reply, { ...ctx, customerMessage, turnKey: `${sessionId}:${history.length}:${customerMessage}` })
     }
 
     const pressureGuard = scrubPressureLanguage(reply, PRESSURE_SAFE_REPLY[ctx.persona] ?? PRESSURE_SAFE_REPLY.friendly_shopkeeper)

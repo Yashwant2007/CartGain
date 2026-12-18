@@ -743,7 +743,7 @@ describe('Edge Cases - Persona Consistency', () => {
     const personas = ['strict_negotiator', 'playful_friend', 'friendly_shopkeeper'] as const
     for (const persona of personas) {
       const reply = chatFallback('broooo convince me to buy this product', baseCtx({ persona }), 2)
-      expect(reply).toMatch(/Fair question/i)
+      expect(reply).toMatch(/verified|honestly confirm|can confirm|stand behind|won't guess|break down|rundown|fair question/i)
       expect(reply).not.toMatch(/what price are you thinking|what price were you hoping/i)
     }
   })

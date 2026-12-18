@@ -81,6 +81,17 @@ describe('structured offer interpretation', () => {
     })
   })
 
+  it('does not inherit an earlier bulk quantity for an add-on/different-product ask', () => {
+    expect(parseStructuredOffer('I want one speaker too', 2, 1000)).toMatchObject({
+      rawAmount: null,
+      unitPrice: null,
+      totalAmount: null,
+      quantity: 1,
+      basis: 'none',
+      needsClarification: false,
+    })
+  })
+
   it('keeps a quantity-only turn free of price claims', () => {
     expect(parseStructuredOffer('I need 10 units', null, 1000)).toMatchObject({
       rawAmount: null,

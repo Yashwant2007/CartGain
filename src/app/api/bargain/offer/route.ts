@@ -29,7 +29,7 @@ import { buildBundle, validateBundleOffer, allocateDiscount, bundleReply, type B
 import { buildBulkQuote, settleBulkOffer, bulkOfferReply } from '@/lib/bargain/bulk'
 import { walkoutOutcome } from '@/lib/bargain/negotiation-state'
 import { buildGoalContextForNegotiation, publicGoalView } from '@/lib/bargain/goals'
-import { analyzeIntent, hasRecommendationStopRequest, type ValueBudgetChoice } from '@/lib/bargain/intent'
+import { analyzeIntent, extractNeed, hasRecommendationStopRequest, isAddOnOrDifferentProductRequest, type ValueBudgetChoice } from '@/lib/bargain/intent'
 import { buildUniversalConversationState, composeUniversalDeterministicReply } from '@/lib/bargain/universal-intelligence'
 import { adaptNegotiationResult, sanitizeEngineResponseForCustomer } from '@/lib/bargain/engine-contract'
 import { applicationTerminationBody } from '@/lib/bargain/application-termination'
@@ -691,16 +691,18 @@ export async function POST(request: NextRequest) {
     // Resolve bulk quantity: from this message, or carry over the last known one
     const lastBulk = [...bargainSession.messages].reverse()
       .find((m: any) => (m.metadata as any)?.bulkQuantity)
+    const addOnDifferentProduct = isAddOnOrDifferentProductRequest(interpretedMessage)
     const offerStructure = parseStructuredOffer(
       interpretedMessage,
-      (lastBulk?.metadata as any)?.bulkQuantity ?? null,
+      addOnDifferentProduct ? null : ((lastBulk?.metadata as any)?.bulkQuantity ?? null),
       bargainSession.originalPrice,
     )
-    const bundleRequested = detectMultiProductRequest(interpretedMessage)
+    const explicitBundleRequested = detectMultiProductRequest(interpretedMessage)
+    const bundleRequested = explicitBundleRequested
     const effectiveOfferStructure = bundleRequested
       ? { ...offerStructure, basis: 'multi_product' as const, needsClarification: true }
       : offerStructure
-    const bulkQuantity = effectiveOfferStructure.quantity > 1 ? effectiveOfferStructure.quantity : null
+    const bulkQuantity = !addOnDifferentProduct && effectiveOfferStructure.quantity > 1 ? effectiveOfferStructure.quantity : null
     const customerOffer = effectiveOfferStructure.unitPrice
     const offerView: OfferView = {
       basis: effectiveOfferStructure.basis,
@@ -2121,7 +2123,7 @@ export async function POST(request: NextRequest) {
       analyticsEvents.push(track({
         name: 'cartgain_product_question',
         storeId: bargainSession.storeId,
-        properties: { hasVerifiedContext: productCtx.fetchFailed === false && productCtx.description.length > 0 },
+        properties: { hasVerifiedContext: productCtx?.fetchFailed === false && (productCtx?.description?.length ?? 0) > 0 },
       }))
     }
     if (customerOffer != null && customerOffer < minPrice) {
@@ -2195,6 +2197,45 @@ export async function POST(request: NextRequest) {
     let recoDecision: RecommendationDecision = 'DO_NOT_RECOMMEND'
     let recommendationHistory = recoHistory
     const recoEnabled = recoEnabledForMessages(config)
+
+    // Add-on / different-product ask ("one speaker too", "also want X"): show
+    // matching catalog options instead of repeating the current-product bulk quote.
+    if (recoEnabled && addOnDifferentProduct && !recommendations) {
+      const addOnNeed = intentAnalysis.need ?? extractNeed(interpretedMessage) ?? interpretedMessage
+      try {
+        const endAddOnReco = bargainRequestMetrics.startTimer('recommendations')
+        const outcome = await searchRecommendations(
+          {
+            store: bargainSession.store,
+            shopifyProductId: bargainSession.shopifyProductId,
+            currency: bargainSession.store.currency,
+            budget: intentAnalysis.budget ?? null,
+            need: addOnNeed,
+          },
+          catalogFetcher,
+          bargainSession.originalPrice,
+          {
+            history: recoHistory,
+            strictBudget: intentAnalysis.budget != null,
+            reason: 'requested',
+            limit: 3,
+          },
+        )
+        endAddOnReco()
+        if (outcome.cards.length > 0) {
+          recommendations = outcome.cards
+          recoReason = 'requested'
+          recoDecision = 'RECOMMEND_ALTERNATIVES'
+          recommendationHistory = withRecommendationShown(recoHistory, {
+            productIds: recommendations.map((card) => card.productId),
+            reason: recoReason,
+            decision: recoDecision,
+          })
+        }
+      } catch {
+        // ignore add-on recommendation failure
+      }
+    }
 
     if (intentAnalysis.budget != null) {
       await track({
@@ -2400,7 +2441,10 @@ export async function POST(request: NextRequest) {
       (intentAnalysis.intent === 'PRODUCT_DISCOVERY' ||
         intentAnalysis.intent === 'RECOMMENDATION_REQUEST' ||
         liveTurn.mode === 'discovery')
-    if (recoEnabled && discoveryRequested) {
+    if (recoEnabled && addOnDifferentProduct && recommendations && recommendations.length > 0) {
+      const itemLabel = recommendations.length === 1 ? 'option' : 'options'
+      customerReply = `${customerReply} I can also show ${recommendations.length} ${itemLabel} from the catalog that fit what you asked for.`
+    } else if (recoEnabled && discoveryRequested) {
       if (recommendations && recommendations.length > 0) {
         const need = (intentAnalysis.need ?? '').toLowerCase().trim()
         const firstNeedWord = need.split(/\s+/)[0] ?? ''

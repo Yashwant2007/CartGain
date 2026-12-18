@@ -137,32 +137,61 @@ export type BulkReplyArgs = {
  * A clean, persona-aware reply that quotes the per-unit AND total bulk price.
  * Never mentions the floor, margin, or any internal number.
  */
+function bulkHash(input: string): number {
+  let h = 0
+  for (let i = 0; i < input.length; i++) h = (h * 31 + input.charCodeAt(i)) | 0
+  return Math.abs(h)
+}
+function pick<T>(items: T[], seed: string): T { return items[bulkHash(seed) % items.length] }
+
 export function bulkOfferReply(args: BulkReplyArgs): string {
   const { quote, settlement, persona, hasBid, money } = args
   const unit = money(settlement.unitPrice)
   const total = money(settlement.total)
   const qty = quote.quantity
   const countWord = qty === 2 ? 'two' : String(qty)
+  const seed = `${qty}|${settlement.unitPrice}|${settlement.total}|${hasBid ? 'bid' : 'ask'}|${persona}`
 
   if (!hasBid) {
     if (persona === 'strict_negotiator') {
-      return `For ${countWord}, I can do ${unit} each — ${total} for both. That's my volume rate; shall I lock it in?`
+      return pick([
+        `For ${countWord}, I can do ${unit} each - ${total} for both. That's my volume rate; shall I lock it in?`,
+        `Volume price for ${countWord}: ${unit} each, ${total} total. If that works, I'll lock it in.`,
+      ], seed)
     }
     if (persona === 'playful_friend') {
-      return `${qty === 2 ? 'Ooh, two' : `${qty} it is`}? Now we're talking — ${unit} each, ${total} for both. Want me to set that up?`
+      return pick([
+        `${qty === 2 ? 'Two-piece deal' : `${qty}-piece deal`} - ${unit} each, ${total} total. Want me to lock that in?`,
+        `Love the quantity energy. For ${countWord} that's ${unit} each (${total} total). Shall I set it up?`,
+      ], seed)
     }
-    return `Happy to do ${countWord} — ${unit} each, so ${total} for both. Want me to lock that in?`
+    return pick([
+      `Happy to do ${countWord} - ${unit} each, so ${total} for both. Want me to lock that in?`,
+      `For ${countWord}, I can do ${unit} each (${total} total). If that sounds good, I can lock it in for you.`,
+    ], seed)
   }
 
   if (settlement.accepted) {
-    return `Deal — ${unit} each for ${countWord}, ${total} total. Tap Accept and I'll generate your code.`
+    return pick([
+      `Deal - ${unit} each for ${countWord}, ${total} total. Tap Accept and I'll generate your code.`,
+      `That works. ${unit} each for ${countWord}, ${total} total - tap Accept when you're ready and I'll set up the code.`,
+    ], seed)
   }
 
   if (persona === 'strict_negotiator') {
-    return `${unit} each for ${countWord} (${total} for both) is my best volume price. Take it or leave it — it still beats buying one.`
+    return pick([
+      `${unit} each for ${countWord} (${total} for both) is my best volume price. It still beats buying one.`,
+      `My best volume number is ${unit} each for ${countWord}, ${total} total. If you want it, I can lock it in.`,
+    ], seed)
   }
   if (persona === 'playful_friend') {
-    return `I can stretch to ${unit} each for ${countWord} — that's ${total} for both. Still a steal. Deal?`
+    return pick([
+      `I can stretch to ${unit} each for ${countWord} - that's ${total} for both. Still a sweet deal. Want it?`,
+      `Best I can do with a smile: ${unit} each for ${countWord}, ${total} total. Shall we make it happen?`,
+    ], seed)
   }
-  return `${unit} each for ${countWord} — ${total} for both — is the best I can do on a bundle. Want it?`
+  return pick([
+    `${unit} each for ${countWord} - ${total} for both - is the best I can do on that quantity. Want it?`,
+    `For ${countWord}, the best I can do is ${unit} each (${total} total). If that works, I'll lock it in.`,
+  ], seed)
 }

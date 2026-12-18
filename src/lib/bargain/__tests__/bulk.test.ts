@@ -101,6 +101,17 @@ describe('bulkOfferReply', () => {
     expect(reply).toContain('₹1800')
   })
 
+  it('does not use the old repeated playful two-item line', () => {
+    const reply = bulkOfferReply({
+      quote,
+      settlement: settleBulkOffer(quote, null),
+      persona: 'playful_friend',
+      hasBid: false,
+      money,
+    })
+    expect(reply).not.toMatch(/Now we.re talking|Ooh, two/i)
+  })
+
   it('confirms a deal when the bid is accepted', () => {
     const reply = bulkOfferReply({
       quote,
@@ -109,7 +120,7 @@ describe('bulkOfferReply', () => {
       hasBid: true,
       money,
     })
-    expect(reply.toLowerCase()).toContain('deal')
+    expect(reply.toLowerCase()).toMatch(/deal|works|tap accept/)
     expect(reply).toContain('₹950')
   })
 

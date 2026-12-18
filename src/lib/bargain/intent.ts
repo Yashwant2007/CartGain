@@ -594,6 +594,13 @@ export function hasRecommendationStopRequest(message: string | null | undefined)
   return RE.stopRecommendations.test(` ${normalizeCustomerText(message).toLowerCase()} `)
 }
 
+const ADD_ON_REQUEST_RE = /\b(?:add(?:\s+on)?|also\s+(?:want|need|looking|add|get|buy)|want\s+.*\s+too\b|too\b.*\b(?:want|need|add|get|buy)\b|one\s+more|another\s+one|along\s+with|with\s+it|plus\s+a\b|and\s+(?:a|an|one)\s+\w+|pair\s+it\s+with|something\s+to\s+go\s+with)\b/i
+
+export function isAddOnOrDifferentProductRequest(text: string): boolean {
+  if (!text || text.trim().length === 0) return false
+  return ADD_ON_REQUEST_RE.test(normalizeCustomerText(text))
+}
+
 /** Map the fine-grained objection onto the published nine-category taxonomy. */
 export function objectionCategory(objection: ShopperObjection): ObjectionCategory {
   switch (objection) {

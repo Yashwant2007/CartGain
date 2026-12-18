@@ -52,8 +52,53 @@ describe('buildSalesPitch', () => {
       productTitle: 'Trail Sneaker',
     })
 
-    expect(out).toMatch(/won't invent reasons/i)
+    expect(out).toMatch(/won't guess specs or reviews|only confirm verified store details|won't invent reasons/i)
     expect(out).not.toMatch(/best|guarantee|bestseller|selling out/i)
+  })
+
+  it('answers a specific product question with relevant verified facts', () => {
+    const p = product({
+      title: 'SonicBeat Pro X',
+      description: 'Premium-looking wireless headphones with Bluetooth 5.3, foldable design, 30-hour battery, aluminum finish.',
+      merchantApprovedSellingPoints: [],
+    })
+    const out = buildSalesPitch({
+      persona: 'friendly_shopkeeper',
+      product: p,
+      productTitle: 'SonicBeat Pro X',
+      customerMessage: 'Is it portable? And high quality?',
+      turnKey: 'q1',
+    })
+
+    expect(out.toLowerCase()).toMatch(/foldable|portable|aluminum|premium|quality|finish/)
+    expect(out).toMatch(/SonicBeat Pro X/)
+    expect(out).not.toMatch(/what price|share (?:the|your) price|name a price/i)
+  })
+
+  it('gives a different answer for a general product question than a portability question', () => {
+    const p = product({
+      title: 'SonicBeat Pro X',
+      description: 'Premium-looking wireless headphones with Bluetooth 5.3, foldable design, 30-hour battery, aluminum finish.',
+      merchantApprovedSellingPoints: [],
+    })
+    const general = buildSalesPitch({
+      persona: 'friendly_shopkeeper',
+      product: p,
+      productTitle: 'SonicBeat Pro X',
+      customerMessage: 'Tell me about this product',
+      turnKey: 'q-general',
+    })
+    const specific = buildSalesPitch({
+      persona: 'friendly_shopkeeper',
+      product: p,
+      productTitle: 'SonicBeat Pro X',
+      customerMessage: 'Is it portable? And high quality?',
+      turnKey: 'q-portable',
+    })
+
+    expect(general).not.toBe(specific)
+    expect(general).toMatch(/SonicBeat Pro X/)
+    expect(specific.toLowerCase()).toMatch(/foldable|portable|aluminum|premium|quality|finish/)
   })
 })
 
