@@ -1829,7 +1829,7 @@ export function chatFallback(customerMessage: string, ctx: NegotiationContext, h
 
   // Quality objection: durability, materials, build, "is it worth the material".
   // Cite verified facts only; never invent battery life, warranty, or specs.
-  const qualityObjection = /\b(quality|durable|durab\w*|sturdy|flimsy|well\s+made|build\s+quality|material|fabric|battery|last (?:long|for)|worth the material)\b/i.test(low)
+  const qualityObjection = /\b(quality|durable|durab\w*|sturdy|flimsy|well\s+made|build\s+quality|material|fabric|comfortable|comfort|soft|softness|feel|feels|battery|last (?:long|for)|worth the material)\b/i.test(low)
   if (qualityObjection) {
     const fact = verifiedProductFact({
       product: ctx.product,

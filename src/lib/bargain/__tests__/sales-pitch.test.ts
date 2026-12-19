@@ -100,6 +100,58 @@ describe('buildSalesPitch', () => {
     expect(general).toMatch(/SonicBeat Pro X/)
     expect(specific.toLowerCase()).toMatch(/foldable|portable|aluminum|premium|quality|finish/)
   })
+
+  it('includes the verified material and available sizes/colours in the pitch', () => {
+    const p = product({
+      title: 'Flared Zenims™',
+      description: 'The look of denim, minus the stiffness. Soft, breathable Zenim™ with built-in stretch.',
+      merchantApprovedSellingPoints: ['Zenim™ fabric', 'Flare silhouette', 'High-rise fit', '5 pockets'],
+      variants: [
+        { variantId: 'v1', title: 'S / Indigo', price: 1499, compareAtPrice: null, available: true, inventoryQuantity: 10, attributes: ['S', 'Indigo'] },
+        { variantId: 'v2', title: 'M / Black', price: 1499, compareAtPrice: null, available: true, inventoryQuantity: 5, attributes: ['M', 'Black'] },
+      ],
+      selectedVariant: {
+        variantId: 'v1', title: 'S / Indigo', price: 1499, compareAtPrice: null, available: true, inventoryQuantity: 10, attributes: ['S', 'Indigo'],
+      },
+      price: 1499,
+      currency: 'INR',
+    })
+    const out = buildSalesPitch({
+      persona: 'friendly_shopkeeper',
+      product: p,
+      productTitle: 'Flared Zenims™',
+      customerMessage: 'Tell me about this product',
+      turnKey: 'q1',
+    })
+
+    expect(out).toContain('Zenim')
+    expect(out).toMatch(/S|Indigo|M|Black/)
+    expect(out).not.toMatch(/best|guarantee|bestseller|selling out|what price|name a price/i)
+  })
+
+  it('nudges toward a bundle to lift AOV without inventing a discount', () => {
+    const p = product({ title: 'Flared Zenims™', price: 1499, currency: 'INR' })
+    const out = buildSalesPitch({
+      persona: 'strict_negotiator',
+      product: p,
+      productTitle: 'Flared Zenims™',
+    })
+
+    expect(out).toMatch(/bundle/i)
+    expect(out).not.toMatch(/\d+%|discount percent|₹\d+/i)
+  })
+
+  it('falls back gracefully when there are no verified variants or material', () => {
+    const p = product({ title: 'Mystery Item', variants: [], selectedVariant: null, merchantApprovedSellingPoints: [], description: '' })
+    const out = buildSalesPitch({
+      persona: 'friendly_shopkeeper',
+      product: p,
+      productTitle: 'Mystery Item',
+    })
+
+    expect(out).toMatch(/Mystery Item/)
+    expect(out).not.toMatch(/Material:|Available in:/i)
+  })
 })
 
 describe('strengthenComparisonPitch', () => {

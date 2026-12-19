@@ -175,6 +175,69 @@ function pickVariant<T>(items: T[], seed: string): T {
   return items[stableHash(seed) % items.length]
 }
 
+// ── Clean product knowledge for the salesperson pitch ────────────────────────
+// Everything here is derived only from the verified ProductContext: title,
+// price, description, the merchant's approved selling points, and the variant
+// attributes (size / colour / material options). Nothing is invented.
+
+const MATERIAL_KEYWORDS = [
+  'zenim','denim','cotton','linen','wool','polyester','silk','leather','suede',
+  'chambray','twill','jersey','knit','rayon','viscose','spandex','elastane',
+]
+
+function materialPhrase(text: string): string | null {
+  const t = text.toLowerCase()
+  const found: string[] = []
+  for (const kw of MATERIAL_KEYWORDS) {
+    if (t.includes(kw) && !found.includes(kw)) found.push(kw)
+  }
+  if (found.length === 0) return null
+  return found.slice(0, 2).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' & ')
+}
+
+function variantSummary(ctx: ComparisonPitchContext): string | null {
+  const product = ctx.product
+  if (!product || product.fetchFailed || product.variants.length === 0) return null
+  const seen = new Set<string>()
+  for (const v of product.variants) {
+    for (const a of v.attributes) {
+      if (a && a.trim()) seen.add(a.trim())
+    }
+  }
+  const list = Array.from(seen)
+  if (list.length === 0) return null
+  return list.slice(0, 6).join(', ')
+}
+
+/**
+ * A compact, honest product summary the shopkeeper can stand behind: the
+ * material named in the verified description / selling points, and the size
+ * & colour options carried by the variants. Returns null when there is nothing
+ * verified to add beyond the facts already surfaced.
+ */
+function productSummaryLine(ctx: ComparisonPitchContext): string | null {
+  const product = ctx.product
+  if (!product || product.fetchFailed) return null
+  const bits: string[] = []
+  const material = materialPhrase(
+    [product.description, ...(product.merchantApprovedSellingPoints ?? [])].join(' '),
+  )
+  if (material) bits.push(`Material: ${material}.`)
+  const variants = variantSummary(ctx)
+  if (variants) bits.push(`Available in: ${variants}.`)
+  if (bits.length === 0) return null
+  return bits.join(' ')
+}
+
+/** Gentle, honest nudge toward a multi-item bundle so the store lifts AOV.
+ *  Never invents a specific discount — the server computes any real bundle
+ *  quote from live prices and floors when the shopper takes it up. */
+function bundleNudge(ctx: ComparisonPitchContext): string | null {
+  const product = ctx.product
+  if (!product || product.fetchFailed || product.price <= 0) return null
+  return 'Buying more than one? Ask me for a bundle price and I will work it out from the real list.'
+}
+
 function selectVerifiedFacts(ctx: ComparisonPitchContext, limit = 2): string[] {
   const facts = verifiedProductFacts(ctx)
   if (facts.length === 0) return []
@@ -232,10 +295,12 @@ export function buildSalesPitch(ctx: ComparisonPitchContext): string {
     ? facts.map((fact) => `- ${fact}`).join('\n')
     : `- I can only confirm verified store details for ${title}, and I won't guess specs or reviews.`
   const priceLine = listed ? `Listed at ${listed}.` : null
+  const summary = productSummaryLine(ctx)
   const caveat = (focus === 'portable' || focus === 'quality') && facts.length > 0 && !facts.some((f) => factMatchesFocus(f, focus))
     ? "I don't see that exact spec listed in the verified details I have, so I won't guess."
     : null
-  return [lead, factLine, priceLine, caveat, focusClose(ctx, focus)].filter(Boolean).join('\n')
+  const bundle = bundleNudge(ctx)
+  return [lead, factLine, priceLine, summary, caveat, bundle, focusClose(ctx, focus)].filter(Boolean).join('\n')
 }
 
 /**
