@@ -1064,3 +1064,51 @@ describe('negotiateStep (over-list offers)', () => {
     expect(prompt).toContain('Do NOT say their higher offer was accepted')
   })
 })
+
+describe('negotiateStep (variant price questions)', () => {
+  it('lists verified variants and prices instead of bidding when the shopper asks about sizes/prices and made no offer', async () => {
+    mockAIResponse(jest.fn(() => { throw new Error('AI must not be called for a variant question with no offer') }))
+
+    const result = await negotiateStep(
+      {
+        ...baseCtx(),
+        product: {
+          productId: 'p1',
+          variantId: null,
+          title: 'Flared Zenims™',
+          vendor: 'Acme',
+          productType: 'Footwear',
+          tags: [],
+          description: 'Zenim fabric.',
+          descriptionSource: 'SHOPIFY',
+          variants: [
+            { variantId: 'v1', title: 'S / Indigo', price: 1499, compareAtPrice: null, available: true, inventoryQuantity: 10, attributes: ['S', 'Indigo'] },
+            { variantId: 'v2', title: 'M / Black', price: 1499, compareAtPrice: null, available: true, inventoryQuantity: 5, attributes: ['M', 'Black'] },
+          ],
+          selectedVariant: { variantId: 'v1', title: 'S / Indigo', price: 1499, compareAtPrice: null, available: true, inventoryQuantity: 10, attributes: ['S', 'Indigo'] },
+          price: 1499,
+          currency: 'INR',
+          available: true,
+          inventoryStatus: 'in_stock',
+          imageUrl: null,
+          productUrl: null,
+          activePromotions: [],
+          merchantApprovedSellingPoints: [],
+          merchantDisallowedClaims: [],
+          merchantFaq: [],
+          lastSyncedAt: new Date().toISOString(),
+          fetchFailed: false,
+          dataVersion: '1',
+        } as any,
+      },
+      [],
+      'What sizes are available and what does each size cost?',
+    )
+
+    expect(result.decision).toBe('chat')
+    expect(result.tactic).toBe('verified_variant_list')
+    expect(result.reply).toContain('S / Indigo: ₹1,499.00')
+    expect(result.reply).toContain('M / Black: ₹1,499.00')
+    expect(result.metadata).toEqual(expect.objectContaining({ aiSource: 'reflex', verifiedVariants: true }))
+  })
+})

@@ -320,6 +320,11 @@ export function productContextToPromptBlock(ctx: ProductContext, currencySymbol:
     const cmp = ctx.compareAtPrice != null && ctx.compareAtPrice > ctx.price ? ` (compare-at ${fmt(ctx.compareAtPrice)}) [SHOPIFY_VERIFIED]` : ' [SHOPIFY_VERIFIED]'
     lines.push(`- Price: ${fmt(ctx.price)}${cmp}`)
   }
+  if (ctx.selectedVariant) {
+    lines.push(
+      `- Selected variant for THIS bargaining session: ${ctx.selectedVariant.title} at ${fmt(ctx.selectedVariant.price)} (${ctx.selectedVariant.available ? 'available' : 'unavailable'}) [SHOPIFY_VERIFIED]. Negotiate only this variant/size/price unless the shopper explicitly asks about other listed variants.`,
+    )
+  }
   lines.push(`- Availability: ${ctx.inventoryStatus === 'unknown' ? 'not verifiable right now' : ctx.available ? 'in stock' : 'currently unavailable'} [SHOPIFY_VERIFIED]`)
 
   if (ctx.variants.length > 0) {
@@ -327,7 +332,7 @@ export function productContextToPromptBlock(ctx: ProductContext, currencySymbol:
       const status = v.available ? 'available' : 'unavailable'
       return `${v.title || 'Default'}: ${fmt(v.price)} (${status})`
     })
-    lines.push(`- Variants: ${variantLines.join('; ')}`)
+    lines.push(`- Variants: ${variantLines.join('; ')} [SHOPIFY_VERIFIED — list only these when the shopper asks about sizes/variants; never invent one]`)
   }
 
   if (ctx.description) {
@@ -393,7 +398,7 @@ export function productContextToCompactPromptBlock(ctx: ProductContext, currency
   }
   lines.push(`- Availability: ${ctx.inventoryStatus === 'unknown' ? 'not verifiable right now' : ctx.available ? 'in stock' : 'currently unavailable'} [SHOPIFY_VERIFIED]`)
   if (ctx.selectedVariant) {
-    lines.push(`- Selected variant: ${ctx.selectedVariant.title} at ${fmt(ctx.selectedVariant.price)} (${ctx.selectedVariant.available ? 'available' : 'unavailable'})`)
+    lines.push(`- Selected variant for THIS bargaining session: ${ctx.selectedVariant.title} at ${fmt(ctx.selectedVariant.price)} (${ctx.selectedVariant.available ? 'available' : 'unavailable'}) [SHOPIFY_VERIFIED]. Negotiate only this variant/size/price unless the shopper explicitly asks about other listed variants.`)
   }
   if (ctx.description) {
     const short = ctx.description.length > 260 ? `${ctx.description.slice(0, 260).trimEnd()}…` : ctx.description
@@ -422,10 +427,15 @@ export function isContextStale(ctx: ProductContext, maxAgeMs = 15 * 60_000): boo
 // separately at offer/accept time with a live Shopify fetch) ────────────────
 
 const CACHE_TTL_MS = 60_000
-const cacheKey = (storeId: string, productId: string) => `cg:product:${storeId}:${productId}`
+const cacheKey = (storeId: string, productId: string, variantId?: string | null) =>
+  `cg:product:${storeId}:${productId}:${variantId || 'default'}`
 
-export async function getCachedProductContext(storeId: string, productId: string): Promise<ProductContext | null> {
-  const raw = await redisGet(cacheKey(storeId, productId))
+export async function getCachedProductContext(
+  storeId: string,
+  productId: string,
+  variantId?: string | null,
+): Promise<ProductContext | null> {
+  const raw = await redisGet(cacheKey(storeId, productId, variantId))
   if (!raw) return null
   try {
     return JSON.parse(raw) as ProductContext
@@ -434,10 +444,18 @@ export async function getCachedProductContext(storeId: string, productId: string
   }
 }
 
-export async function setCachedProductContext(ctx: ProductContext, storeId: string): Promise<void> {
-  await redisSet(cacheKey(storeId, ctx.productId), JSON.stringify(ctx), CACHE_TTL_MS)
+export async function setCachedProductContext(
+  ctx: ProductContext,
+  storeId: string,
+  variantId?: string | null,
+): Promise<void> {
+  await redisSet(cacheKey(storeId, ctx.productId, variantId), JSON.stringify(ctx), CACHE_TTL_MS)
 }
 
-export async function invalidateCachedProductContext(storeId: string, productId: string): Promise<void> {
-  await redisDel(cacheKey(storeId, productId))
+export async function invalidateCachedProductContext(
+  storeId: string,
+  productId: string,
+  variantId?: string | null,
+): Promise<void> {
+  await redisDel(cacheKey(storeId, productId, variantId))
 }

@@ -400,6 +400,7 @@ export async function POST(request: NextRequest) {
           where: {
             storeId: data.storeId,
             shopifyProductId: data.shopifyProductId,
+            variantId: data.variantId ?? null,
             status: 'active',
             expiredAt: { gt: new Date() },
             OR: rejoinClauses,
@@ -443,6 +444,7 @@ export async function POST(request: NextRequest) {
         where: {
           storeId: data.storeId,
           shopifyProductId: data.shopifyProductId,
+          variantId: data.variantId ?? null,
           customerFingerprint: null,
           customerEmail: null,
           customerPhone: null,

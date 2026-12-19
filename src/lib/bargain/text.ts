@@ -262,6 +262,7 @@ function nonOfferContext(before: string, after: string, anchored: boolean, value
   if (!anchored && value != null && value <= 20 && PURCHASE_COUNT_BEFORE.test(before)) return 'quantity'
   if (TOPIC_NUMBER_BEFORE.test(before) || TOPIC_NUMBER_AFTER.test(after) || SAVING_GOAL_BEFORE.test(before)) return 'casual'
   if (YEAR_CONTEXT_BEFORE.test(before) || YEAR_CONTEXT_AFTER.test(after)) return 'casual'
+  if (QUOTED_REFERENCE_BEFORE.test(before)) return 'reference'
   if (IDENTIFIER_BEFORE.test(before) || IDENTIFIER_AFTER.test(after)) return 'identifier'
   if (CONTACT_BEFORE.test(before)) return 'contact'
   if (BUDGET_BEFORE.test(before) || BUDGET_AFTER.test(after)) return 'budget'
@@ -308,6 +309,9 @@ const REFERENCE_PRICE_BEFORE =
   /\b(?:price|costs?|mrp|worth|value|retails?|listed|selling|seller|sticker|rate|tag)\s*(?:is|was|at|for|of|:)?\s*[₹$€£]?\s*$/i
 const REFERENCE_PRICE_AFTER =
   /^\s*(?:rupees?|rs\.?|inr|dollars?|bucks)?\s*(?:is|was|hai|a|an|the)?\s*(?:good|fair|reasonable|ok|okay|bad|high|low|expensive|cheap|pricey)?\s*(?:price|mrp|cost|rate|tag|worth|deal)\b/i
+
+const QUOTED_REFERENCE_BEFORE =
+  /\b(?:are\s+you|you(?:'re|\s+are))\s+(?:actually\s+)?(?:quot(?:e|ed|ing)|ask(?:ing)?|charg(?:e|ed|ing)|offer(?:ing)?|show(?:ing)?|list(?:ing)?)\b[^.!?\d]{0,30}[₹$€£]?\s*$/i
 
 // A number the shopper is COMPLAINING about ("714 is a little too much",
 // "900 seems steep", "1500 is expensive") is the price they are OBJECTING to —

@@ -1,3 +1,4 @@
+import { formatMoney } from './i18n'
 import type { ProductContext } from './product-context'
 
 export type ComparisonPitchContext = {
@@ -5,6 +6,7 @@ export type ComparisonPitchContext = {
   productTitle?: string
   product?: ProductContext
   listedPrice?: string | null
+  currency?: string | null
   roleplay?: string | null
   customerMessage?: string | null
   turnKey?: string | number | null
@@ -229,6 +231,59 @@ function productSummaryLine(ctx: ComparisonPitchContext): string | null {
   return bits.join(' ')
 }
 
+const VARIANT_ASK_RE = /\b(?:sizes?|variants?|options?|colou?rs?|variant\s+names?)\b/i
+const VARIANT_PRICE_ASK_RE = /\b(?:prices?|costs?|rates?|how\s+much|quote|quoting|quoted|listed|list|available|which|what)\b/i
+
+export function asksVariantPrices(message: string | null | undefined): boolean {
+  const t = (message || '').toLowerCase()
+  return VARIANT_ASK_RE.test(t) && VARIANT_PRICE_ASK_RE.test(t)
+}
+
+export function variantPriceLines(ctx: ComparisonPitchContext): string[] {
+  const product = ctx.product
+  if (!product || product.fetchFailed || product.variants.length === 0) return []
+  const currency = ctx.currency || product.currency
+  const shown = product.variants.slice(0, 8)
+  const lines = shown.map((variant) => {
+    const title = cleanFact(variant.title, 50) || 'Default'
+    const price = variant.price > 0 ? formatMoney(variant.price, currency) : 'price not listed'
+    return `- ${title}: ${price}${variant.available === false ? ' (unavailable)' : ''}`
+  })
+  if (product.variants.length > shown.length) {
+    lines.push(`- ...and ${product.variants.length - shown.length} more listed variants; tell me which one you mean.`)
+  }
+  return lines
+}
+
+function variantOverrideReply(ctx: ComparisonPitchContext): string | null {
+  return asksVariantPrices(ctx.customerMessage) ? verifiedVariantPriceReply(ctx) : null
+}
+
+export function verifiedVariantPriceReply(ctx: ComparisonPitchContext): string | null {
+  if (!asksVariantPrices(ctx.customerMessage)) return null
+  const lines = variantPriceLines(ctx)
+  if (lines.length === 0) {
+    return "I can't verify a variant list here, so I won't guess prices. Tell me the exact size or variant you mean and I'll check the store's verified listing."
+  }
+  const product = ctx.product!
+  const currency = ctx.currency || product.currency
+  const seed = `${ctx.turnKey ?? ''}|${ctx.customerMessage ?? ''}|${ctx.persona ?? ''}`
+  const lead = pickVariant([
+    `Here are the verified listings for ${cleanFact(product.title || ctx.productTitle, 60) || 'this item'}:`,
+    `From the store's live listing, here is what I can verify for ${cleanFact(product.title || ctx.productTitle, 60) || 'this item'}:`,
+    `I can list the real variants and prices I have for ${cleanFact(product.title || ctx.productTitle, 60) || 'this item'}:`,
+  ], seed)
+  const selected = product.selectedVariant
+    ? `You are asking about ${cleanFact(product.selectedVariant.title, 50) || 'the selected variant'} at ${product.selectedVariant.price > 0 ? formatMoney(product.selectedVariant.price, currency) : 'the listed price'}; I can work from that exact variant.`
+    : ''
+  const close = ctx.persona === 'strict_negotiator'
+    ? 'Tell me which variant you want and I will quote from that listing.'
+    : ctx.persona === 'playful_friend'
+      ? 'Pick your size and I will work from that exact listing - no guessing.'
+      : 'Tell me which size you want and I can work from that exact listing.'
+  return [lead, ...lines, selected, close].filter(Boolean).join('\n')
+}
+
 /** Gentle, honest nudge toward a multi-item bundle so the store lifts AOV.
  *  Never invents a specific discount — the server computes any real bundle
  *  quote from live prices and floors when the shopper takes it up. */
@@ -294,7 +349,10 @@ export function buildSalesPitch(ctx: ComparisonPitchContext): string {
   const factLine = facts.length > 0
     ? facts.map((fact) => `- ${fact}`).join('\n')
     : `- I can only confirm verified store details for ${title}, and I won't guess specs or reviews.`
-  const priceLine = listed ? `Listed at ${listed}.` : null
+  const verifiedVariants = asksVariantPrices(ctx.customerMessage) ? variantPriceLines(ctx) : []
+  const priceLine = verifiedVariants.length > 0
+    ? `Verified variants and prices:\n${verifiedVariants.join('\n')}`
+    : listed ? `Listed at ${listed}.` : null
   const summary = productSummaryLine(ctx)
   const caveat = (focus === 'portable' || focus === 'quality') && facts.length > 0 && !facts.some((f) => factMatchesFocus(f, focus))
     ? "I don't see that exact spec listed in the verified details I have, so I won't guess."
@@ -313,6 +371,8 @@ export function buildSalesPitch(ctx: ComparisonPitchContext): string {
 export function strengthenProductQuestionReply(reply: string, ctx: ComparisonPitchContext): string {
   const trimmed = reply.trim()
   if (!trimmed) return reply
+  const variantReply = variantOverrideReply(ctx)
+  if (variantReply) return variantReply
   const fact = verifiedProductFact(ctx)
   const grounded = replyAlreadyGrounded(trimmed, fact)
   const hasClose = CLOSE_PATTERN.test(trimmed) || ASK_PATTERN.test(trimmed)
@@ -324,6 +384,8 @@ export function strengthenProductQuestionReply(reply: string, ctx: ComparisonPit
 export function strengthenSalesPitchReply(reply: string, ctx: ComparisonPitchContext): string {
   const trimmed = reply.trim()
   if (!trimmed) return reply
+  const variantReply = variantOverrideReply(ctx)
+  if (variantReply) return variantReply
   const fact = verifiedProductFact(ctx)
   const grounded = replyAlreadyGrounded(trimmed, fact)
   const hasValue = grounded || VALUE_PATTERN.test(trimmed)

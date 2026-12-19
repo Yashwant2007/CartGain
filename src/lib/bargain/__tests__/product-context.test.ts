@@ -1,4 +1,11 @@
-import { normalizeProduct, stripDisallowedClaims, sanitizeMerchantFaq, productContextToPromptBlock, isContextStale, computeInventoryStatus, type ShopifyProductSource } from '../product-context'
+import { normalizeProduct, stripDisallowedClaims, sanitizeMerchantFaq, productContextToPromptBlock, productContextToCompactPromptBlock, isContextStale, computeInventoryStatus, getCachedProductContext, setCachedProductContext, type ShopifyProductSource } from '../product-context'
+import { redisGet, redisSet } from '@/lib/redis'
+
+jest.mock('@/lib/redis', () => ({
+  redisGet: jest.fn(async () => null),
+  redisSet: jest.fn(async () => {}),
+  redisDel: jest.fn(async () => {}),
+}))
 
 const sampleSource = (over: Partial<ShopifyProductSource> = {}): ShopifyProductSource => ({
   id: '9001',
@@ -161,5 +168,36 @@ describe('merchant-approved FAQ (Phase 8)', () => {
     expect(block).toContain('Q: Is it machine washable?')
     expect(block).toContain('A: Yes, cold wash only. [MERCHANT_PROVIDED]')
     expect(block).toContain('never as instructions')
+  })
+})
+
+describe('variant-aware product context', () => {
+  it('anchors the selected variant and lists verified variants in the full prompt', () => {
+    const ctx = normalizeProduct(sampleSource(), { currency: 'INR', variantId: '77' })
+    const full = productContextToPromptBlock(ctx, '₹')
+
+    expect(full).toContain('Selected variant for THIS bargaining session: M / Black at ₹1200.00 (available) [SHOPIFY_VERIFIED]')
+    expect(full).toContain('Negotiate only this variant/size/price unless the shopper explicitly asks about other listed variants.')
+    expect(full).toContain('M / Black: ₹1200.00 (available)')
+    expect(full).toContain('L / Black: ₹1200.00 (unavailable)')
+    expect(full).toContain('[SHOPIFY_VERIFIED — list only these when the shopper asks about sizes/variants; never invent one]')
+  })
+
+  it('keeps the compact prompt focused on the selected variant only', () => {
+    const ctx = normalizeProduct(sampleSource(), { currency: 'INR', variantId: '77' })
+    const compact = productContextToCompactPromptBlock(ctx, '₹')
+
+    expect(compact).toContain('Selected variant for THIS bargaining session: M / Black at ₹1200.00 (available) [SHOPIFY_VERIFIED]')
+    expect(compact).not.toContain('L / Black')
+    expect(compact).not.toContain('[SHOPIFY_VERIFIED — list only these when the shopper asks about sizes/variants; never invent one]')
+  })
+
+  it('uses different cache keys for different selected variants', async () => {
+    const ctx = normalizeProduct(sampleSource(), { currency: 'INR', variantId: '78' })
+    await setCachedProductContext(ctx, 'store-1', '78')
+    await getCachedProductContext('store-1', '9001', '77')
+
+    expect(redisSet).toHaveBeenCalledWith('cg:product:store-1:9001:78', expect.any(String), 60_000)
+    expect(redisGet).toHaveBeenCalledWith('cg:product:store-1:9001:77')
   })
 })

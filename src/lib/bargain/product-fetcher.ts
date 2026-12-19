@@ -135,7 +135,7 @@ export async function buildProductContext(opts: ProductContextOptions): Promise<
   }
 
   if (CACHE_ENABLED && opts.useCache !== false) {
-    const cached = await getCachedProductContext(opts.storeId, opts.shopifyProductId)
+    const cached = await getCachedProductContext(opts.storeId, opts.shopifyProductId, opts.variantId)
     if (cached && !isContextStale(cached)) return cached
   }
 
@@ -156,7 +156,7 @@ export async function buildProductContext(opts: ProductContextOptions): Promise<
   })
 
   if (CACHE_ENABLED && opts.useCache !== false) {
-    await setCachedProductContext(ctx, opts.storeId)
+    await setCachedProductContext(ctx, opts.storeId, opts.variantId)
   }
   return ctx
 }

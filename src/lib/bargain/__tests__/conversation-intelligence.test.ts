@@ -146,6 +146,11 @@ describe('Conversation intelligence — non-offer numbers are not bids', () => {
     expect(extractPrice('₹450')).toBe(450)
     expect(extractPrice("i'll pay 450 rupees")).toBe(450)
   })
+
+  it('treats a quoted price reference as not-a-bid, so it is not parsed as an offer', () => {
+    expect(extractPrice('Which exact size/variant are you quoting ₹3499 for?')).toBeNull()
+    expect(classifyNonOfferNumber('Which exact size/variant are you quoting ₹3499 for?')).toBe('reference')
+  })
 })
 
 describe('Conversation intelligence — prompt block guidance', () => {

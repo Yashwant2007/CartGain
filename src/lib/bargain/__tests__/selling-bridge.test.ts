@@ -90,7 +90,7 @@ describe('compact product block', () => {
     expect(block).toContain('Footwear')
     expect(block).toContain('Stepwell')
     expect(block).toContain('₹1200.00')
-    expect(block).toContain('Selected variant: M / Black')
+    expect(block).toContain('Selected variant for THIS bargaining session: M / Black')
     expect(block).toContain('RULES FOR PRODUCT FACTS')
   })
 

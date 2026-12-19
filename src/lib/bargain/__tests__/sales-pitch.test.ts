@@ -280,4 +280,60 @@ describe('strengthenSalesPitchReply', () => {
 
     expect(twice).toBe(once)
   })
+
+  it('answers variant/price questions with verified variants instead of a bid', () => {
+    const p = product({
+      title: 'Flared Zenims™',
+      variants: [
+        { variantId: 'v1', title: 'S / Indigo', price: 1499, compareAtPrice: null, available: true, inventoryQuantity: 10, attributes: ['S', 'Indigo'] },
+        { variantId: 'v2', title: 'M / Black', price: 1499, compareAtPrice: null, available: true, inventoryQuantity: 5, attributes: ['M', 'Black'] },
+      ],
+      selectedVariant: {
+        variantId: 'v1', title: 'S / Indigo', price: 1499, compareAtPrice: null, available: true, inventoryQuantity: 10, attributes: ['S', 'Indigo'],
+      },
+      price: 1499,
+      currency: 'INR',
+    })
+    const out = strengthenProductQuestionReply('What sizes are available and what does each size cost?', {
+      persona: 'friendly_shopkeeper',
+      product: p,
+      productTitle: 'Flared Zenims™',
+      customerMessage: 'What sizes are available and what does each size cost?',
+    })
+
+    expect(out).toContain('S / Indigo: ₹1,499.00')
+    expect(out).toContain('M / Black: ₹1,499.00')
+    expect(out).not.toMatch(/what(?:'s| is) your number|name a price/i)
+  })
+
+  it('does not intercept a real offer as a variant question', () => {
+    const p = product({
+      title: 'Flared Zenims™',
+      variants: [
+        { variantId: 'v1', title: 'S / Indigo', price: 1499, compareAtPrice: null, available: true, inventoryQuantity: 10, attributes: ['S', 'Indigo'] },
+      ],
+      price: 1499,
+      currency: 'INR',
+    })
+    const out = strengthenSalesPitchReply('I will take size S for ₹1200.', {
+      persona: 'friendly_shopkeeper',
+      product: p,
+      productTitle: 'Flared Zenims™',
+      customerMessage: 'I will take size S for ₹1200.',
+    })
+
+    expect(out).not.toContain('S / Indigo: ₹1499.00 (available)')
+  })
+
+  it('refuses to invent variants when none are verified', () => {
+    const out = strengthenProductQuestionReply('What sizes are available and what does each size cost?', {
+      persona: 'strict_negotiator',
+      product: product({ variants: [], selectedVariant: null }),
+      productTitle: 'Mystery Item',
+      customerMessage: 'What sizes are available and what does each size cost?',
+    })
+
+    expect(out).not.toContain('S /')
+    expect(out).not.toContain('M /')
+  })
 })

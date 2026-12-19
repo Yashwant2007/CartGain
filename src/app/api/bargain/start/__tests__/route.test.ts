@@ -331,3 +331,33 @@ describe('/api/bargain/start — experiment telemetry', () => {
     }
   })
 })
+
+describe('/api/bargain/start — selected variant binding', () => {
+  it('requires the selected variant when rejoining an active session', async () => {
+    db.bargainSession.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce(null)
+
+    const res = await POST(makeRequest({
+      customerFingerprint: 'fp-12345678',
+      variantId: 'v-77',
+    }))
+
+    expect(res.status).toBe(201)
+    const existingWhere = db.bargainSession.findFirst.mock.calls[1][0].where
+    expect(existingWhere.storeId).toBe('store-1')
+    expect(existingWhere.shopifyProductId).toBe('gid://shopify/Product/1')
+    expect(existingWhere.variantId).toBe('v-77')
+    expect(existingWhere.status).toBe('active')
+    const created = db.bargainSession.create.mock.calls[0][0].data
+    expect(created.variantId).toBe('v-77')
+  })
+
+  it('requires the selected variant in the anonymous duplicate check', async () => {
+    const res = await POST(makeRequest({ variantId: 'v-77' }))
+
+    expect(res.status).toBe(201)
+    const anonWhere = db.bargainSession.findFirst.mock.calls.find((c: any) => c[0].where.variantId === 'v-77')[0].where
+    expect(anonWhere.variantId).toBe('v-77')
+    expect(anonWhere.customerEmail).toBe(null)
+    expect(anonWhere.cartToken).toBe(null)
+  })
+})

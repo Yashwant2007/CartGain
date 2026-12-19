@@ -38,7 +38,8 @@ import { detectLanguage, detectLanguageRequest } from '@/lib/bargain/language'
 import { deriveConversationState, conversationStateGuidance } from '@/lib/bargain/conversation-state'
 import { validateReplyClaimAdherence } from '@/lib/bargain/claims'
 import { rapidReplyForTurn } from '@/lib/bargain/rapid-reply'
-import { buildSalesPitch, roleplayFramingFor, strengthenComparisonPitch, strengthenProductQuestionReply, strengthenSalesPitchReply, verifiedProductFact } from '@/lib/bargain/sales-pitch'
+import { buildSalesPitch, roleplayFramingFor, strengthenComparisonPitch, strengthenProductQuestionReply, strengthenSalesPitchReply, verifiedProductFact, verifiedVariantPriceReply } from '@/lib/bargain/sales-pitch'
+import { extractPrice } from '@/lib/bargain/text'
 import {
   buildUniversalConversationState,
   composeUniversalDeterministicReply,
@@ -122,6 +123,17 @@ function emojiBudgetFor(persona?: string): number {
   return persona === 'strict_negotiator' ? 0 : 2
 }
 
+function variantPriceReplyForTurn(ctx: NegotiationContext, customerMessage: string): string | null {
+  return verifiedVariantPriceReply({
+    persona: ctx.persona,
+    product: ctx.product,
+    productTitle: ctx.productTitle,
+    currency: ctx.product?.currency,
+    customerMessage,
+    turnKey: `${ctx.storeName}:${ctx.product?.productId ?? ctx.productTitle ?? ''}:${customerMessage}`,
+  })
+}
+
 function avoidReplyRepetition(
   reply: string,
   history: { role: 'customer' | 'ai'; content: string }[],
@@ -151,12 +163,16 @@ function avoidReplyRepetition(
   const item = ctx.productTitle ? `this ${ctx.productTitle}` : 'this item'
   const price = counterOffer != null ? `${ctx.currencySymbol}${counterOffer.toFixed(2)}` : null
   const message = customerMessage ?? ''
+  const variantReply = variantPriceReplyForTurn(ctx, message)
+  if (variantReply && !recentNorms.has(normForCompare(variantReply))) return variantReply
   if (ctx.intent?.salesPitchRequest === true || analyzeIntent(message).salesPitchRequest) {
     const pitch = buildSalesPitch({
       persona: ctx.persona,
       product: ctx.product,
       productTitle: ctx.productTitle,
       listedPrice: `${ctx.currencySymbol}${ctx.originalPrice.toFixed(2)}`,
+      currency: ctx.product?.currency,
+      customerMessage: message,
       roleplay: roleplayFramingFor(message),
     })
     const pitchNorm = normForCompare(pitch)
@@ -1604,6 +1620,11 @@ export function chatFallback(customerMessage: string, ctx: NegotiationContext, h
       : effectiveCounter(ctx, null, null)
     const best = Math.round(Math.min(ctx.originalPrice, Math.max(quotedFloor(ctx), candidate)) * 100) / 100
     return bestPriceReply(best, ctx, historyLength)
+  }
+
+  if (extractPrice(customerMessage) == null) {
+    const variantReply = variantPriceReplyForTurn(ctx, customerMessage)
+    if (variantReply) return variantReply
   }
 
   const asksForSalesPitch = ctx.intent?.salesPitchRequest === true || analyzeIntent(customerMessage).salesPitchRequest
@@ -3686,6 +3707,19 @@ export async function negotiateStep(
     && universalReply.tactic === 'value_budget_clarification'
     && !reflexReplyRepeats(universalReply.reply, history, ctx)
   ) return universalReply
+
+  if (validatedOffer == null && extractPrice(customerMessage) == null && !ctx.dealAccepted) {
+    const variantReply = variantPriceReplyForTurn(ctx, customerMessage)
+    if (variantReply) {
+      return {
+        reply: variantReply,
+        decision: 'chat',
+        tactic: 'verified_variant_list',
+        sentiment: 'neutral',
+        metadata: { aiSource: 'reflex', verifiedVariants: true },
+      }
+    }
+  }
 
   // ── ABSURD OFFER: reply in persona, NEVER counter ──
   // An offer so far below the merchant's floor is not a bid to answer with a
