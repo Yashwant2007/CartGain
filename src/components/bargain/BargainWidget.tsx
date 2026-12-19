@@ -1784,8 +1784,13 @@ export default function BargainWidget({
           }}>
             {/* Desktop: avatar + title on left, price + actions on right */}
             {!isCompact && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                {renderHeaderAvatar(40)}
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, minWidth: 0 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, minWidth: 0 }}>
+                  {renderHeaderAvatar(40)}
+                  <span style={{ fontSize: 10.5, fontWeight: 700, color: '#059669', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flexShrink: 0 }}>
+                    {t('shopkeeperOnline')}
+                  </span>
+                </div>
                 <div className="cg-header-copy" style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
                     <span style={{ fontWeight: 800, fontSize: 15.5, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flexShrink: 1 }}>
@@ -1801,9 +1806,8 @@ export default function BargainWidget({
                       </span>
                     )}
                   </div>
-                  <div className="cg-header-status" style={{ fontSize: 12.5, color: '#64748b', marginTop: 2, display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                  <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 2, display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
                     <span style={{ width: 7, height: 7, borderRadius: 4, background: '#34d399', flexShrink: 0, boxShadow: '0 0 0 3px rgba(52,211,153,0.18)' }} />
-                    <span style={{ fontWeight: 700, color: '#059669', flexShrink: 0 }}>{t('shopkeeperOnline')}</span>
                     <span style={{ color: '#cbd5e1', flexShrink: 0 }}>·</span>
                     <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flexShrink: 1 }}>
                       {productCtx.title || t('thisItem')}
