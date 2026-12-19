@@ -63,11 +63,12 @@ describe('buildSalesPitch', () => {
       merchantApprovedSellingPoints: [],
     })
     const out = buildSalesPitch({
-      persona: 'friendly_shopkeeper',
+      persona: 'strict_negotiator',
       product: p,
       productTitle: 'SonicBeat Pro X',
-      customerMessage: 'Is it portable? And high quality?',
-      turnKey: 'q1',
+      listedPrice: '₹2999.00',
+      customerMessage: 'Is it portable?',
+      turnKey: 'port1',
     })
 
     expect(out.toLowerCase()).toMatch(/foldable|portable|aluminum|premium|quality|finish/)
@@ -151,6 +152,52 @@ describe('buildSalesPitch', () => {
 
     expect(out).toMatch(/Mystery Item/)
     expect(out).not.toMatch(/Material:|Available in:/i)
+  })
+
+  it('answers what the shopper asked first instead of dumping every fact', () => {
+    const p = product({
+      title: 'Flared Zenims™',
+      description: 'The look of denim, minus the stiffness. Soft, breathable Zenim™ with built-in stretch.',
+      merchantApprovedSellingPoints: ['Zenim™ fabric', 'Flare silhouette', 'High-rise fit', '5 pockets'],
+      price: 1499,
+      currency: 'INR',
+    })
+    const out = buildSalesPitch({
+      persona: 'friendly_shopkeeper',
+      product: p,
+      productTitle: 'Flared Zenims™',
+      customerMessage: 'Is the material comfortable?',
+      turnKey: 'mat1',
+    })
+
+    // Lead answers the material question first.
+    expect(out.toLowerCase()).toMatch(/zenim|comfort|soft|stretch/)
+    // Title is not repeated as a dump.
+    expect(out.split('Flared Zenims™').length).toBeLessThan(3)
+    // No catalogue-style wall: no price-asking, no invented claims.
+    expect(out).not.toMatch(/what(?:'s| is) your number|name a price|guarantee|bestseller|selling out/i)
+  })
+
+  it('keeps the pitch concise with one extra verified point and a close', () => {
+    const p = product({
+      title: 'SonicBeat Pro X',
+      description: 'Premium-looking wireless headphones with Bluetooth 5.3, foldable design, 30-hour battery, aluminum finish.',
+      merchantApprovedSellingPoints: ['foldable design and 30-hour battery'],
+      price: 2999,
+      currency: 'INR',
+    })
+    const out = buildSalesPitch({
+      persona: 'strict_negotiator',
+      product: p,
+      productTitle: 'SonicBeat Pro X',
+      listedPrice: '₹2999.00',
+      customerMessage: 'Is it portable?',
+      turnKey: 'port1',
+    })
+
+    expect(out.toLowerCase()).toMatch(/foldable|portable|30-hour|battery|aluminum/)
+    expect(out).toMatch(/Direct answer on|Here is what is verified/)
+    expect(out).toMatch(/Listed at ₹2999\.00/)
   })
 })
 

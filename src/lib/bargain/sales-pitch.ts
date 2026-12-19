@@ -345,20 +345,26 @@ export function buildSalesPitch(ctx: ComparisonPitchContext): string {
   const framing = cleanFact(ctx.roleplay, 40)
   const focus = questionFocus(ctx.customerMessage)
   const facts = selectVerifiedFacts(ctx, 2)
+  const summary = productSummaryLine(ctx)
   const lead = framing ? `${framing} framing noted - ${questionLead(ctx, focus, title)}` : questionLead(ctx, focus, title)
-  const factLine = facts.length > 0
-    ? facts.map((fact) => `- ${fact}`).join('\n')
-    : `- I can only confirm verified store details for ${title}, and I won't guess specs or reviews.`
+  const answerBits: string[] = []
+  const matched = facts.filter((f) => factMatchesFocus(f, focus))
+  const primary = matched.length > 0 ? matched[0] : (facts.length > 0 ? facts[0] : null)
+  if (primary) answerBits.push(primary)
+  const extra = facts.filter((f) => f !== primary).slice(0, 1)
+  for (const e of extra) answerBits.push(`Also, ${e.charAt(0).toLowerCase()}${e.slice(1)}.`)
+
+  const answerPart = answerBits.length > 0
+    ? answerBits.join(' ')
+    : `I can only confirm verified store details for ${title}, and I won't guess specs or reviews.`
+
   const verifiedVariants = asksVariantPrices(ctx.customerMessage) ? variantPriceLines(ctx) : []
   const priceLine = verifiedVariants.length > 0
     ? `Verified variants and prices:\n${verifiedVariants.join('\n')}`
     : listed ? `Listed at ${listed}.` : null
-  const summary = productSummaryLine(ctx)
-  const caveat = (focus === 'portable' || focus === 'quality') && facts.length > 0 && !facts.some((f) => factMatchesFocus(f, focus))
-    ? "I don't see that exact spec listed in the verified details I have, so I won't guess."
-    : null
+
   const bundle = bundleNudge(ctx)
-  return [lead, factLine, priceLine, summary, caveat, bundle, focusClose(ctx, focus)].filter(Boolean).join('\n')
+  return [lead, answerPart, priceLine, summary, bundle, focusClose(ctx, focus)].filter(Boolean).join(' ')
 }
 
 /**
