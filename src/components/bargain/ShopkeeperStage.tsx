@@ -167,10 +167,19 @@ const STAGE_CSS = `
 }
 .cg-stage-name {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 2px;
   margin: 0;
-  font-size: 14px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #0f172a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cg-stage-name > span:first-child {
+  font-size: 12px;
   font-weight: 800;
   color: #0f172a;
   white-space: nowrap;
@@ -181,10 +190,10 @@ const STAGE_CSS = `
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  flex-shrink: 0;
-  font-size: 10.5px;
+  font-size: 9.5px;
   font-weight: 700;
   color: #059669;
+  white-space: nowrap;
 }
 .cg-stage-status::before {
   content: "";
@@ -502,7 +511,7 @@ export default function ShopkeeperStage({
       </div>
       <div className="cg-stage-copy">
         <div className="cg-stage-name">
-          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0, flex: 1 }}>{name}</span>
+          <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{name}</span>
           <span className="cg-stage-status">{status}</span>
         </div>
         <span className="cg-stage-line">{line}</span>

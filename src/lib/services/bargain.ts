@@ -134,6 +134,22 @@ function variantPriceReplyForTurn(ctx: NegotiationContext, customerMessage: stri
   })
 }
 
+// Returns true when the reply pastes a large verbatim chunk of the product
+// description - i.e. the model copied the catalogue text instead of answering.
+function isVerbatimProductDump(reply: string, description: string | null | undefined): boolean {
+  if (!reply || !description) return false
+  const cleanDesc = description.replace(/\s+/g, ' ').trim()
+  const cleanReply = reply.replace(/\s+/g, ' ').trim()
+  if (cleanDesc.length < 40) return false
+  // Any contiguous run of 40+ description characters appearing in the reply
+  // means the model is echoing the description rather than answering.
+  for (let i = 0; i <= cleanDesc.length - 40; i++) {
+    const chunk = cleanDesc.slice(i, i + 40)
+    if (cleanReply.includes(chunk)) return true
+  }
+  return false
+}
+
 function avoidReplyRepetition(
   reply: string,
   history: { role: 'customer' | 'ai'; content: string }[],
@@ -1898,20 +1914,19 @@ export function chatFallback(customerMessage: string, ctx: NegotiationContext, h
   }
 
   if (isProductQuestion) {
-    // Persona-true product answers: quote the verified description when it
-    // exists, otherwise honest catalog facts when available  -  never invent.
-    const productQ: Record<Persona, string> = {
-      strict_negotiator: facts
-        ? `Per our listing: ${facts} That is the product at ${price}. Do you have further questions, or shall we proceed?`
-        : `To be precise, I only quote verified facts  -  the full specification is on the product page. Listed price: ${price}. Ask a specific question or make an offer.`,
-      playful_friend: facts
-        ? `Ooh, now you're asking the fun stuff! Inside scoop: ${facts} And she's sitting at ${price}. What else do you want to know  -  or should we start the haggling?`
-        : `That's exactly the kind of question I love  -  but I don't keep the full spec sheet in my head, I only quote what the store can back up. The product page has every detail, and this one is listed at ${price}. Ask me something specific, or let's get to the fun part: your offer!`,
-      friendly_shopkeeper: facts
-        ? `Happy to tell you, friend! Straight from the store: ${facts} That's the one, at ${price}. Anything else you'd like to know  -  or shall we talk price?`
-        : `Of course, friend! I only quote facts our store can verify, so the full spec sheet is on the product page. I can confirm this one is listed at ${price}. Ask me anything specific, or tell me the price you had in mind!`,
-    }
-    return productQ[ctx.persona]
+    // Answer the shopper's actual product question first (verified fact that
+    // matches their focus - material, comfort, portability, quality, etc.),
+    // add one extra verified point, then a soft close. Never dump the whole
+    // description or repeat the title as a wall of text.
+    return buildSalesPitch({
+      persona: ctx.persona,
+      product: ctx.product,
+      productTitle: ctx.productTitle,
+      listedPrice: price,
+      customerMessage,
+      turnKey: `${ctx.product?.productId ?? ctx.productTitle ?? 'anon'}:${history.length}:${customerMessage}`,
+      roleplay: roleplayFramingFor(customerMessage),
+    })
   }
 
   // First-contact free text with no prior turns: a warm opening is the right
@@ -4114,6 +4129,26 @@ export async function negotiateStep(
     // so an ungrounded reply is replaced with a real product answer.
     if (ctx.intent?.intent === 'PRODUCT_QUESTION' && !ctx.dealAccepted) {
       reply = strengthenProductQuestionReply(reply, { ...ctx, customerMessage, turnKey: `${sessionId}:${history.length}:${customerMessage}` })
+    }
+
+    // Never let the model paste a wall of verbatim product description into the
+    // reply. If more than ~80 characters of the reply match the product
+    // description word-for-word, it's a catalogue dump - rewrite it via the
+    // question-first sales pitch instead.
+    const productDump = isVerbatimProductDump(reply, ctx.product?.description)
+    if (productDump && !ctx.dealAccepted) {
+      const pitched = buildSalesPitch({
+        persona: ctx.persona,
+        product: ctx.product,
+        productTitle: ctx.productTitle,
+        listedPrice: `${ctx.currencySymbol}${ctx.originalPrice.toFixed(2)}`,
+        customerMessage,
+        turnKey: `${sessionId}:${history.length}:${customerMessage}:dump`,
+        roleplay: roleplayFramingFor(customerMessage),
+      })
+      if (pitched && pitched.trim().length > 0 && pitched !== reply) {
+        reply = pitched
+      }
     }
 
     const pressureGuard = scrubPressureLanguage(reply, PRESSURE_SAFE_REPLY[ctx.persona] ?? PRESSURE_SAFE_REPLY.friendly_shopkeeper)
