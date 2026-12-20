@@ -3,6 +3,19 @@
  */
 import { cleanup, render } from '@testing-library/react'
 import React from 'react'
+
+jest.mock('next/script', () => {
+  const React = require('react')
+  return function Script({ src, id, dangerouslySetInnerHTML, ...props }: any) {
+    return React.createElement('script', {
+      src,
+      id,
+      ...props,
+      dangerouslySetInnerHTML,
+    })
+  }
+})
+
 import GoogleAnalytics, { GA_MEASUREMENT_ID, GOOGLE_TAG_CONTAINER_ID } from '@/components/GoogleAnalytics'
 
 describe('GoogleAnalytics', () => {

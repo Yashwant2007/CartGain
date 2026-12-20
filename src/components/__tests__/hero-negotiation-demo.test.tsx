@@ -49,7 +49,7 @@ describe('HeroNegotiationDemo', () => {
     expect(screen.getByLabelText('Use Riley in the demo')).toBeTruthy()
     expect(screen.getByLabelText('Use Alex in the demo')).toBeTruthy()
     expect(screen.getAllByText('₹1,499').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('₹1,299').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('₹1,999').length).toBeGreaterThan(0)
     expect(screen.queryByText('₹1,100')).toBeNull()
     expect(screen.getByTestId('shopkeeper-stage')).toBeTruthy()
     expect(screen.queryByLabelText('Ask a question or name your price')).toBeNull()

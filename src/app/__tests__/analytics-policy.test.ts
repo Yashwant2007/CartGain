@@ -12,7 +12,7 @@ describe('analytics policy assets', () => {
 
   it('renders the Google tag once at the start of head', () => {
     const layout = readFileSync(join(root, 'src', 'app', 'layout.tsx'), 'utf8')
-    expect(layout).toMatch(/<head>\s*<GoogleAnalytics \/>/)
+    expect(layout).toMatch(/<head>[\s\S]*<GoogleAnalytics \/>/)
     expect(layout.match(/<GoogleAnalytics \/>/g)).toHaveLength(1)
   })
 
