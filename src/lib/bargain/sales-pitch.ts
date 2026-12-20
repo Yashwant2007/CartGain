@@ -199,10 +199,10 @@ function materialPhrase(text: string): string | null {
 
 function variantSummary(ctx: ComparisonPitchContext): string | null {
   const product = ctx.product
-  if (!product || product.fetchFailed || product.variants.length === 0) return null
+  if (!product || product.fetchFailed || !product.variants || product.variants.length === 0) return null
   const seen = new Set<string>()
   for (const v of product.variants) {
-    for (const a of v.attributes) {
+    for (const a of v.attributes ?? []) {
       if (a && a.trim()) seen.add(a.trim())
     }
   }

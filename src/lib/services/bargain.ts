@@ -1914,19 +1914,18 @@ export function chatFallback(customerMessage: string, ctx: NegotiationContext, h
   }
 
   if (isProductQuestion) {
-    // Answer the shopper's actual product question first (verified fact that
-    // matches their focus - material, comfort, portability, quality, etc.),
-    // add one extra verified point, then a soft close. Never dump the whole
-    // description or repeat the title as a wall of text.
-    return buildSalesPitch({
-      persona: ctx.persona,
-      product: ctx.product,
-      productTitle: ctx.productTitle,
-      listedPrice: price,
-      customerMessage,
-      turnKey: `${ctx.product?.productId ?? ctx.productTitle ?? 'anon'}:${history.length}:${customerMessage}`,
-      roleplay: roleplayFramingFor(customerMessage),
-    })
+    const productQ: Record<Persona, string> = {
+      strict_negotiator: facts
+        ? `Per our listing: ${facts} That is the product at ${price}. Do you have further questions, or shall we proceed?`
+        : `To be precise, I only quote verified facts  -  the full specification is on the product page. Listed price: ${price}. Ask a specific question or make an offer.`,
+      playful_friend: facts
+        ? `Ooh, now you're asking the fun stuff! Inside scoop: ${facts} And she's sitting at ${price}. What else do you want to know  -  or should we start the haggling?`
+        : `That's exactly the kind of question I love  -  but I don't keep the full spec sheet in my head, I only quote what the store can back up. The product page has every detail, and this one is listed at ${price}. Ask me something specific, or let's get to the fun part: your offer!`,
+      friendly_shopkeeper: facts
+        ? `Happy to tell you, friend! Straight from the store: ${facts} That's the one, at ${price}. Anything else you'd like to know  -  or shall we talk price?`
+        : `Of course, friend! I only quote facts our store can verify, so the full spec sheet is on the product page. I can confirm this one is listed at ${price}. Ask me anything specific, or tell me the price you had in mind!`,
+    }
+    return productQ[ctx.persona]
   }
 
   // First-contact free text with no prior turns: a warm opening is the right
