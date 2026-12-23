@@ -1607,6 +1607,10 @@ export function chatFallback(customerMessage: string, ctx: NegotiationContext, h
   const price = `${ctx.currencySymbol}${ctx.originalPrice.toFixed(2)}`
   const low = customerMessage.toLowerCase()
   const resolvedIntent = ctx.intent ?? analyzeIntent(customerMessage)
+  const memory = ctx.sessionMemory
+  const knownName = memory?.name ? ` ` : ''
+  const knownNeed = memory?.need ? ` for ` : ''
+  const lastRejected = (memory?.offerHistory ?? []).filter(o => o.direction === 'customer' && !o.accepted).slice(-1)[0]?.price
 
   const requestedLanguage = detectLanguageRequest(customerMessage)
   if (requestedLanguage) return languageSwitchAck(ctx, requestedLanguage)
@@ -1965,28 +1969,22 @@ export function chatFallback(customerMessage: string, ctx: NegotiationContext, h
     return jokeReply[ctx.persona]
   }
   if (convIntent === 'EMOTIONAL_MESSAGE') {
+    const emotionalDiscountAsk = /(discount|cheaper|lower|reduce|off|deal|bargain)/i.test(low)
     const emoReply: Record<Persona, string> = {
-      strict_negotiator: `I hear you. For ${item} at ${price}, I'm here to help however I can - details or a price?`,
-      playful_friend: `I hear you, and I'm sorry you're going through that 🙂 For ${item} at ${price}, take all the time you need.`,
-      friendly_shopkeeper: `I hear you, friend, and I'm sorry you're dealing with that. For ${item} at ${price}, I'm here whenever you're ready.`,
+      strict_negotiator: `I hear you${knownName}. I'm sorry you're going through that.` + (emotionalDiscountAsk ? ` I need to keep the price fair, but I can answer any question about ${item}${knownNeed} or help you decide if it fits.` : ` When you're ready, I can help with ${item}${knownNeed} - details or a fair price.`),
+      playful_friend: `I hear you${knownName}, and I'm sorry you're going through that.` + (emotionalDiscountAsk ? ` I can't change the price for that, but I can help you figure out if ${item}${knownNeed} is right for you.` : ` Take your time - I'm here for ${item}${knownNeed} whenever you're ready.`),
+      friendly_shopkeeper: `I hear you${knownName}, and I'm sorry you're dealing with that.` + (emotionalDiscountAsk ? ` I can't lower the price because of that, but I genuinely want to help you find the right fit${knownNeed}. Ask me anything about ${item}.` : ` I'm here whenever you're ready to talk about ${item}${knownNeed}.`),
     }
     return emoReply[ctx.persona]
   }
   if (convIntent === 'PERSONAL_STORY') {
+    const emotionalDiscountAsk = /(discount|cheaper|lower|reduce|off|deal|bargain)/i.test(low)
     const storyReply: Record<Persona, string> = {
-      strict_negotiator: `Thanks for sharing that. For ${item} at ${price}, I'm here when you're ready - details or your price?`,
-      playful_friend: `Thanks for telling me 🙂 That's really something. For ${item} at ${price}, take your time - I'm here.`,
-      friendly_shopkeeper: `Thank you for sharing that with me, friend. That's really something. For ${item} at ${price}, I'm here whenever you're ready.`,
+      strict_negotiator: `Thanks for sharing that${knownName}. I hear you.` + (emotionalDiscountAsk ? ` I need to keep pricing fair, but I can help you with ${item}${knownNeed} and give you a straight answer.` : ` When you're ready, I can help with ${item}${knownNeed} or give you a fair price.`),
+      playful_friend: `Thanks for telling me that${knownName}.` + (emotionalDiscountAsk ? ` I can't bend the price for that, but I can help you see if ${item}${knownNeed} is a good fit.` : ` I'm around whenever you want to talk about ${item}${knownNeed}.`),
+      friendly_shopkeeper: `Thanks for sharing that with me${knownName}. I appreciate it.` + (emotionalDiscountAsk ? ` I can't change the price because of that, but I can help you decide if ${item}${knownNeed} is right for you.` : ` When you're ready, I'm here for ${item}${knownNeed}.`),
     }
     return storyReply[ctx.persona]
-  }
-  if (convIntent === 'CASUAL_CONVERSATION') {
-    const casualReply: Record<Persona, string> = {
-      strict_negotiator: `Understood. ${item} is listed at ${price} - ask me anything about it, or present your offer when you're ready.`,
-      playful_friend: `Got it 😄 ${item} is at ${price}. Want the quick scoop, or want to throw me your opening bid?`,
-      friendly_shopkeeper: `Got you, friend 🙂 ${item} is ${price}. Want details, or should we talk price?`,
-    }
-    return casualReply[ctx.persona]
   }
   if (convIntent === 'UNRELATED_QUESTION') {
     const unrelatedReply: Record<Persona, string> = {
@@ -2063,12 +2061,22 @@ export function chatFallback(customerMessage: string, ctx: NegotiationContext, h
   if (ctx.language === 'hi') {
     return `समझ गया! ${item} की सूचीबद्ध कीमत ${price} है। बताइए, आप कितना सोच रहे हैं  -  या कुछ पूछना हो तो पूछ लीजिए!`
   }
-  const ack: Record<Persona, string> = {
-    strict_negotiator: `Understood. ${item} is listed at ${price}. Ask a question or make an offer.`,
-    playful_friend: `Noted! 😄 ${item} is at ${price}. Want details, or want to make your move?`,
-    friendly_shopkeeper: `Got it 🙂 ${item} is at ${price}. Tell me your price idea, or ask me anything about it.`,
+  const nameBit = knownName ? knownName.trim() : ''
+  const ack: Record<Persona, string[]> = {
+    strict_negotiator: [
+      `Understood${nameBit ? ', ' + nameBit : ''}. I can help with ${item}${knownNeed}. What would you like to know, or what price feels right to you?`,
+      `Got it. Ask me anything about ${item}${knownNeed}, or tell me the number you have in mind.`,
+    ],
+    playful_friend: [
+      `Got you${nameBit ? ', ' + nameBit : ''} 😄 Want the quick details on ${item}${knownNeed}, or want to throw out a price?`,
+      `Noted! I can help with ${item}${knownNeed} - ask me anything, or make your move.`,
+    ],
+    friendly_shopkeeper: [
+      `Got it${nameBit ? ', ' + nameBit : ''} 🙂 I can help with ${item}${knownNeed}. What would you like to know, or what price were you thinking?`,
+      `I'm here to help with ${item}${knownNeed}. Ask me anything about it, or tell me what feels fair to you.`,
+    ],
   }
-  return ack[ctx.persona]
+  return pickVaried(ack[ctx.persona] ?? ack.friendly_shopkeeper, `${customerMessage}|${historyLength}|ack`)
 }
 
 // ── Build customer history context from past sessions ──
@@ -2536,7 +2544,7 @@ function analyzeConversation(
     behavior = 'generous_overbidder'
   } else if (tacticCount >= 2) {
     behavior = 'combo_tactician'
-  } else if (/(?:student|birthday|sympathy|tight budget|can.?t afford|single mother|unemployed)/i.test(allCustomerText)) {
+  } else if (/(?:student|birthday|sympathy|tight budget|can.?t afford|single mother|unemployed|grief|grieving|sad|depressed|tough day|bad day|crying|died|death|loss|lost my|hospital|sick|ill|broke|struggling|hardship|please.*help)/i.test(allCustomerText)) {
     behavior = 'emotional_appealer'
   } else if (/(?:cheaper|elsewhere|competitor|amazon|flipkart|meesho|got it for)/i.test(allCustomerText)) {
     behavior = 'comparison_shopper'
@@ -2611,12 +2619,11 @@ function buildBehaviorHint(
       `"I came down ${currencySymbol}X, can you meet me at ${currencySymbol}Y?"`,
 
     emotional_appealer:
-      `CUSTOMER STRATEGY: Personal story / emotional appeal (sick parent, ` +
-      `student, birthday, tight month). VALIDATE the person specifically (` +
-      `"I'm sorry to hear about your mum  -  that's really tough") and ask ONE ` +
-      `caring follow-up about THEM. Only then, if they steer back to price, ` +
-      `make a SMALL concession  -  never leap to your best price. Reward the ` +
-      `relationship, not the sob story.`,
+      `CUSTOMER STRATEGY: Personal story / emotional appeal (sick parent, grief, illness, hardship, birthday, tight month). ` +
+      `VALIDATE the person specifically and warmly ("I'm sorry to hear that  -  that sounds really tough"). ` +
+      `Do NOT offer any discount because of the emotional story, grief, or hardship. Keep the price fair and unchanged. ` +
+      `If they ask for a discount because of the hardship, decline kindly and redirect to product value or a fair decision. ` +
+      `If they genuinely have a budget constraint (a real number), handle it as a budget case, not as emotional pressure.`,
 
     walkout_threatener:
       `CUSTOMER STRATEGY: Frequent walkout threats. They're testing you. ` +
@@ -3242,6 +3249,8 @@ QUALITY RULES:
 - Never repeat a sentence, selling point, joke or question you already used in this conversation. Say something new or say nothing.
 - If the shopper mentions buying more than one / two / a bundle / a quantity, acknowledge it explicitly and work from that (for example ask what total price would work for both) instead of ignoring it or treating it as a single-item lowball.
 - Not every message is a price negotiation. Greetings, jokes, emotional messages, personal stories, casual chat and unrelated questions deserve a human, conversational reply first - only steer to price when the shopper actually raises it.
+- NEVER offer a discount because of a sob story, grief, tragedy, illness, personal hardship, or emotional manipulation. Acknowledge the feeling warmly and humanly, but keep the price fair and unchanged. A discount is for a real purchase decision, not for emotional pressure.
+- LEARN FROM THE CONVERSATION: use SESSION MEMORY. If you know the customer's name, use it naturally (not every line). If you know their need, budget, objection, or what they've already asked, answer based on that - do not repeat yourself or re-introduce the product. If they already rejected a price, never offer the same number again. If they keep asking about the same thing, give a clearer, more direct answer.
 - Never force every conversation back to price. A "hello", "I think I am Batman" or "I had a tough day" is not a bid; answer it like a person, not a price bot.
 - Use conversation memory: do not repeat the same opening, same CTA, same joke, or same counter phrasing.
 - Be detailed enough to feel helpful, but keep it tight (1-3 sentences).
