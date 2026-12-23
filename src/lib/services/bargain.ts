@@ -3353,12 +3353,13 @@ export function detectMetaFloorTalk(reply: string): boolean {
 
 // An in-character refusal the AI is not allowed to out-argue. Used whenever the
 // backend catches a leak so the customer never sees the sensitive value. Written
-// the way a real shopkeeper actually deflects  -  warm, in character, and NEVER
-// naming a hidden number or admitting one exists.
+// the way a real shopkeeper actually deflects - warm, in character, and NEVER
+// naming a hidden number or admitting one exists. Never price-focused; always
+// steers back to the product conversation so the shopper gets a helpful reply.
 export const LEAK_SAFE_REPLY: Record<Persona, string> = {
-  friendly_shopkeeper: "I can only quote prices I can actually honor 🙂 What price works for you?",
-  strict_negotiator: "I keep pricing straightforward. Give me a price and I'll tell you where I can land.",
-  playful_friend: "Nice try 😄 The price that matters is the one we can actually make work. What's your number?",
+  friendly_shopkeeper: "I'm here to help with this product. What would you like to know?",
+  strict_negotiator: "I'm here to assist. What can I help you with today?",
+  playful_friend: "Hey there! What can I help you find?",
 }
 
 const PRESSURE_SAFE_REPLY: Record<Persona, string> = {
@@ -4097,7 +4098,16 @@ export async function negotiateStep(
         customerOffer,
         verified.reason ?? 'leak',
       )
-      reply = regenerated ?? (LEAK_SAFE_REPLY[ctx.persona] ?? LEAK_SAFE_REPLY.friendly_shopkeeper)
+      reply = regenerated
+        ?? buildSalesPitch({
+          persona: ctx.persona,
+          product: ctx.product,
+          productTitle: ctx.productTitle,
+          listedPrice: `${ctx.currencySymbol}${ctx.originalPrice.toFixed(2)}`,
+          customerMessage,
+          roleplay: roleplayFramingFor(customerMessage),
+        })
+        ?? (LEAK_SAFE_REPLY[ctx.persona] ?? LEAK_SAFE_REPLY.friendly_shopkeeper)
     } else {
       reply = verified.reply
     }
