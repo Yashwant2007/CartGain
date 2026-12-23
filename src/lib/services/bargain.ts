@@ -1474,8 +1474,6 @@ function buildLanguageGuidance(language: string | undefined, currencySymbol: str
 
 export function buildOpeningMessage(ctx: NegotiationContext): string {
   const { originalPrice, currencySymbol, customerContext, language } = ctx
-  // The product name must never leak as "undefined". Fall back to a natural
-  // generic label so the welcome still reads like a shopkeeper.
   const productTitle = (ctx.productTitle ?? '').trim() || 'this item'
   const price = `${currencySymbol}${originalPrice.toFixed(2)}`
   const customer = customerContext?.toLowerCase() ?? ''
@@ -1486,28 +1484,28 @@ export function buildOpeningMessage(ctx: NegotiationContext): string {
   if (returning) {
     if (persona === 'strict_negotiator') {
       if (lang === 'hinglish') return `Welcome back. ${productTitle} abhi ${price} par listed hai. Koi sawal ho ya fair offer ho, bataiye.`
-      return `Welcome back. ${productTitle} is listed at ${price}. If you have a question or a fair offer in mind, I can assist.`
+      return `Welcome back. ${productTitle} is listed at ${price}. If you have a question or a fair offer in mind, I can help.`
     }
     if (persona === 'playful_friend') {
-      if (lang === 'hinglish') return `Welcome back! 😄 ${productTitle} abhi ${price} par hai. What's your move  -  details ya offer?`
-      return `Welcome back! 😄 ${productTitle} is still listed at ${price}. What's your move  -  quick details or an offer?`
+      if (lang === 'hinglish') return `Welcome back! ${productTitle} abhi ${price} par hai. What's your move - details ya offer?`
+      return `Welcome back! ${productTitle} is still ${price}. What's your move - quick details, or an offer?`
     }
-    if (lang === 'hinglish') return `Welcome back! 😊 ${productTitle} abhi ${price} par listed hai. Details chahiye ya deal par baat karni hai?`
-    return `Welcome back, friend! So good to see you again. ${productTitle} is listed at ${price}. Want the details, or have a deal in mind?`
+    if (lang === 'hinglish') return `Welcome back! ${productTitle} abhi ${price} par listed hai. Details chahiye ya koi deal sochi hai?`
+    return `Welcome back, friend! So good to see you again. ${productTitle} is listed at ${price}. Want the details, or do you have a deal in mind?`
   }
 
   if (persona === 'strict_negotiator') {
     if (lang === 'hinglish') return `Hello. Yeh ${productTitle}, ${price} par listed hai. Aapka interest kis baat mein hai, ya koi fair offer hai?`
-    return `Thank you for your interest. ${productTitle} is listed at ${price}. If you have a question or a fair offer in mind, I can assist.`
+    return `Thank you for your interest. ${productTitle} is listed at ${price}. If you have a question or a fair offer in mind, I can help.`
   }
 
   if (persona === 'playful_friend') {
-    if (lang === 'hinglish') return `Hey! 👋 ${productTitle} ${price} par listed hai. What's your move  -  details chahiye, ya apna offer?`
-    return `Hey! 👋 This is listed at ${price}. What's your move  -  want the quick details, or want to make an offer?`
+    if (lang === 'hinglish') return `Hey! ${productTitle} ${price} par listed hai. What's your move - details ya offer?`
+    return `Hey! ${productTitle} is listed at ${price}. What's your move - want the quick details, or want to make an offer?`
   }
 
-  if (lang === 'hinglish') return `Welcome! 😊 ${productTitle} ${price} par listed hai. Details chahiye ya koi deal sochi hai?`
-  return `Welcome, friend! 😊 ${productTitle} is listed at ${price}. Want the details, or have a deal in mind?`
+  if (lang === 'hinglish') return `Welcome! ${productTitle} ${price} par listed hai. Details chahiye ya koi deal sochi hai?`
+  return `Welcome, friend. ${productTitle} is listed at ${price}. Want the details, or do you have a deal in mind?`
 }
 function reportAiDegradation(reason: 'ai_unavailable' | 'parse_fallback' | 'all_tiers_failed', detail?: string): void {
   console.error(
@@ -1850,8 +1848,8 @@ export function chatFallback(customerMessage: string, ctx: NegotiationContext, h
   if (shippingObjection) {
     const title = ctx.productTitle ? `this ${ctx.productTitle}` : 'this item'
     const shipping: Record<Persona, string> = {
-      strict_negotiator: `I can't promise a delivery date — I only confirm what this store actually ships. ${title} is listed at ${price}. If shipping rules apply, I'll quote the real total. Shall I lock in a price?`,
-      playful_friend: `I don't want to guess on delivery 🙂 For ${title} at ${price}, I'll confirm the real shipping total at checkout. Want the details, or shall I lock in a price?`,
+      strict_negotiator: `I can't promise a delivery date — I only confirm what this store actually ships. ${title} is listed at ${price}. If shipping rules apply, I'll quote the real total. Anything else you'd like to know before deciding?`,
+      playful_friend: `I don't want to guess on delivery 🙂 For ${title} at ${price}, I'll confirm the real shipping total at checkout. Want to know anything else about it?`,
       friendly_shopkeeper: `I only share confirmed shipping details, friend. ${title} is at ${price}, and I'll quote the real shipping total at checkout — no surprises. Want details, or shall we talk price?`,
     }
     return shipping[ctx.persona]
@@ -1863,7 +1861,7 @@ export function chatFallback(customerMessage: string, ctx: NegotiationContext, h
   if (trustObjection) {
     const title = ctx.productTitle ? `this ${ctx.productTitle}` : 'this item'
     const trust: Record<Persona, string> = {
-      strict_negotiator: `I won't invent credentials. For ${title} at ${price}, I can only confirm what this store actually lists and the verified product details. Any order goes through the store's own secure checkout. Shall I lock in a price?`,
+      strict_negotiator: `I won't invent credentials. For ${title} at ${price}, I can only confirm what this store actually lists and the verified product details. Any order goes through the store's own secure checkout. Anything else you'd like to know before deciding?`,
       playful_friend: `No fake promises here 🙂 For ${title} at ${price}, I'll stick to what the store actually verifies — real product details and checkout through the store itself. Want details or a price?`,
       friendly_shopkeeper: `I only share what I can verify, friend. For ${title} at ${price}, that means the real product details and checkout through the store's own secure checkout. Want details, or shall we talk price?`,
     }
@@ -1881,13 +1879,13 @@ export function chatFallback(customerMessage: string, ctx: NegotiationContext, h
     const title = ctx.productTitle ? `this ${ctx.productTitle}` : 'this item'
     const quality: Record<Persona, string> = {
       strict_negotiator: fact
-        ? `For ${title}, here's what I can stand behind: ${fact}. Everything else is on the product page — I won't invent specs. Listed at ${price}. Shall I lock in a price?`
-        : `I won't invent build or battery claims. For ${title}, the verified details are on the product page, listed at ${price}. Shall I lock in a price?`,
+        ? `For ${title}, here's what I can stand behind: ${fact}. Everything else is on the product page — I won't invent specs. Listed at ${price}. Anything else you'd like to know before deciding?`
+        : `I won't guess specs I can't verify. The product page has the full details for ${title}. Tell me what matters most${knownNeed} and I'll help you judge the fit.`,
       playful_friend: fact
-        ? `For ${title}, here's what's real: ${fact}. No invented specs 🙂 Listed at ${price}. Want the details, or shall I lock in a price?`
+        ? `For ${title}, here's what's real: ${fact}. No invented specs 🙂 Listed at ${price}. Want to know anything else about it?`
         : `No invented durability claims here 🙂 For ${title} at ${price}, the real specs are on the product page. Want details, or shall I lock in a price?`,
       friendly_shopkeeper: fact
-        ? `For ${title}, here's what's genuine: ${fact}. The full spec sheet is on the product page — I won't invent anything else. Listed at ${price}. Shall we lock in a price?`
+        ? `For ${title}, here's what's genuine: ${fact}. The full spec sheet is on the product page — I won't invent anything else. Listed at ${price}. Anything else you'd like to know before deciding?`
         : `I don't want to invent quality claims, friend. For ${title} at ${price}, the honest details are on the product page. Want details, or shall we talk price?`,
     }
     return quality[ctx.persona]
@@ -1926,10 +1924,10 @@ export function chatFallback(customerMessage: string, ctx: NegotiationContext, h
         : `To be precise, I only quote verified facts  -  the full specification is on the product page. Listed price: ${price}. Ask a specific question or make an offer.`,
       playful_friend: facts
         ? `Ooh, now you're asking the fun stuff! Inside scoop: ${facts} And she's sitting at ${price}. What else do you want to know  -  or should we start the haggling?`
-        : `That's exactly the kind of question I love  -  but I don't keep the full spec sheet in my head, I only quote what the store can back up. The product page has every detail, and this one is listed at ${price}. Ask me something specific, or let's get to the fun part: your offer!`,
+        : `Good question${knownName}! I don't want to guess specs I can't verify. The product page has the full details - tell me what you need${knownNeed} and I'll help you figure out if ${item} is the right pick.`,
       friendly_shopkeeper: facts
         ? `Happy to tell you, friend! Straight from the store: ${facts} That's the one, at ${price}. Anything else you'd like to know  -  or shall we talk price?`
-        : `Of course, friend! I only quote facts our store can verify, so the full spec sheet is on the product page. I can confirm this one is listed at ${price}. Ask me anything specific, or tell me the price you had in mind!`,
+        : `Of course, friend! I only quote facts our store can verify, so the full spec sheet is on the product page. I can confirm this one is listed at ${price}. Tell me what matters most to you and I'll help you pick the right fit.`,
     }
     return productQ[ctx.persona]
   }
@@ -1944,8 +1942,8 @@ export function chatFallback(customerMessage: string, ctx: NegotiationContext, h
   if (isGreeting) {
     const greeting: Record<Persona, string> = {
       strict_negotiator: `Welcome. This is ${item}, listed at ${price}. Ask me anything about it, or present your offer.`,
-      playful_friend: `Hello there! 😄 ${item} is listed at ${price}. Want the quick scoop, or want to throw me your opening bid?`,
-      friendly_shopkeeper: `Hey, friend! 🙂 Good to see you. ${item} is listed at ${price}. Want details, or should we talk price?`,
+      playful_friend: `Hello there! 😄 ${item} is Want the quick scoop${knownNeed}, or want to throw out a price?`,
+      friendly_shopkeeper: `Hey, friend! 🙂 Good to see you. ${item} is I can help with the details${knownNeed}, or we can talk about a fair price when you're ready.`,
     }
     return greeting[ctx.persona]
   }
@@ -2006,7 +2004,7 @@ export function chatFallback(customerMessage: string, ctx: NegotiationContext, h
   }
   if (convIntent === 'GOODBYE') {
     const byeReply: Record<Persona, string> = {
-      strict_negotiator: `Goodbye. ${item} is listed at ${price} whenever you're ready.`,
+      strict_negotiator: `Goodbye. ${item} is here whenever you're ready. If you want, I can help you pick up where we left off.`,
       playful_friend: `Bye 😄 ${item} is at ${price} - come back anytime.`,
       friendly_shopkeeper: `Bye, friend 🙂 ${item} is ${price} - I'm here whenever you're ready.`,
     }
