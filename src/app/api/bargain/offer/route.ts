@@ -64,7 +64,7 @@ import { toNumericId } from '@/lib/shopify-line-items'
 import { issueRetentionDiscount, buildBargainClaimUrl, generateBargainCode, type IssuedBargainCode } from '@/lib/bargain/purchase'
 import { createQuote } from '@/lib/bargain/quote'
 import { track } from '@/lib/analytics/track'
-import { resolveSessionLearning, recordLearningEvent, loadLearningConfig } from '@/lib/bargain/learning/service'
+import { resolveSessionLearning, recordLearningEvent, loadLearningConfig, loadStoreLearningInsight } from '@/lib/bargain/learning/service'
 import { isFeatureEnabled } from '@/lib/feature-flags'
 import { bargainRequestMetrics } from '@/lib/bargain/request-metrics'
 import type { BargainDecision, BargainOfferSuccess, BargainValueClarification } from '@/lib/bargain/api-types'
@@ -1726,8 +1726,22 @@ export async function POST(request: NextRequest) {
     ctx.adaptive = adaptive
     ctx.voice = voice
     ctx.trendPrompt = trendPrompt
+    if (learningResolved) {
+      ctx.learningInsight = await loadStoreLearningInsight({
+        storeId: bargainSession.storeId,
+        environment: 'production',
+        version: learningResolved.selection.version,
+        contextKey: learningResolved.selection.contextKey,
+      })
+    }
     const restoredSessionMemory = readSessionMemoryFromMessages(bargainSession.messages)
     const memorySignals = countSessionMemorySignals(bargainSession.messages, liveTurn.mode)
+    const priorObjection = restoredSessionMemory?.objection ?? null
+    const currentObjection = intentAnalysis.objection ?? null
+    const resolvedObjections = [...(restoredSessionMemory?.resolvedObjections ?? [])]
+    if (priorObjection && (!currentObjection || currentObjection !== priorObjection || intentAnalysis.intent === 'PURCHASE_READY')) {
+      if (!resolvedObjections.includes(priorObjection)) resolvedObjections.push(priorObjection)
+    }
     ctx.sessionMemory = buildSessionMemory({
       intent: intentAnalysis,
       signals: shopperSignals,
@@ -1740,6 +1754,8 @@ export async function POST(request: NextRequest) {
       concessionCount: memorySignals.concessionCount,
       customerMessage: interpretedMessage,
       turnCount: restoredSessionMemory?.turnCount,
+      offerHistory: restoredSessionMemory?.offerHistory ?? [],
+      resolvedObjections,
     })
     turnMetadata = {
       ...turnMetadata,

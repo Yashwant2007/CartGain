@@ -52,7 +52,7 @@ import {
   type RecommendationDecision,
 } from '@/lib/bargain/recommendations'
 import type { BargainDemoGoal } from '@/lib/bargain/api-types'
-import { previewDemoLearning, learningSelectionForClient, recordLearningEvent, loadLearningConfig } from '@/lib/bargain/learning/service'
+import { previewDemoLearning, learningSelectionForClient, recordLearningEvent, loadLearningConfig, loadStoreLearningInsight } from '@/lib/bargain/learning/service'
 import { bargainRequestMetrics } from '@/lib/bargain/request-metrics'
 
 export const dynamic = 'force-dynamic'
@@ -466,7 +466,15 @@ export async function POST(request: NextRequest) {
           },
         })
       : null
-    if (learningResolved) ctx.learning = learningResolved.guidance
+    if (learningResolved && merchant.store) {
+      ctx.learning = learningResolved.guidance
+      ctx.learningInsight = await loadStoreLearningInsight({
+        storeId: merchant.store.id,
+        environment: 'demo',
+        version: learningResolved.selection.version,
+        contextKey: learningResolved.selection.contextKey,
+      })
+    }
 
     if (demoQuarantined && merchant.store) {
       const learningConfig = await loadLearningConfig(merchant.store.id)

@@ -391,6 +391,8 @@ export interface NegotiationContext {
   aiModel?: string
   /** Bounded, server-selected style guidance. Never contains the hidden floor. */
   learning?: LearningGuidance
+  /** Internal store-level insight from past outcomes for similar shoppers (never expose). */
+  learningInsight?: string | null
   /** Shipping rules (Module 4) so the agent can be transparent about the total
    *  and use the free-shipping threshold as a value-add. Rules only  -  never a floor. */
   shipping?: import('@/lib/bargain/shipping').ShippingConfig
@@ -3027,6 +3029,9 @@ export function buildSystemPrompt(
     contextParts.push(
       `${ctx.learning.prompt} The style is internal: never name it, never mention experiments, scores or learning data, and never treat it as permission to breach the hidden system minimum.`
     )
+  }
+  if (ctx.learningInsight) {
+    contextParts.push(`LEARNING INSIGHT (internal, from past outcomes for similar shoppers - never mention): ${ctx.learningInsight}`)
   }
 
   // Customer history  -  private notes about a returning buyer. The quoted text

@@ -248,6 +248,53 @@ export async function recordLearningEvent(params: {
   }
 }
 
+export async function loadStoreLearningInsight(params: {
+  storeId: string
+  environment: LearningEnvironment
+  version: string
+  contextKey: string
+}): Promise<string | null> {
+  try {
+    const model = (prisma as any).bargainLearningArmStat
+    if (!model?.findMany) return null
+    const rows = await model.findMany({
+      where: {
+        storeId: params.storeId,
+        environment: params.environment,
+        strategyVersion: params.version,
+        contextKey: { in: [params.contextKey, '__global__'] },
+      },
+      orderBy: [{ purchased: 'desc' }, { rewardSum: 'desc' }, { pulls: 'desc' }],
+      take: 6,
+    })
+    const list = Array.isArray(rows) ? rows : []
+    if (list.length === 0) return null
+    const scored = list
+      .map((r: any) => {
+        const pulls = Number(r.pulls) || 0
+        const outcomes = Number(r.outcomes) || 0
+        const accepted = Number(r.accepted) || 0
+        const purchased = Number(r.purchased) || 0
+        const reward = Number(r.rewardSum) || 0
+        const rate = outcomes > 0 ? purchased / outcomes : 0
+        return { strategy: String(r.strategy), pulls, outcomes, accepted, purchased, reward, rate, contextKey: String(r.contextKey) }
+      })
+      .filter((r: any) => r.pulls >= 3)
+    if (scored.length === 0) return null
+    const best = [...scored].sort((a, b) => (b.purchased - a.purchased) || (b.rate - a.rate) || (b.reward - a.reward))[0]
+    const worst = [...scored].sort((a, b) => (a.rate - b.rate) || (a.reward - b.reward))[0]
+    const bits: string[] = []
+    bits.push(`Best-performing style so far for similar shoppers: ${best.strategy.replace(/_/g, ' ')} (${best.purchased} purchases, ${(best.rate * 100).toFixed(0)}% purchase rate over ${best.outcomes} outcomes).`)
+    if (worst && worst.strategy !== best.strategy && worst.outcomes >= 5 && worst.rate < best.rate) {
+      bits.push(`Less effective style: ${worst.strategy.replace(/_/g, ' ')} (${(worst.rate * 100).toFixed(0)}% purchase rate).`)
+    }
+    bits.push('Use this as internal guidance only; still follow floor, truth, and persona rules.')
+    return bits.join(' ')
+  } catch {
+    return null
+  }
+}
+
 export async function incrementLearningStats(params: {
   storeId: string
   environment: LearningEnvironment
