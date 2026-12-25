@@ -7,6 +7,10 @@ export const maxDuration = 60
 
 // Retention policy (matches privacy policy, DPDP Act 2023):
 // - Cart PII (email/phone/name/items): anonymized 90 days after abandonment
+// - Old carts without a RecoveredCart: hard-deleted 90 days after abandonment
+//   (cascading their messages and short links); recovered carts stay for
+//   RecoveredCart / RevenueShareEvent billing and analytics integrity
+// - Communication messages: hard-deleted 90 days after cart abandonment
 // - Bargain sessions + messages: deleted 90 days after start (transient negotiation data)
 // - Data access logs: deleted after 180 days
 // - Verification tokens: deleted 7 days after expiry
@@ -102,22 +106,25 @@ export async function POST(request: NextRequest) {
       anonymizedCount = fallback.count
     }
 
-    // Message bodies can contain names, products and offers. Once the cart is
-    // past retention, keep the delivery row for aggregate analytics but remove
-    // the content and the provider id (a WhatsApp/Resend identifier).
-    const redactedMessages = await prisma.message.updateMany({
-      where: {
-        cart: { abandonedAt: { lt: cartCutoff } },
-        OR: [
-          { content: { not: '[redacted after retention period]' } },
-          { providerId: { not: null } },
-        ],
-      },
-      data: {
-        content: '[redacted after retention period]',
-        providerId: null,
-      },
+    // Hard-delete old communication rows so storage stops growing monotonically.
+    // Aggregate reporting uses Analytics daily rows, not individual messages.
+    const deletedMessages = await prisma.message.deleteMany({
+      where: { cart: { abandonedAt: { lt: cartCutoff } } },
     })
+
+    // Hard-delete old carts that never produced a recovery attribution. Carts
+    // with a RecoveredCart are retained (anonymized above) because
+    // RevenueShareEvent references RecoveredCart and deleting it would break
+    // billing/revenue-share integrity. Deleting a Cart cascades its Message and
+    // RecoveryShortLink rows.
+    const deletedCarts = await prisma.$executeRawUnsafe(
+      `DELETE FROM "Cart" c
+        WHERE c."abandonedAt" < $1
+          AND NOT EXISTS (
+            SELECT 1 FROM "RecoveredCart" rc WHERE rc."cartId" = c."id"
+          )`,
+      cartCutoff,
+    )
 
     // 2. Delete old bargain learning rows, then sessions (cascades messages).
     const learningConfigModel = (prisma as any).bargainLearningConfig
@@ -171,7 +178,8 @@ export async function POST(request: NextRequest) {
       message: 'Data retention applied',
       status: 'ok',
       anonymizedCarts: anonymizedCount,
-      redactedMessages: redactedMessages.count,
+      deletedMessages: deletedMessages.count,
+      deletedCarts,
       deletedBargainSessions: bargainSessions.count,
       deletedBargainLearningEvents: learningEventCount,
       deletedBargainLearningOutcomes: learningOutcomes.count,
@@ -181,7 +189,8 @@ export async function POST(request: NextRequest) {
       deletedCustomerDataExports: exports.count,
       policy: {
         cartPIIAnonymizedAfterDays: CART_RETENTION_DAYS,
-        messageContentRedactedAfterDays: CART_RETENTION_DAYS,
+        cartsDeletedAfterDays: CART_RETENTION_DAYS,
+        messagesDeletedAfterDays: CART_RETENTION_DAYS,
         bargainSessionsDeletedAfterDays: BARGAIN_RETENTION_DAYS,
         bargainLearningEventsDeletedAfterDays: LEARNING_EVENT_RETENTION_DAYS,
         bargainLearningOutcomesDeletedAfterDays: LEARNING_OUTCOME_RETENTION_DAYS,

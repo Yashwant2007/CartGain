@@ -17,7 +17,7 @@ Define retention periods and deletion procedures for personal data.
 | Store Configuration | Store life + 90 days | Support transition | Secure deletion |
 | Customer Contact Data (abandoned carts) | 90 days after cart abandonment | Cart recovery window (excessive retention avoided) | Anonymized or deleted |
 | Cart & Order Data | 90 days (operational); Revenue events 8 years | Attribution + tax | Anonymized for analytics after 90d; financial records retained 8y |
-| Communication Logs | 90 days (anonymized); Opt-out records: indefinite | Compliance proof | Anonymized after 90d; opt-outs preserved for suppression |
+| Communication Logs | 90 days; Opt-out records: indefinite | Compliance proof | Deleted after 90d; aggregate delivery counts and opt-outs preserved |
 | AI Interaction Data | Session: 90 days; Anonymized training data: indefinite (no PII) | Improve service | PII stripped before anonymization |
 | Technical/Access Logs | 180 days | Security monitoring | Rotated/deleted |
 | Cookies/Consent | Consent: 1 year; Session: browser session | Compliance | Expiration + cleanup |
