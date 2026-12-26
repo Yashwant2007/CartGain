@@ -77,6 +77,42 @@ function cleanFact(value: unknown, max = 130): string | null {
   return trimmed.length > max ? `${trimmed.slice(0, max).trimEnd()}…` : trimmed
 }
 
+function shortFact(value: unknown, max = 72): string | null {
+  if (typeof value !== 'string') return null
+  const trimmed = value.replace(/\s+/g, ' ').trim().replace(/[.!?]+$/, '')
+  if (!trimmed) return null
+  if (trimmed.length <= max) return trimmed
+  const slice = trimmed.slice(0, max)
+  const lastSpace = slice.lastIndexOf(' ')
+  return (lastSpace > max * 0.6 ? slice.slice(0, lastSpace) : slice).trimEnd()
+}
+
+function isPlaceholder(value: string | null): boolean {
+  return !value || /^(default|default title|untitled|n\/a|none|other)$/i.test(value.trim())
+}
+
+/** Pull one clean, short, human-readable phrase from a verified description that
+ *  actually answers the shopper's question. Never dumps the raw spec string and
+ *  never truncates mid-word. */
+function shortFocusedDescriptionFact(description: unknown, focus: QuestionFocus): string | null {
+  if (typeof description !== 'string' || !description.trim()) return null
+  const clauses = description
+    .replace(/\s+/g, ' ')
+    .split(/(?<=[.!?])\s+|,\s*|\s+[-–]\s+/)
+    .map((c) => shortFact(c, 72))
+    .filter((c): c is string =>
+      c !== null &&
+      c.length >= 12 &&
+      /\s/.test(c) &&
+      !/(.)\1{4,}/.test(c) &&
+      new Set(c.toLowerCase().replace(/\s/g, '')).size >= 5,
+    )
+  if (clauses.length === 0) return null
+  const matched = clauses.filter((c) => factMatchesFocus(c, focus))
+  const pool = matched.length > 0 ? matched : clauses
+  return pool[0] ?? null
+}
+
 function factList(value: unknown): unknown[] {
   if (Array.isArray(value)) return value
   if (typeof value === 'string' && value.trim()) return [value]
@@ -86,15 +122,27 @@ function factList(value: unknown): unknown[] {
 export function verifiedProductFact(ctx: ComparisonPitchContext): string | null {
   const product = ctx.product
   if (!product || product.fetchFailed) return null
-  const approved = factList(product.merchantApprovedSellingPoints).map((p) => cleanFact(p)).filter(Boolean)
+  const approved = factList(product.merchantApprovedSellingPoints)
+    .map((p) => shortFact(p))
+    .filter((p): p is string => Boolean(p))
   if (approved.length > 0) return approved[0] as string
-  const description = cleanFact(product.description, 150)
-  if (description) return description
-  const identity = [cleanFact(product.vendor, 40), cleanFact(product.productType, 40)].filter(Boolean).join(' ')
-  if (identity) return identity
-  const tags = factList(product.tags).map((tag) => cleanFact(tag, 40)).filter(Boolean).slice(0, 3)
+  const material = materialPhrase(
+    [product.description, ...factList(product.merchantApprovedSellingPoints)].join(' '),
+  )
+  const type = shortFact(product.productType, 40)
+  if (material && type && !isPlaceholder(type)) {
+    return `${material.toLowerCase()} ${type.toLowerCase()}`
+  }
+  if (material) return material.toLowerCase()
+  const focused = shortFocusedDescriptionFact(product.description, questionFocus(ctx.customerMessage))
+  if (focused) return focused
+  if (type && !isPlaceholder(type)) return type.toLowerCase()
+  const tags = factList(product.tags)
+    .map((tag) => shortFact(tag, 30))
+    .filter((tag): tag is string => !isPlaceholder(tag))
+    .slice(0, 2)
   if (tags.length > 0) return tags.join(', ')
-  return cleanFact(product.title || ctx.productTitle, 80)
+  return shortFact(product.title || ctx.productTitle, 60)
 }
 
 function pitchLine(ctx: ComparisonPitchContext): string {
@@ -112,12 +160,6 @@ function closeLine(ctx: ComparisonPitchContext): string {
 
 function splitSentences(reply: string): string[] {
   return reply.match(/[^.!?]+[.!?]?\s*/g) ?? [reply]
-}
-
-function salesPitchClose(ctx: ComparisonPitchContext): string {
-  if (ctx.persona === 'strict_negotiator') return 'If that fits your need, I can review a fair offer.'
-  if (ctx.persona === 'playful_friend') return "If that sounds like your kind of thing, I can make the next step easy."
-  return 'If that fits what you were looking for, I can help you take the next step.'
 }
 
 type QuestionFocus = 'quality' | 'portable' | 'use' | 'material' | 'delivery' | 'size' | 'warranty' | 'general'
@@ -144,27 +186,6 @@ function factMatchesFocus(fact: string, focus: QuestionFocus): boolean {
   if (focus === 'warranty') return /\b(warranty|guarantee|return|refund|replace|support)\b/.test(t)
   if (focus === 'use') return /\b(use|works|compatible|designed|ideal|suitable|for)\b/.test(t)
   return true
-}
-
-function verifiedProductFacts(ctx: ComparisonPitchContext): string[] {
-  const product = ctx.product
-  if (!product || product.fetchFailed) return []
-  const facts: string[] = []
-  for (const p of factList(product.merchantApprovedSellingPoints)) {
-    const fact = cleanFact(p)
-    if (fact) facts.push(fact)
-  }
-  const description = cleanFact(product.description, 150)
-  if (description) facts.push(description)
-  const identity = [cleanFact(product.vendor, 40), cleanFact(product.productType, 40)].filter(Boolean).join(' ')
-  if (identity) facts.push(identity)
-  for (const tag of factList(product.tags)) {
-    const fact = cleanFact(tag, 40)
-    if (fact) facts.push(fact)
-  }
-  const title = cleanFact(product.title || ctx.productTitle, 80)
-  if (title) facts.push(title)
-  return Array.from(new Set(facts.map((f) => f.trim()).filter(Boolean)))
 }
 
 function stableHash(input: string): number {
@@ -195,40 +216,6 @@ function materialPhrase(text: string): string | null {
   }
   if (found.length === 0) return null
   return found.slice(0, 2).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' & ')
-}
-
-function variantSummary(ctx: ComparisonPitchContext): string | null {
-  const product = ctx.product
-  if (!product || product.fetchFailed || !product.variants || product.variants.length === 0) return null
-  const seen = new Set<string>()
-  for (const v of product.variants) {
-    for (const a of v.attributes ?? []) {
-      if (a && a.trim()) seen.add(a.trim())
-    }
-  }
-  const list = Array.from(seen)
-  if (list.length === 0) return null
-  return list.slice(0, 6).join(', ')
-}
-
-/**
- * A compact, honest product summary the shopkeeper can stand behind: the
- * material named in the verified description / selling points, and the size
- * & colour options carried by the variants. Returns null when there is nothing
- * verified to add beyond the facts already surfaced.
- */
-function productSummaryLine(ctx: ComparisonPitchContext): string | null {
-  const product = ctx.product
-  if (!product || product.fetchFailed) return null
-  const bits: string[] = []
-  const material = materialPhrase(
-    [product.description, ...(product.merchantApprovedSellingPoints ?? [])].join(' '),
-  )
-  if (material) bits.push(`Material: ${material}.`)
-  const variants = variantSummary(ctx)
-  if (variants) bits.push(`Available in: ${variants}.`)
-  if (bits.length === 0) return null
-  return bits.join(' ')
 }
 
 const VARIANT_ASK_RE = /\b(?:sizes?|variants?|options?|colou?rs?|variant\s+names?)\b/i
@@ -284,87 +271,46 @@ export function verifiedVariantPriceReply(ctx: ComparisonPitchContext): string |
   return [lead, ...lines, selected, close].filter(Boolean).join('\n')
 }
 
-/** Gentle, honest nudge toward a multi-item bundle so the store lifts AOV.
- *  Never invents a specific discount — the server computes any real bundle
- *  quote from live prices and floors when the shopper takes it up. */
-function bundleNudge(ctx: ComparisonPitchContext): string | null {
-  const product = ctx.product
-  if (!product || product.fetchFailed || product.price <= 0) return null
-  return 'Buying more than one? Ask me for a bundle price and I will work it out from the real list.'
-}
-
-function selectVerifiedFacts(ctx: ComparisonPitchContext, limit = 2): string[] {
-  const facts = verifiedProductFacts(ctx)
-  if (facts.length === 0) return []
-  const focus = questionFocus(ctx.customerMessage)
-  const matched = facts.filter((f) => factMatchesFocus(f, focus))
-  const pool = matched.length > 0 ? matched : facts
-  const seed = String(ctx.turnKey ?? ctx.customerMessage ?? ctx.productTitle ?? '')
-  const offset = seed ? stableHash(seed) % pool.length : 0
-  const picked: string[] = []
-  for (let i = 0; i < pool.length && picked.length < limit; i++) {
-    picked.push(pool[(offset + i) % pool.length])
-  }
-  return picked
-}
-
-function questionLead(ctx: ComparisonPitchContext, focus: QuestionFocus, title: string): string {
-  const seed = `${ctx.turnKey ?? ''}|${ctx.customerMessage ?? ''}|${focus}|${ctx.persona ?? ''}`
-  const playful = {
-    portable: [`Quick travel check on ${title}:`, `Good question - here's the carry-friendly scoop on ${title}:`],
-    quality: [`Fair quality check on ${title}:`, `Good eye - here's what I can stand behind on ${title}:`],
-    general: [`Fair question - here's the honest ${title} rundown:`, `Happy to break down ${title}:`],
-  }
-  const strict = {
-    portable: [`Direct answer on ${title}:`, `On portability, here is what is verified for ${title}:`],
-    quality: [`Direct answer on ${title}:`, `On quality, here is what is verified for ${title}:`],
-    general: [`Fair question - here is what is verified for ${title}:`, `Direct answer on ${title}:`],
-  }
-  const friendly = {
-    portable: [`Good question - here's what I can confirm about carrying ${title}:`, `For portability, here is what I can honestly confirm about ${title}:`],
-    quality: [`Good question - here is the quality-side truth I can confirm for ${title}:`, `On quality, here is what I can honestly stand behind for ${title}:`],
-    general: [`Good question - here is what I can honestly confirm about ${title}:`, `Happy to help - here is what I can confirm about ${title}:`],
-  }
-  const family = ctx.persona === 'strict_negotiator' ? strict : ctx.persona === 'playful_friend' ? playful : friendly
-  const options = family[focus === 'portable' ? 'portable' : focus === 'quality' ? 'quality' : 'general']
-  return pickVariant(options, seed)
-}
-
 function focusClose(ctx: ComparisonPitchContext, focus: QuestionFocus): string {
   if (focus === 'portable' || focus === 'quality' || focus === 'material' || focus === 'size' || focus === 'use') {
-    if (ctx.persona === 'strict_negotiator') return 'If you tell me how you plan to use it, I can confirm the fit from verified details.'
-    if (ctx.persona === 'playful_friend') return "Tell me how you'll use it and I'll match the right detail - no guesswork."
-    return "If you tell me how you'll use it, I can confirm the best-fit detail from what's verified."
+    if (ctx.persona === 'strict_negotiator') return 'Tell me how you plan to use it and I can confirm the fit.'
+    if (ctx.persona === 'playful_friend') return "Tell me how you'll use it and I'll match the right detail."
+    return "Tell me how you'll use it and I can confirm the best fit."
   }
   return closeLine(ctx)
 }
 
+/** Maximum characters for any auto-generated product pitch. Keeps every reply
+ *  short, readable and understandable regardless of how messy catalog data is. */
+const MAX_PITCH_CHARS = 200
+
 export function buildSalesPitch(ctx: ComparisonPitchContext): string {
-  const title = cleanFact(ctx.product?.title || ctx.productTitle, 80) || 'this item'
-  const listed = cleanFact(ctx.listedPrice, 40)
-  const framing = cleanFact(ctx.roleplay, 40)
+  // Explicit variant/price questions get the honest structured listing.
+  const variantReply = variantOverrideReply(ctx)
+  if (variantReply) return variantReply
+
   const focus = questionFocus(ctx.customerMessage)
-  const facts = selectVerifiedFacts(ctx, 2)
-  const summary = productSummaryLine(ctx)
-  const lead = framing ? `${framing} framing noted - ${questionLead(ctx, focus, title)}` : questionLead(ctx, focus, title)
-  const answerBits: string[] = []
-  const matched = facts.filter((f) => factMatchesFocus(f, focus))
-  const primary = matched.length > 0 ? matched[0] : (facts.length > 0 ? facts[0] : null)
-  if (primary) answerBits.push(primary)
-  const extra = facts.filter((f) => f !== primary).slice(0, 1)
-  for (const e of extra) answerBits.push(`Also, ${e.charAt(0).toLowerCase()}${e.slice(1)}.`)
+  const fact = verifiedProductFact(ctx)
+  const title = shortFact(ctx.product?.title || ctx.productTitle, 48)
+  const listed = cleanFact(ctx.listedPrice, 30)
+  const framing = cleanFact(ctx.roleplay, 30)
 
-  const answerPart = answerBits.length > 0
-    ? answerBits.join(' ')
-    : `I can only confirm verified store details for ${title}, and I won't guess specs or reviews.`
+  // One clean, short fact sentence — never a raw description dump, shop/vendor
+  // name, "Default Title", or a stacked list of catalogue attributes.
+  const answerPart = fact
+    ? fact.replace(/\.$/, '')
+    : "I can only confirm verified store details for this item, and I won't guess specs or reviews"
 
-  const verifiedVariants = asksVariantPrices(ctx.customerMessage) ? variantPriceLines(ctx) : []
-  const priceLine = verifiedVariants.length > 0
-    ? `Verified variants and prices:\n${verifiedVariants.join('\n')}`
-    : listed ? `Listed at ${listed}.` : null
+  const prefix = !isPlaceholder(title) ? `${title}: ` : ''
+  const priceLine = listed ? ` Listed at ${listed}.` : ''
+  const frameLine = framing ? ` ${framing} framing noted.` : ''
+  const close = focusClose(ctx, focus)
 
-  const bundle = bundleNudge(ctx)
-  return [lead, answerPart, priceLine, summary, bundle, focusClose(ctx, focus)].filter(Boolean).join(' ')
+  let reply = `${prefix}${answerPart}.${priceLine}${frameLine} ${close}`.trim()
+  if (reply.length > MAX_PITCH_CHARS) {
+    reply = `${prefix}${answerPart.slice(0, 60).trimEnd().replace(/[.,;:\s]+$/, '')}.${frameLine} ${close}`
+  }
+  return reply
 }
 
 /**

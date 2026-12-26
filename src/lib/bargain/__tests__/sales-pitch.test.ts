@@ -130,16 +130,29 @@ describe('buildSalesPitch', () => {
     expect(out).not.toMatch(/best|guarantee|bestseller|selling out|what price|name a price/i)
   })
 
-  it('nudges toward a bundle to lift AOV without inventing a discount', () => {
-    const p = product({ title: 'Flared Zenims™', price: 1499, currency: 'INR' })
+  it('never dumps the raw description, vendor/shop name, Default Title or bundle wall', () => {
+    const p = product({
+      title: 'Off White Silk Woven Banarasi Saree',
+      vendor: 'test6cg',
+      productType: 'Default Title',
+      description: 'Saree Fabric Silk Colour Off White Work Woven Length 6.30 Mtr Saree 5.50 Mtr + blouse 0.80 Mtr Blouse Fabric Silk Colour Off White Work Woven Length 0.80 Mtr',
+      merchantApprovedSellingPoints: [],
+      price: 1899,
+      currency: 'INR',
+    })
     const out = buildSalesPitch({
       persona: 'strict_negotiator',
       product: p,
-      productTitle: 'Flared Zenims™',
+      productTitle: 'Off White Silk Woven Banarasi Saree',
+      listedPrice: '₹1899.00',
+      customerMessage: "the product is good let's do for 1500",
     })
 
-    expect(out).toMatch(/bundle/i)
-    expect(out).not.toMatch(/\d+%|discount percent|₹\d+/i)
+    expect(out.length).toBeLessThanOrEqual(200)
+    expect(out).not.toMatch(/test6cg|Saree Fabric|Length 6\.30|Default Title|Available in:|Material:|Buying more than one|bundle/i)
+    expect(out.toLowerCase()).toMatch(/silk/)
+    expect(out).toMatch(/₹1899\.00/)
+    expect(out).not.toMatch(/₹\d+\.\d+.*₹\d+\.\d+/)
   })
 
   it('falls back gracefully when there are no verified variants or material', () => {
@@ -196,8 +209,32 @@ describe('buildSalesPitch', () => {
     })
 
     expect(out.toLowerCase()).toMatch(/foldable|portable|30-hour|battery|aluminum/)
-    expect(out).toMatch(/Direct answer on|Here is what is verified/)
+    expect(out).toMatch(/SonicBeat Pro X/)
     expect(out).toMatch(/Listed at ₹2999\.00/)
+    expect(out.length).toBeLessThanOrEqual(200)
+  })
+
+  it('stays short and clean for every product regardless of catalog noise', () => {
+    const p = product({
+      title: 'Very Long Product Title With Every Spec Keyword Stuffed In It Beyond Reason',
+      vendor: 'noisy-shop-name',
+      productType: 'Default Title',
+      description: 'A'.repeat(600),
+      merchantApprovedSellingPoints: [],
+      price: 4999,
+      currency: 'INR',
+    })
+    const out = buildSalesPitch({
+      persona: 'friendly_shopkeeper',
+      product: p,
+      productTitle: p.title,
+      listedPrice: '₹4999.00',
+      customerMessage: 'tell me about this',
+    })
+
+    expect(out.length).toBeLessThanOrEqual(200)
+    expect(out).not.toMatch(/noisy-shop-name|Default Title|AAAAAAAAAAAAAAAAAAAA/)
+    expect(out).toMatch(/Shall I lock it in/i)
   })
 })
 
