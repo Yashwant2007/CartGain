@@ -156,6 +156,7 @@ export type UiKey =
   | 'checkout_locked_title'
   | 'checkout_locked_body'
   | 'last_bought'
+  | 'returningCustomerGreeting'
   | 'continue_checkout'
   | 'inviteSmartCopy'
   | 'inviteSmartCta'
@@ -363,6 +364,7 @@ const EN: Record<UiKey, string> = {
     checkout_locked_title: 'Your checkout is open',
     checkout_locked_body: "We've closed bargain chat while you finish this order. Come back after you buy something, and I'll be ready with a fresh deal.",
     last_bought: 'Last bought: {product} for {price} on {date}.',
+    returningCustomerGreeting: 'Welcome back! You previously picked up {product}. Looking for something similar today?',
     continue_checkout: 'Continue checkout',
     dealAgreedAt: 'Deal agreed at {price}',
     inviteSmartCopy: "Got a price in mind? 💬 Let's talk.",

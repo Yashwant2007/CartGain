@@ -100,6 +100,8 @@ type Props = {
   cartContext?: unknown
   /** Active daily-goal preview (from /api/bargain/config or a demo turn). */
   goal?: BargainDemoGoal
+  /** Returning-customer context: last purchase title + price, when recognized. */
+  lastBought?: { productTitle: string; priceLabel?: string | null; date?: string | null } | null
 }
 
 const PERSONA_MAP: Record<string, string> = {
@@ -125,6 +127,7 @@ export default function StorefrontBargainWidget({
   customerEmail,
   cartContext,
   goal: goalProp,
+  lastBought,
 }: Props) {
   const rootRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -778,6 +781,12 @@ export default function StorefrontBargainWidget({
             </div>
           </div>
 
+          {lastBought && (
+            <div className="mb-3 p-3 rounded-lg bg-blue-50 border border-blue-100 text-blue-800 text-sm font-semibold flex items-center gap-2">
+              <Tag size={14} />
+              Welcome back! You previously picked up {lastBought.productTitle}{lastBought.priceLabel ? ` for ${lastBought.priceLabel}` : ''}{lastBought.date ? ` on ${lastBought.date}` : ''}. Looking for something similar today?
+            </div>
+          )}
           <p className="text-xs leading-relaxed text-gray-600">{PersonaOpenings[persona](title, originalPrice, (n) => money(currency, n))}</p>
 
           <div className="text-[11px] text-indigo-600 bg-indigo-50 rounded-md px-3 py-1.5">

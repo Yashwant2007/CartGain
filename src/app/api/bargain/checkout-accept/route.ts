@@ -33,6 +33,7 @@ import { checkoutAcceptedMessage } from '@/lib/bargain/post-deal'
 import { enginePersonaFor } from '@/lib/bargain/experience/personality'
 import { publishedPersonality } from '@/lib/bargain/experience/config'
 import { CHECKOUT_ACCEPT_RATE_KEY } from '@/lib/bargain/checkout-lock'
+import { normalizePaymentConfig, prepaidSaving } from '@/lib/bargain/payment'
 import {
   bargainPlatformFor,
   buildWooCommerceCheckoutUrl,
@@ -125,7 +126,7 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json()
-    const { shopDomain, shopifyProductId, variantId, originalPrice, finalPrice, code, bulkQuantity, quoteToken } = body
+    const { shopDomain, shopifyProductId, variantId, originalPrice, finalPrice, code, bulkQuantity, quoteToken, paymentMethod } = body
     const platform = checkoutPlatform(body)
     const domainValue = shopDomain ?? body?.domain ?? body?.storeDomain
     const productId = body?.productId ?? body?.platformProductId ?? shopifyProductId
@@ -164,6 +165,20 @@ export async function POST(request: NextRequest) {
     if (!store) {
       return NextResponse.json({ message: 'Store not found' }, { status: 404, headers })
     }
+
+    // Load bargaining config early — needed for prepaid incentive and campaign
+    // gating below.
+    const config = await prisma.bargainConfig.findUnique({
+      where: { storeId: store.id },
+      select: {
+        enabled: true,
+        campaignStart: true,
+        campaignEnd: true,
+        emergencyPaused: true,
+        paymentAwareEnabled: true,
+        prepaidIncentivePercent: true,
+      },
+    })
 
     const budget = await checkSimpleRateLimit(`bargain_codes_${store.id}`, {
       maxRequests: 250,
@@ -281,8 +296,31 @@ export async function POST(request: NextRequest) {
       platformProductId: platform === 'woocommerce' ? String(productId) : null,
     })
 
-    let authorisedQuote: any = null
+    // ── COD → prepaid incentive ──
+    // When the shopper explicitly chooses prepaid and the merchant has enabled
+    // prepaid incentives, apply an extra % saving on top of the bargained price.
+    // The incentive never breaches the hidden floor — the backend clamps it.
+    const paymentConfig = normalizePaymentConfig((config as any) ?? {})
+    let prepaidIncentiveApplied = false
+    let prepaidSavingPercent = 0
+
     let agreedPrice = Number(finalPrice)
+    if (
+      paymentMethod === 'prepaid' &&
+      paymentConfig.enabled &&
+      paymentConfig.prepaidIncentivePercent > 0
+    ) {
+      prepaidSavingPercent = paymentConfig.prepaidIncentivePercent
+      const incentiveAmount = Math.round((agreedPrice * prepaidSavingPercent) / 100 * 100) / 100
+      const incentivisedPrice = Math.round((agreedPrice - incentiveAmount) * 100) / 100
+      // Never go below the floor for a prepaid incentive either.
+      if (incentivisedPrice >= minPrice) {
+        agreedPrice = incentivisedPrice
+        prepaidIncentiveApplied = true
+      }
+    }
+
+    let authorisedQuote: any = null
     if (quotesRequired) {
       if (typeof quoteToken !== 'string' || !quoteToken) {
         return NextResponse.json({ message: 'Quote token required' }, { status: 400, headers })
@@ -398,10 +436,6 @@ export async function POST(request: NextRequest) {
     // §25 Campaign lifecycle: a checkout-stage code must not be minted once the
     // campaign window closed. Fails closed (blocks) only when the window is
     // configured AND outside it — no window means always active.
-    const config = await prisma.bargainConfig.findUnique({
-      where: { storeId: store.id },
-      select: { enabled: true, campaignStart: true, campaignEnd: true, emergencyPaused: true },
-    })
     if (config?.enabled === false) {
       return NextResponse.json({ message: 'Bargaining disabled' }, { status: 403, headers })
     }
@@ -575,6 +609,18 @@ export async function POST(request: NextRequest) {
       storeId: store.id,
       properties: { source: 'checkout', scope: 'product', dealMode },
     })
+    if (prepaidIncentiveApplied) {
+      await track({
+        name: 'cartgain_prepaid_conversion',
+        storeId: store.id,
+        properties: {
+          sessionId,
+          savingPercent: prepaidSavingPercent,
+          originalPrice: currentPrice,
+          incentivisedPrice: agreedPrice,
+        },
+      })
+    }
 
     return NextResponse.json({
       success: true,
@@ -586,6 +632,16 @@ export async function POST(request: NextRequest) {
         persona: enginePersonaFor(publishedPersonality(config)),
       }),
       ...(purchaseUrl ? { purchaseUrl } : {}),
+      ...(prepaidIncentiveApplied
+        ? {
+            prepaidIncentive: {
+              applied: true,
+              savingPercent: prepaidSavingPercent,
+              originalPrice: currentPrice,
+              incentivisedPrice: agreedPrice,
+            },
+          }
+        : {}),
     }, { headers })
   } catch (error) {
     console.error('[BARGAIN_CHECKOUT_ACCEPT]', error)

@@ -171,6 +171,14 @@ export type BargainStartSuccess = {
   goal?: BargainGoalView
   shipping?: BargainShippingView | null
   payment?: BargainPaymentView | null
+  /** Verified returning-buyer memory, when recognized and enabled. */
+  customerMemory?: {
+    recognized: boolean
+    lastBoughtTitle?: string | null
+    lastBoughtPrice?: number | null
+    purchaseCount: number
+    greetingShown: boolean
+  } | null
 }
 
 // ── Offer ────────────────────────────────────────────────────────────────

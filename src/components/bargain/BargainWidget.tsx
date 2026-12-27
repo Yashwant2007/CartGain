@@ -355,6 +355,13 @@ export default function BargainWidget({
   const [copied, setCopied] = useState(false)
   const [showAcceptedCode, setShowAcceptedCode] = useState(false)
   const [returning, setReturning] = useState(false)
+  const [customerMemory, setCustomerMemory] = useState<{
+    recognized: boolean
+    lastBoughtTitle?: string | null
+    lastBoughtPrice?: number | null
+    purchaseCount: number
+    greetingShown: boolean
+  } | null>(null)
   const [endedReason, setEndedReason] = useState<'accepted' | 'rejected' | 'expired' | 'abandoned' | 'optout' | 'human_support' | null>(null)
   const [floorReached, setFloorReached] = useState(false)
   const [shippingInfo, setShippingInfo] = useState<BargainShippingView | null>(null)
@@ -978,6 +985,7 @@ export default function BargainWidget({
       setExpiresAt(data.expiresAt ?? null)
       setLastBought(data.lastBought ?? null)
       if (data.returning) setReturning(true)
+      if (data.customerMemory) setCustomerMemory(data.customerMemory)
       if (data.goal) setGoal(data.goal)
       setShippingInfo(data.shipping ?? null)
       setPaymentInfo(data.payment ?? null)
@@ -1866,6 +1874,28 @@ export default function BargainWidget({
                     <X size={16} />
                   </button>
                 </div>
+              </div>
+            )}
+
+            {/* ── Returning-customer welcome banner ── */}
+            {customerMemory?.recognized && customerMemory.greetingShown && customerMemory.lastBoughtTitle && !checkoutLocked && !sessionEnded && (
+              <div style={{
+                marginTop: isCompact ? 6 : 12,
+                padding: isCompact ? '6px 10px' : '10px 14px',
+                borderRadius: 10,
+                background: '#f0f7ff',
+                border: '1px solid #dbeafe',
+                color: '#1e3a8a',
+                fontSize: isCompact ? 12 : 13,
+                fontWeight: 600,
+                lineHeight: 1.4,
+                display: 'flex', alignItems: 'center', gap: 8,
+              }}>
+                <Tag size={13} />
+                {t('returningCustomerGreeting', {
+                  product: customerMemory.lastBoughtTitle,
+                  price: customerMemory.lastBoughtPrice ? ` for ₹${customerMemory.lastBoughtPrice.toFixed(2)}` : '',
+                })}
               </div>
             )}
 

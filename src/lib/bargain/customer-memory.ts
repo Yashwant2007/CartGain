@@ -142,7 +142,7 @@ export async function resolveCustomerMemory(input: CustomerMemoryInput): Promise
   }>
 
   if (purchaseList.length === 0 && sessionList.length === 0) {
-    return emptyProfile()
+    return { ...emptyProfile(), identityMatchedBy }
   }
 
   const now = new Date()
