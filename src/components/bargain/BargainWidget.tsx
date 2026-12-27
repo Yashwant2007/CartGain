@@ -2583,7 +2583,10 @@ export default function BargainWidget({
                     onClick={(e) => { e.preventDefault(); void openCheckout(purchaseUrl) }}
                     className="cg-btn cg-btn-accept cg-checkout-cta"
                   >
-                    {t('checkoutAtPrice')} <ArrowRight size={17} />
+                    {platform === 'woocommerce'
+                      ? t('applyCouponAtCheckout', { code: discountCode ?? '' })
+                      : t('checkoutAtPrice')}
+                    <ArrowRight size={17} />
                   </a>
                 ) : linkout ? (
                   <a href={linkout} className="cg-btn cg-btn-accept cg-checkout-cta">

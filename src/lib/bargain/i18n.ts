@@ -181,6 +181,7 @@ export type UiKey =
   | 'recoAriaLabel'
   | 'retentionSavedTitle'
   | 'checkoutAtPrice'
+  | 'applyCouponAtCheckout'
   | 'limitReached'
   | 'itemUnavailable'
   | 'dealAccepted'
@@ -390,6 +391,7 @@ const EN: Record<UiKey, string> = {
     recoAriaLabel: 'Suggested alternatives',
     retentionSavedTitle: 'We saved your best price — here is a one-time code:',
     checkoutAtPrice: 'Checkout at your price',
+    applyCouponAtCheckout: 'Apply code {code} at checkout',
     limitReached: 'Limit reached',
     itemUnavailable: 'This item is unavailable',
     dealAccepted: 'Deal accepted',

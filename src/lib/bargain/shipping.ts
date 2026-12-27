@@ -26,6 +26,8 @@ function round2(n: number): number {
   return Math.round(n * 100) / 100
 }
 
+export { round2 }
+
 function positiveOrNull(n: number | null | undefined): number | null {
   return typeof n === 'number' && Number.isFinite(n) && n > 0 ? round2(n) : null
 }

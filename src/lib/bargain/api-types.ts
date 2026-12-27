@@ -214,6 +214,24 @@ export type BargainOfferSuccess = {
     payableTotal: number
     contextVersion: string
   }
+  /** A server-issued, floor-safe bundle quote — the client echoes the
+   *  `quoteToken` back to /api/bargain/checkout-accept to accept it. */
+  bundleOffer?: {
+    items: Array<{
+      productId: string
+      variantId: string | null
+      title: string
+      quantity: number
+      listPrice: number
+      offerPrice: number
+      floor: number
+    }>
+    listTotal: number
+    offerTotal: number
+    discountPercent: number
+    currencySymbol: string
+    quoteToken?: string | null
+  }
   sessionStatus?: string
   sessionId?: string
   finalPrice?: number | null

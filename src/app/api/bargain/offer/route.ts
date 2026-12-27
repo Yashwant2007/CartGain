@@ -23,7 +23,7 @@ import { logDataAccess } from '@/lib/data-protection'
 import { clampOfferToSafety } from '@/lib/bargain/engine'
 import { isOverListOffer, overListOfferReply } from '@/lib/bargain/over-list-offer'
 import { bargainCampaignStatus, detectCouponMention, detectMultiProductRequest } from '@/lib/bargain/policy'
-import { normalizeShippingConfig, computeShipping, shippingUpsellLine } from '@/lib/bargain/shipping'
+import { normalizeShippingConfig, computeShipping, shippingUpsellLine, round2 } from '@/lib/bargain/shipping'
 import { normalizePaymentConfig, detectPaymentIntent, prepaidSaving } from '@/lib/bargain/payment'
 import { applyRulePreferences } from '@/lib/bargain/rule-preferences'
 import { buildBundle, validateBundleOffer, allocateDiscount, bundleReply, type BundleItem } from '@/lib/bargain/bundle'
@@ -1175,6 +1175,7 @@ export async function POST(request: NextRequest) {
         currencySymbol: string
         code: string | null
         codeStatus: 'created' | 'pending' | 'failed' | 'none'
+        quoteToken?: string | null
       } | null = null
 
       const bundleEnabled = config.bundleNegotiationEnabled === true
@@ -1195,6 +1196,40 @@ export async function POST(request: NextRequest) {
               // A bundled price is a proposal, not an issued deal. No Shopify
               // code exists until the shopper accepts and the server revalidates
               // the floor at that moment; never show a code from a chat turn.
+              const bundleQuote = await createQuote({
+                force: true,
+                storeId: bargainSession.storeId,
+                sessionId: bargainSession.id,
+                cartToken: bargainSession.cartToken ?? null,
+                shopifyProductId: quote.items[0]?.productId || bargainSession.shopifyProductId,
+                variantId: quote.items[0]?.variantId ?? null,
+                quantity: quote.items.reduce((sum, it) => sum + it.quantity, 0),
+                originalPrice: quote.listTotal,
+                finalPrice: quote.offerTotal,
+                discountPercent: quote.discountPercent,
+                floorPrice: quote.floorTotal,
+                currency: bargainSession.store.currency,
+                customerEmail: bargainSession.customerEmail || null,
+                customerFingerprint: bargainSession.customerFingerprint || null,
+                conditions: {
+                  kind: 'bundle_offer',
+                  items: quote.items.map((it) => ({
+                    productId: it.productId,
+                    variantId: it.variantId ?? null,
+                    title: it.title,
+                    quantity: it.quantity,
+                    listPrice: it.price,
+                    offerPrice: it.price, // will be replaced by allocated offer price below
+                    floor: it.floor,
+                  })),
+                  versionHash: null,
+                  percentOff: quote.discountPercent,
+                  subtotal: quote.listTotal,
+                  finalTotal: quote.offerTotal,
+                  discountAmount: round2(quote.listTotal - quote.offerTotal),
+                },
+              })
+              const bundleQuoteToken = bundleQuote?.token ?? null
               bundleOffer = {
                 items: allocateDiscount(quote.items, quote.offerTotal),
                 listTotal: quote.listTotal,
@@ -1202,7 +1237,8 @@ export async function POST(request: NextRequest) {
                 discountPercent: quote.discountPercent,
                 currencySymbol,
                 code: null,
-                codeStatus: 'none',
+                codeStatus: bundleQuoteToken ? 'pending' : 'none',
+                quoteToken: bundleQuoteToken,
               }
               await track({
                 name: 'cartgain_bundle_offer',
@@ -1255,6 +1291,7 @@ export async function POST(request: NextRequest) {
             currencySymbol: bundleOffer.currencySymbol,
             code: bundleOffer.code,
             codeStatus: bundleOffer.codeStatus,
+            ...(bundleOffer.quoteToken ? { quoteToken: bundleOffer.quoteToken } : {}),
           },
         })
       }
@@ -2423,16 +2460,69 @@ export async function POST(request: NextRequest) {
               need: intentAnalysis.need ?? undefined,
             },
           })
-        await track({
-            name: 'cartgain_recommendation_shown',
-            storeId: bargainSession.storeId,
-            properties: {
-              count: recommendations.length,
-              reason: recoReason,
-              decision: recoDecision,
-              truncated: outcome.truncated,
+        }
+      }
+    }
+
+    // ── Cart value optimization: free-shipping threshold nudge ──
+    // When the merchant has configured a free-shipping threshold and the shopper
+    // is below it, suggest affordable products that would unlock free shipping.
+    // This is a value-add (saves the shopper money) rather than a deeper discount
+    // (protects margin). Only triggers when shipping awareness is on and the
+    // negotiated/cart subtotal sits below the threshold.
+    let shippingUpsell: { cards: RecommendationCard[]; remaining: number; units: number | null } | null = null
+    if (shippingConfig.enabled && shippingConfig.freeThreshold != null && shippingConfig.freeThreshold > 0) {
+      const cartSubtotal = verifiedCartContext?.subtotal ?? bargainSession.originalPrice
+      if (cartSubtotal < shippingConfig.freeThreshold) {
+        const remaining = shippingConfig.freeThreshold - cartSubtotal
+        try {
+          const endShippingReco = bargainRequestMetrics.startTimer('shipping_threshold_recommendations')
+          const shippingOutcome = await searchRecommendations(
+            {
+              store: bargainSession.store,
+              shopifyProductId: bargainSession.shopifyProductId,
+              currency: bargainSession.store.currency,
+              budget: round2(remaining * 0.95), // only products at or below the remaining gap
+              need: null,
             },
-          })
+            catalogFetcher,
+            bargainSession.originalPrice,
+            {
+              history: recoHistory,
+              strictBudget: true,
+              reason: 'requested',
+              limit: 2,
+              purchasedProductIds: customerMemory.purchasedProductIds ?? null,
+              customerMemory: {
+                purchasedProductIds: customerMemory.purchasedProductIds ?? null,
+                preferredCategories: customerMemory.preferredCategories ?? null,
+                priceBand: customerMemory.priceBand,
+                averageAcceptedDiscountPercent: customerMemory.averageAcceptedDiscountPercent,
+              },
+            },
+          )
+          endShippingReco()
+          if (shippingOutcome.cards.length > 0) {
+            shippingUpsell = {
+              cards: shippingOutcome.cards,
+              remaining: round2(remaining),
+              units: null,
+            }
+            await track({
+              name: 'cartgain_shipping_threshold_shown',
+              storeId: bargainSession.storeId,
+              properties: {
+                sessionId: bargainSession.id,
+                subtotal: cartSubtotal,
+                freeThreshold: shippingConfig.freeThreshold,
+                remainingForFreeShipping: round2(remaining),
+                count: shippingOutcome.cards.length,
+                productIds: shippingOutcome.cards.map((c) => c.productId),
+              },
+            })
+          }
+        } catch {
+          // ignore shipping recommendation failure
         }
       }
     }
@@ -2730,6 +2820,20 @@ export async function POST(request: NextRequest) {
       attemptsUsed: effectiveAttemptsUsed,
       goal: publicGoalView(goalCtx),
       ...(shippingView ? { shipping: shippingView } : {}),
+      ...(shippingUpsell
+        ? {
+            shippingUpsell: {
+              remaining: shippingUpsell.remaining,
+              cards: shippingUpsell.cards.map((c) => ({
+                productId: c.productId,
+                title: c.title,
+                price: c.price,
+                imageUrl: c.imageUrl,
+                productUrl: c.productUrl,
+              })),
+            },
+          }
+        : {}),
       ...(paymentConfig.enabled
         ? { payment: { intent: paymentIntent, prepaidSaving: prepaidSaving(paymentConfig) } }
         : {}),

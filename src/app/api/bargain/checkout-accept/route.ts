@@ -296,6 +296,64 @@ export async function POST(request: NextRequest) {
       platformProductId: platform === 'woocommerce' ? String(productId) : null,
     })
 
+    // ── Bundle quote acceptance ──
+    // When the shopper accepts a server-issued bundle quote from /api/bargain/offer,
+    // revalidate every item's floor and the combined price, then mint one code
+    // scoped to the bundle. The quote token is the only client-visible id.
+    if (cartQuoteConditions?.kind === 'bundle_offer') {
+      const bundleQuote = preloadedQuote
+      if (!bundleQuote) {
+        return NextResponse.json({ message: 'Bundle quote is no longer valid' }, { status: 409, headers })
+      }
+      if (bundleQuote.storeId !== store.id) {
+        return NextResponse.json({ message: 'Bundle quote does not belong to this store' }, { status: 409, headers })
+      }
+      if (bundleQuote.status !== 'ACCEPTED' && bundleQuote.status !== 'CHECKOUT_PENDING') {
+        return NextResponse.json({ message: 'Bundle quote is not ready for checkout' }, { status: 409, headers })
+      }
+      if (!quoteBindingMatches(bundleQuote, {
+        cartToken: buyer.cartToken,
+        customerFingerprint: buyer.customerFingerprint,
+        customerEmail: buyer.customerEmail,
+        shopifyCustomerId: buyer.shopifyCustomerId,
+      })) {
+        return NextResponse.json({ message: 'Bundle quote was issued for a different checkout' }, { status: 403, headers })
+      }
+      if (bundleQuote.discountCode) {
+        if (code && code !== bundleQuote.discountCode) {
+          return NextResponse.json({ message: 'Bundle quote code mismatch' }, { status: 409, headers })
+        }
+        issuedCode = bundleQuote.discountCode
+      }
+      const verdict = revalidateQuote(bundleQuote, { price: currentPrice, floor: minPrice })
+      if (!verdict.ok) {
+        return NextResponse.json(
+          { message: 'This bundle deal has expired or changed — please renegotiate.', reason: verdict.reason, code: `QUOTE_REJECTED_${verdict.reason}` },
+          { status: 409, headers },
+        )
+      }
+      const pending = await markQuoteCheckoutPending(bundleQuote)
+      if (!pending && bundleQuote.status !== 'CHECKOUT_PENDING') {
+        return NextResponse.json({ message: 'Bundle quote could not be claimed for checkout' }, { status: 409, headers })
+      }
+      const bundleSession = bundleQuote.sessionId
+        ? await prisma.bargainSession.findFirst({
+            where: { id: bundleQuote.sessionId, storeId: store.id },
+            select: { discountCode: true, purchaseUrl: true },
+          })
+        : null
+      return NextResponse.json({
+        success: true,
+        code: bundleQuote.discountCode,
+        status: 'created',
+        platform,
+        scope: 'bundle',
+        purchaseUrl: bundleSession?.purchaseUrl ?? (platform === 'woocommerce'
+          ? buildWooCommerceCheckoutUrl({ domain: store.domain, code: bundleQuote.discountCode ?? issuedCode })
+          : buildBargainCheckoutUrl({ domain: store.domain, code: bundleQuote.discountCode ?? issuedCode })),
+      }, { headers })
+    }
+
     // ── COD → prepaid incentive ──
     // When the shopper explicitly chooses prepaid and the merchant has enabled
     // prepaid incentives, apply an extra % saving on top of the bargained price.
