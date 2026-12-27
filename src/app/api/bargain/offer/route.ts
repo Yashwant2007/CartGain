@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import prisma from '@/lib/db'
 import { bargainOfferSchema, validateOrThrow, handleValidationError } from '@/lib/validation/bargain'
 import { negotiateStep, ruleBasedDecision, chatFallback, buildOpeningMessage, buildCustomerContext, classifySeriousness, computeMinPrice, retentionOffer, quotedFloor, type NegotiationContext } from '@/lib/services/bargain'
+import { resolveCustomerMemory, customerMemoryPromptBlock, purchasedProductIdSet, type CustomerMemoryProfile } from '@/lib/bargain/customer-memory'
 import { checkSimpleRateLimit, clientIp } from '@/lib/rate-limit'
 import { detectWalkout, normalizeCustomerText } from '@/lib/bargain/text'
 import { parseStructuredOffer } from '@/lib/bargain/offer-structure'
@@ -1281,6 +1282,19 @@ export async function POST(request: NextRequest) {
           )
           endBundleReco()
           bundleReco = outcome.cards.length > 0 ? outcome.cards : null
+          if (bundleReco && bundleReco.length > 0) {
+            await track({
+              name: 'cartgain_recommendation_shown',
+              storeId: bargainSession.storeId,
+              properties: {
+                sessionId: bargainSession.id,
+                reason: 'bundle',
+                count: bundleReco.length,
+                productIds: bundleReco.map((c) => c.productId),
+                prices: bundleReco.map((c) => c.price),
+              },
+            })
+          }
         } catch (e) {
           bundleReco = null
         }
@@ -1665,6 +1679,21 @@ export async function POST(request: NextRequest) {
     })
     const trendRegion = sanitizeTrendConfig(config).region
 
+    // ── Intelligent customer memory ──────────────────────────────────────────
+    // Resolve the returning-buyer profile from the session's identity fields so
+    // the AI can personalize the conversation without leaking floors or prices.
+    const customerMemory = await resolveCustomerMemory({
+      storeId: bargainSession.storeId,
+      customerEmail: bargainSession.customerEmail || null,
+      customerPhone: bargainSession.customerPhone || null,
+      customerId: (bargainSession as any).customerId ?? null,
+      cartToken: bargainSession.cartToken || null,
+      customerFingerprint: bargainSession.customerFingerprint || null,
+    })
+    const memoryPromptBlock = customerMemory.recognized
+      ? customerMemoryPromptBlock(customerMemory, currencySymbol)
+      : null
+
     const ctx: NegotiationContext = {
       storeName: bargainSession.store.name,
       currencySymbol,
@@ -1686,6 +1715,7 @@ export async function POST(request: NextRequest) {
           customerFingerprint: bargainSession.customerFingerprint,
           cartToken: bargainSession.cartToken,
         }),
+        memoryPromptBlock,
         cartContextPrompt,
         (bargainSession as any).salesOnly
           ? 'SALES-ONLY MODE: this product is NOT bargainable. You are a salesperson, not a negotiator. Never offer, counter, or accept any price below the listed price; never mint or promise a discount code. Answer questions about fit, fabric, sizing, delivery, features and availability honestly from verified facts, recommend complementary items when asked, and guide the shopper to checkout at the listed price. Be warm, helpful and conversion-focused.'
@@ -2184,6 +2214,19 @@ export async function POST(request: NextRequest) {
         },
       }))
     }
+    const prepaidSavingValue = paymentConfig ? prepaidSaving(paymentConfig) : null
+    if (paymentConfig && paymentConfig.enabled && prepaidSavingValue != null && prepaidSavingValue > 0) {
+      analyticsEvents.push(track({
+        name: 'cartgain_prepaid_incentive_shown',
+        storeId: bargainSession.storeId,
+        properties: {
+          sessionId: bargainSession.id,
+          intent: paymentIntent,
+          savingPercent: prepaidSavingValue ?? 0,
+          returningCustomer: customerMemory.recognized,
+        },
+      }))
+    }
     // Analytics never sits on the shopper's critical path. Calls are started
     // immediately so merchant metrics stay complete, but Vercel keeps them
     // running after the reply is returned.
@@ -2235,6 +2278,13 @@ export async function POST(request: NextRequest) {
             strictBudget: intentAnalysis.budget != null,
             reason: 'requested',
             limit: 3,
+            purchasedProductIds: customerMemory.purchasedProductIds ?? null,
+            customerMemory: {
+              purchasedProductIds: customerMemory.purchasedProductIds ?? null,
+              preferredCategories: customerMemory.preferredCategories ?? null,
+              priceBand: customerMemory.priceBand,
+              averageAcceptedDiscountPercent: customerMemory.averageAcceptedDiscountPercent,
+            },
           },
         )
         endAddOnReco()
@@ -2246,6 +2296,18 @@ export async function POST(request: NextRequest) {
             productIds: recommendations.map((card) => card.productId),
             reason: recoReason,
             decision: recoDecision,
+          })
+          await track({
+            name: 'cartgain_recommendation_shown',
+            storeId: bargainSession.storeId,
+            properties: {
+              sessionId: bargainSession.id,
+              reason: 'addon',
+              count: recommendations.length,
+              productIds: recommendations.map((c) => c.productId),
+              prices: recommendations.map((c) => c.price),
+              returningCustomer: customerMemory.recognized,
+            },
           })
         }
       } catch {
@@ -2329,6 +2391,13 @@ export async function POST(request: NextRequest) {
             similarProductRaw,
             reason: recoReason,
             limit: 2,
+            purchasedProductIds: customerMemory.purchasedProductIds ?? null,
+            customerMemory: {
+              purchasedProductIds: customerMemory.purchasedProductIds ?? null,
+              preferredCategories: customerMemory.preferredCategories ?? null,
+              priceBand: customerMemory.priceBand,
+              averageAcceptedDiscountPercent: customerMemory.averageAcceptedDiscountPercent,
+            },
           },
         )
         endRecommendations()
@@ -2340,16 +2409,21 @@ export async function POST(request: NextRequest) {
             decision: recoDecision,
           })
           await track({
-            name: 'cartgain_recommendation_requested',
+            name: 'cartgain_recommendation_shown',
             storeId: bargainSession.storeId,
             properties: {
+              sessionId: bargainSession.id,
               reason: recoReason,
               decision: recoDecision,
+              count: recommendations.length,
+              productIds: recommendations.map((c) => c.productId),
+              prices: recommendations.map((c) => c.price),
+              returningCustomer: customerMemory.recognized,
               budget: budget ?? undefined,
               need: intentAnalysis.need ?? undefined,
             },
           })
-          await track({
+        await track({
             name: 'cartgain_recommendation_shown',
             storeId: bargainSession.storeId,
             properties: {

@@ -734,6 +734,12 @@ model BargainConfig {
   trendTopics                       String[]  @default([])
   trendExcludedTopics               String[]  @default([])
   trendHumorEnabled                 Boolean   @default(false)
+  // ── Intelligent customer memory & smart recommendations ──
+  customerMemoryEnabled             Boolean   @default(true)   // recognize returning buyers and personalize conversation
+  returningCustomerGreetingsEnabled Boolean   @default(true)   // show "welcome back" greetings with last purchase context
+  minCartValueForIncentives         Float     @default(0)      // minimum cart value before prepaid/bundle incentives apply
+  allowedRecommendationCategories   String[]  @default([])     // empty = all categories allowed; restricts recommendation scope
+  smartBundleDiscountPercent        Float?    // per-store smart bundle discount % (overrides bundleDiscountPercent when set)
   createdAt                         DateTime  @default(now())
   updatedAt                         DateTime  @updatedAt
 

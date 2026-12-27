@@ -437,7 +437,7 @@ function overlapCount(tokens: string[], haystack: string): number {
   return tokens.filter((token) => token.length > 1 && haystack.includes(token)).length
 }
 
-interface RecoScoreOptions {
+export interface RecoScoreOptions {
   budget?: number | null
   need?: string | null
   referencePrice?: number | null
@@ -446,6 +446,12 @@ interface RecoScoreOptions {
   history?: RecommendationHistory | null
   excludedProductIds?: Iterable<string> | null
   purchasedProductIds?: Iterable<string> | null
+  customerMemory?: {
+    purchasedProductIds?: string[] | null
+    preferredCategories?: string[] | null
+    priceBand?: { min: number | null; max: number | null } | null
+    averageAcceptedDiscountPercent?: number | null | null
+  } | null
 }
 
 export function scoreRecoCandidate(c: RecoCandidate, opts: RecoScoreOptions): number {
@@ -489,6 +495,41 @@ export function scoreRecoCandidate(c: RecoCandidate, opts: RecoScoreOptions): nu
   }
   for (const purchased of purchasedIds) {
     if (normalizeProductId(purchased) === c.productId) score -= 500
+  }
+
+  // Purchase-history affinity: boost complementary categories and price-band
+  // alignment based on what the customer has already bought.
+  const memory = opts.customerMemory
+  if (memory) {
+    const purchasedSet = new Set(
+      (memory.purchasedProductIds ?? []).map((id) => normalizeProductId(id)),
+    )
+    const categories = (memory.preferredCategories ?? []).map((c) => c.toLowerCase())
+    const haystack = candidateHaystack(c)
+
+    // Category affinity: products in categories the customer has bought before
+    if (categories.length > 0) {
+      const categoryHit = categories.some((cat) => haystack.includes(cat))
+      if (categoryHit) score += 30
+    }
+
+    // Price-band affinity: products near the price the customer has accepted
+    const { min, max } = memory.priceBand ?? { min: null, max: null }
+    if (min != null && max != null && min > 0 && max > 0) {
+      const mid = (min + max) / 2
+      const bandWidth = Math.max(max - min, min * 0.3)
+      if (c.price >= min - bandWidth * 0.5 && c.price <= max + bandWidth * 0.5) {
+        score += 25
+      }
+    }
+
+    // Discount-band affinity: if the customer accepts ~X% off, favor items
+    // that are on sale or within a similar perceived discount range.
+    const avgDisc = memory.averageAcceptedDiscountPercent
+    if (avgDisc != null && avgDisc > 0 && c.onSale && c.compareAtPrice != null) {
+      const actualDisc = ((c.compareAtPrice - c.price) / c.compareAtPrice) * 100
+      if (Math.abs(actualDisc - avgDisc) <= 15) score += 20
+    }
   }
   const history = opts.history
   if (history) {
@@ -555,6 +596,12 @@ export function rankRecommendations(
     history?: RecommendationHistory | null
     excludedProductIds?: Iterable<string> | null
     purchasedProductIds?: Iterable<string> | null
+    customerMemory?: {
+      purchasedProductIds?: string[] | null
+      preferredCategories?: string[] | null
+      priceBand?: { min: number | null; max: number | null } | null
+      averageAcceptedDiscountPercent?: number | null | null
+    } | null
     limit?: number
   },
 ): { cards: RankedCard[]; truncated: boolean } {
@@ -572,6 +619,7 @@ export function rankRecommendations(
         history: opts.history,
         excludedProductIds: opts.excludedProductIds,
         purchasedProductIds: opts.purchasedProductIds,
+        customerMemory: opts.customerMemory ?? null,
       }),
     }))
     .sort((a, b) => {
@@ -623,6 +671,17 @@ export interface SearchRecommendationsOptions {
   excludeProductIds?: string[]
   reason?: RecommendationReason | null
   limit?: number
+  /** Verified product IDs the customer has already purchased — used to avoid
+   *  recommending repeats and to surface complementary affinities. */
+  purchasedProductIds?: string[] | null
+  /** Verified returning-buyer memory — used to bias toward categories and price
+   *  bands the customer has previously engaged with. */
+  customerMemory?: {
+    purchasedProductIds?: string[] | null
+    preferredCategories?: string[] | null
+    priceBand?: { min: number | null; max: number | null } | null
+    averageAcceptedDiscountPercent?: number | null | null
+  } | null
 }
 
 type FetchProducts = (
@@ -709,6 +768,8 @@ export async function searchRecommendations(
         similarProduct,
         history,
         excludedProductIds: excluded,
+        purchasedProductIds: options?.purchasedProductIds ?? null,
+        customerMemory: options?.customerMemory ?? null,
       }),
     }))
     .sort((a, b) => {
@@ -725,6 +786,8 @@ export async function searchRecommendations(
     objection: options?.objection ?? null,
     history,
     excludedProductIds: excluded,
+    purchasedProductIds: options?.purchasedProductIds ?? null,
+    customerMemory: options?.customerMemory ?? null,
     limit,
   })
 
