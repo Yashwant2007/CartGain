@@ -6,6 +6,8 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { CheckCircle2, XCircle, Loader2, ArrowLeft, ArrowRight } from 'lucide-react'
 
+export const dynamic = 'force-dynamic'
+
 export default function VerifyEmailPage() {
   return (
     <Suspense fallback={

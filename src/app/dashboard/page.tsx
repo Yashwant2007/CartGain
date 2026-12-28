@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import dynamic from 'next/dynamic'
+import dynamicNext from 'next/dynamic'
 import { useRouter } from 'next/navigation'
 import { shopifySessionFetch } from '@/lib/shopify-session-fetch'
 import {
@@ -23,7 +23,9 @@ import { useResolvedStoreId } from '@/hooks/useResolvedStoreId'
 import { useCachedShopifyFetch } from '@/hooks/useCachedShopifyFetch'
 import ROICalculator from '@/components/ROICalculator'
 
-const DashboardRevenueChart = dynamic(
+export const dynamic = 'force-dynamic'
+
+const DashboardRevenueChart = dynamicNext(
   () => import('@/components/dashboard/RevenueChartClient').then((mod) => mod.DashboardRevenueChart),
   {
     ssr: false,
