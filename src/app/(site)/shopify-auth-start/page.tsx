@@ -3,6 +3,8 @@
 import { Suspense, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 
+export const dynamic = 'force-dynamic'
+
 // Top-level entry point for the embedded Shopify admin Google OAuth popup.
 // Opens as a real browser window (not inside the admin iframe), so all OAuth
 // cookies (csrf / pkce / state) are first-party to this popup instead of being

@@ -4,7 +4,9 @@ import { Suspense, useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 
-// NextAuth's custom error page (authOptions.pages.error). When the Google
+export const dynamic = 'force-dynamic'
+
+// NextAuth's custom error page
 // OAuth callback fails — e.g. OAuthAccountNotLinked — NextAuth redirects the
 // popup here with ?error=<code>, and the popup lands on this page instead of
 // NextAuth's opaque built-in error screen.

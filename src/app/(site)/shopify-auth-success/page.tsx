@@ -4,6 +4,8 @@ import { Suspense, useEffect } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useRouter } from 'next/navigation'
 
+export const dynamic = 'force-dynamic'
+
 // Landing page for the Google OAuth popup used by the embedded Shopify admin
 // flow (see openGoogleAuthPopup in src/lib/shopify-embed.ts). NextAuth's
 // redirect lands here after the OAuth round-trip; we signal the opener (the

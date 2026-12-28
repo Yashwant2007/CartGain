@@ -8,6 +8,8 @@ import { campaignCreateSchema, abTestCreateSchema } from '@/lib/validation'
 import { PLANS } from '@/lib/plan-constants'
 import { shopifySessionFetch } from '@/lib/shopify-session-fetch'
 
+export const dynamic = 'force-dynamic'
+
 type Campaign = {
   id: string
   name: string

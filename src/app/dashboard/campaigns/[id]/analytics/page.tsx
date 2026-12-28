@@ -6,6 +6,8 @@ import { ArrowLeft, TrendingUp } from 'lucide-react'
 import { useResolvedStoreId } from '@/hooks/useResolvedStoreId'
 import { shopifySessionFetch } from '@/lib/shopify-session-fetch'
 
+export const dynamic = 'force-dynamic'
+
 type CampaignAnalytics = {
   id: string
   name: string

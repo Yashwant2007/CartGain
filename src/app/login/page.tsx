@@ -4,6 +4,8 @@ import { useState, useEffect, Suspense, useCallback } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import { useRouter, useSearchParams } from 'next/navigation'
+
+export const dynamic = 'force-dynamic'
 import { signIn } from 'next-auth/react'
 import {
   ArrowRight, CheckCircle2, Eye, EyeOff, AlertTriangle, X, ShieldCheck,
