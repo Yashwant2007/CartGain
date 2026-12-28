@@ -51,6 +51,8 @@ import { defaultGoalWindow, formatZonedDateTimeInput, parseZonedDateTimeInput } 
 import { TREND_REGION_VALUES } from '@/lib/bargain/trend/types'
 import { sanitizeTrendConfig, TREND_TOPIC_CATALOG, TREND_TOPIC_IDS } from '@/lib/bargain/trend/catalog'
 
+export const dynamic = 'force-dynamic'
+
 type BargainConfig = {
   id: string
   storeId: string

@@ -7,6 +7,8 @@ import { useResolvedStoreId } from '@/hooks/useResolvedStoreId'
 import { campaignUpdateSchema } from '@/lib/validation'
 import { shopifySessionFetch } from '@/lib/shopify-session-fetch'
 
+export const dynamic = 'force-dynamic'
+
 type Campaign = {
   id: string
   name: string
