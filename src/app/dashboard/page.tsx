@@ -1,12 +1,13 @@
 'use client'
 
-import dynamic from 'next/dynamic'
+import { useEffect, useMemo, useState } from 'react'
+import dynamicNext from 'next/dynamic'
 import { useRouter } from 'next/navigation'
 import { shopifySessionFetch } from '@/lib/shopify-session-fetch'
 import {
   ShoppingCart,
 
-export const dynamic = 'force-dynamic'
+
   DollarSign,
   MessageSquare,
   TrendingUp,
