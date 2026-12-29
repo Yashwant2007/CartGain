@@ -1,10 +1,11 @@
 /**
  * Shopify abandoned-checkout recovery URL handling.
  *
- * `AbandonedCheckout.abandonedCheckoutUrl` moves behind Level 2 protected
- * customer data access on 2026-11-23. Everything here treats the URL as
- * optional: a missing or denied URL must never break checkout discovery,
- * recovery scheduling, or messaging.
+ * `AbandonedCheckout.abandonedCheckoutUrl` requires Level 2 protected customer
+ * data access (all four protected fields) from Dec 1, 2026 for public apps and
+ * Jan 1, 2027 for custom apps. Everything here treats the URL as optional: a
+ * missing or denied URL must never break checkout discovery, recovery
+ * scheduling, or messaging.
  *
  * Security notes:
  *  - The full recovery URL contains a checkout secret. It is persisted only
@@ -150,6 +151,27 @@ export function decryptRecoveryUrlFromStorage(value: string | null | undefined):
 
 /** Classify a GraphQL failure as a Level 2 access denial vs a transient error. */
 export function isRecoveryUrlAccessDenied(error: unknown): boolean {
+  const seen = new Set<unknown>()
+  const visit = (value: unknown, depth: number): boolean => {
+    if (!value || typeof value !== 'object' || depth > 5 || seen.has(value)) return false
+    seen.add(value)
+    const record = value as Record<string, unknown>
+    const extensions = record.extensions as { code?: unknown } | null | undefined
+    if (record.code === 'ACCESS_DENIED' || extensions?.code === 'ACCESS_DENIED') return true
+    if (
+      typeof record.message === 'string' &&
+      /ACCESS_DENIED|access denied|protected customer data|not approved|permission/i.test(record.message)
+    ) {
+      return true
+    }
+    const nested = [
+      ...(Array.isArray(record.errors) ? record.errors : []),
+      ...(Array.isArray(record.graphQLErrors) ? record.graphQLErrors : []),
+    ]
+    if (nested.some((item) => visit(item, depth + 1))) return true
+    return visit(record.cause, depth + 1)
+  }
+  if (visit(error, 0)) return true
   const message = error instanceof Error ? error.message : String(error ?? '')
   return /ACCESS_DENIED|access denied|protected customer data|not approved|permission/i.test(message)
 }

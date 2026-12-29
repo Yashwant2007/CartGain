@@ -14,8 +14,6 @@ import {
   Bell,
 } from 'lucide-react'
 
-export const dynamic = 'force-dynamic'
-
 type ExportRow = {
   id: string
   shopifyCustomerId: string | null

@@ -6,9 +6,6 @@ import { Plus, Copy, Edit2, Trash2, Play, Pause, BarChart3, Split, Trophy, Info 
 import { useResolvedStoreId } from '@/hooks/useResolvedStoreId'
 import { campaignCreateSchema, abTestCreateSchema } from '@/lib/validation'
 import { PLANS } from '@/lib/plan-constants'
-
-export const dynamic = 'force-dynamic'
-
 import { shopifySessionFetch } from '@/lib/shopify-session-fetch'
 
 type Campaign = {

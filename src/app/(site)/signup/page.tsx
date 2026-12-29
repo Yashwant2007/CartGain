@@ -6,8 +6,6 @@ import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { signIn, signOut } from 'next-auth/react'
 import { Zap, Mail, Lock, User, ArrowRight, CheckCircle, AlertTriangle, X } from 'lucide-react'
-
-export const dynamic = 'force-dynamic'
 import {
   isInShopifyEmbed,
   getEmbedAwareRedirectUrl,

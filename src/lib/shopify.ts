@@ -30,6 +30,37 @@ export class ShopifyReconnectRequiredError extends Error {
   }
 }
 
+export interface ShopifyGraphQLErrorEntry {
+  message?: string
+  extensions?: { code?: string; [key: string]: unknown }
+  path?: Array<string | number>
+}
+
+/** GraphQL failure preserving Shopify's `extensions.code` (e.g. ACCESS_DENIED). */
+export class ShopifyGraphQLError extends Error {
+  code?: string
+  extensions?: Record<string, unknown>
+  graphQLErrors: ShopifyGraphQLErrorEntry[]
+  httpStatus?: number
+
+  constructor(
+    message: string,
+    options: {
+      code?: string
+      extensions?: Record<string, unknown>
+      graphQLErrors?: ShopifyGraphQLErrorEntry[]
+      httpStatus?: number
+    } = {},
+  ) {
+    super(message)
+    this.name = 'ShopifyGraphQLError'
+    this.code = options.code
+    this.extensions = options.extensions
+    this.graphQLErrors = options.graphQLErrors || []
+    this.httpStatus = options.httpStatus
+  }
+}
+
 export function cleanShopifyName(value: unknown): string | null {
   return cleanCustomerName(value)
 }
@@ -350,17 +381,26 @@ export async function shopifyGraphQL<T>(
   )
 
   if (!res.ok) {
-    throw new Error(`Shopify GraphQL returned HTTP ${res.status}`)
+    throw new ShopifyGraphQLError(`Shopify GraphQL returned HTTP ${res.status}`, { httpStatus: res.status })
   }
 
   const payload = await res.json().catch(() => null) as
-    | { data?: T; errors?: Array<{ message?: string }> }
+    | { data?: T; errors?: ShopifyGraphQLErrorEntry[] }
     | null
   if (payload?.errors?.length) {
-    throw new Error(payload.errors[0]?.message || 'Shopify GraphQL error')
+    const firstError = payload.errors[0]
+    const code =
+      payload.errors.map((entry) => entry?.extensions?.code).find((value) => typeof value === 'string') ||
+      undefined
+    throw new ShopifyGraphQLError(firstError?.message || 'Shopify GraphQL error', {
+      code,
+      extensions: firstError?.extensions,
+      graphQLErrors: payload.errors,
+      httpStatus: res.status,
+    })
   }
   if (!payload?.data) {
-    throw new Error('Shopify GraphQL returned no data')
+    throw new ShopifyGraphQLError('Shopify GraphQL returned no data', { httpStatus: res.status })
   }
   return payload.data
 }
@@ -442,6 +482,8 @@ export type AbandonedCheckoutFetchResult = {
   urlAccess: StoreUrlAccessState
   urlStatusCounts: Record<string, number>
   checkedAt: Date
+  /** Set only when `abandonedCheckoutUrl` was actually queried on this run. */
+  urlCheckedAt: Date | null
   /** Present only when the recovery URL query was denied (no URLs are in logs). */
   deniedReason?: string
 }
@@ -475,23 +517,40 @@ type AbandonedCheckoutCoreNode = {
   } | null
 }
 
-/** How long a denied capability is trusted before re-probing (approval may land). */
-const URL_ACCESS_DENIED_TTL_MS = 6 * 60 * 60 * 1000
 const URL_RETRIEVAL_FAILED_TTL_MS = 15 * 60 * 1000
 
-function recoveryUrlCapabilityIsFresh(
+/**
+ * Decide whether `abandonedCheckoutUrl` (Level 2 protected) may be requested.
+ *
+ * - `ACCESS_DENIED` is sticky: ordinary sweeps never re-probe it, regardless of
+ *   how old `checkedAt` is. Only an explicit `probeRecoveryUrls: true` call may
+ *   retry it (e.g. after Level 2 approval is confirmed).
+ * - `AVAILABLE` stores already proved access, so keep fetching their URLs.
+ * - `UNKNOWN` / `RETRIEVAL_FAILED` are never probed unless explicitly opted in
+ *   via `options.probeRecoveryUrls` or `SHOPIFY_CHECKOUT_URL_QUERY_ENABLED=true`.
+ *   A recent `RETRIEVAL_FAILED` cooldown is still respected when opted in.
+ */
+export function shouldFetchRecoveryUrls(
   state: StoreUrlAccessState,
   checkedAt: unknown,
+  options?: { probeRecoveryUrls?: boolean },
 ): boolean {
-  if (state !== 'ACCESS_DENIED' && state !== 'RETRIEVAL_FAILED') return false
-  const timestamp = checkedAt instanceof Date
-    ? checkedAt.getTime()
-    : typeof checkedAt === 'string'
-      ? Date.parse(checkedAt)
-      : Number.NaN
-  if (!Number.isFinite(timestamp)) return false
-  const ttl = state === 'ACCESS_DENIED' ? URL_ACCESS_DENIED_TTL_MS : URL_RETRIEVAL_FAILED_TTL_MS
-  return Date.now() - timestamp < ttl
+  if (state === 'ACCESS_DENIED') {
+    return options?.probeRecoveryUrls === true
+  }
+  if (state === 'AVAILABLE') return true
+  const explicitOptIn =
+    options?.probeRecoveryUrls === true || process.env.SHOPIFY_CHECKOUT_URL_QUERY_ENABLED === 'true'
+  if (!explicitOptIn) return false
+  if (state === 'RETRIEVAL_FAILED') {
+    const timestamp = checkedAt instanceof Date
+      ? checkedAt.getTime()
+      : typeof checkedAt === 'string'
+        ? Date.parse(checkedAt)
+        : Number.NaN
+    if (Number.isFinite(timestamp) && Date.now() - timestamp < URL_RETRIEVAL_FAILED_TTL_MS) return false
+  }
+  return true
 }
 
 /**
@@ -499,10 +558,11 @@ function recoveryUrlCapabilityIsFresh(
  * URL isolated into its own query.
  *
  * Shopify's `abandonedCheckoutUrl` requires Level 2 protected customer data
- * access (from 2026-11-23). Selecting it in the same query as core checkout
- * fields risks nulling the entire response on ACCESS_DENIED, so Query A never
- * asks for it. Query B is optional: a denial marks the capability and leaves
- * core checkout discovery (and webhook capture) working.
+ * access (Dec 1, 2026 for public apps, Jan 1, 2027 for custom apps). Selecting
+ * it in the same query as core checkout fields risks nulling the entire response
+ * on ACCESS_DENIED, so Query A never asks for it. Query B is opt-in/sticky-safe:
+ * a denial permanently stops automatic URL probing while core checkout results
+ * are still returned (without tokens) and webhook capture keeps carts flowing.
  */
 export async function fetchAbandonedCheckoutsDetailed(
   store: {
@@ -515,6 +575,7 @@ export async function fetchAbandonedCheckoutsDetailed(
     abandonedCheckoutUrlCheckedAt?: Date | null
   },
   limit: number = 50,
+  options?: { probeRecoveryUrls?: boolean },
 ): Promise<AbandonedCheckoutFetchResult> {
   const first = Math.min(Math.max(limit, 1), 250)
   const checkedAt = new Date()
@@ -563,14 +624,11 @@ export async function fetchAbandonedCheckoutsDetailed(
 
   let urlAccess = normalizeStoreUrlAccessState(store.abandonedCheckoutUrlAccess)
   let deniedReason: string | undefined
+  let urlCheckedAt: Date | null = null
   const urlById = new Map<string, { status: RecoveryUrlStatus; url?: string; token?: string }>()
 
-  const capabilityIsFresh = recoveryUrlCapabilityIsFresh(
-    urlAccess,
-    store.abandonedCheckoutUrlCheckedAt,
-  )
-
-  if (coreNodes.length > 0 && !capabilityIsFresh) {
+  if (coreNodes.length > 0 && shouldFetchRecoveryUrls(urlAccess, store.abandonedCheckoutUrlCheckedAt, options)) {
+    urlCheckedAt = new Date()
     try {
       const urlData = await shopifyGraphQL<{
         abandonedCheckouts?: { nodes?: Array<{ id: string; abandonedCheckoutUrl?: string | null }> } | null
@@ -628,17 +686,16 @@ export async function fetchAbandonedCheckoutsDetailed(
           ? 'RETRIEVAL_FAILED'
           : 'MISSING')
     statuses.push(status)
-    if (!link?.token) continue
 
     const customer = node.customer
     const shopMoney = node.totalPriceSet?.shopMoney
     checkouts.push({
       id: toNumericId(node.id) ?? node.id,
-      token: link.token,
-      cart_token: link.token,
+      token: link?.token ?? null,
+      cart_token: link?.token ?? null,
       recovery_url_status: status,
       // Encrypted before persistence. Null when ENCRYPTION_KEY is unavailable.
-      recovery_url_encrypted: link.url ? encryptRecoveryUrlForStorage(link.url) : null,
+      recovery_url_encrypted: link?.url ? encryptRecoveryUrlForStorage(link.url) : null,
       created_at: node.createdAt,
       total_price: shopMoney?.amount ?? null,
       currency: shopMoney?.currencyCode ?? null,
@@ -673,7 +730,7 @@ export async function fetchAbandonedCheckoutsDetailed(
   const urlStatusCounts: Record<string, number> = {}
   for (const status of statuses) urlStatusCounts[status] = (urlStatusCounts[status] || 0) + 1
 
-  return { checkouts, urlAccess, urlStatusCounts, checkedAt, deniedReason }
+  return { checkouts, urlAccess, urlStatusCounts, checkedAt, urlCheckedAt, deniedReason }
 }
 
 /** Backward-compatible list helper returning only checkouts with a valid token. */
@@ -690,7 +747,7 @@ export async function fetchAbandonedCheckouts(
   limit: number = 50,
 ): Promise<any[]> {
   const result = await fetchAbandonedCheckoutsDetailed(store, limit)
-  return result.checkouts
+  return result.checkouts.filter((checkout) => Boolean(checkout.token))
 }
 
 type CustomerNameStore = {
@@ -1138,7 +1195,10 @@ export async function fetchShopifyProducts(
   }
 }
 
-export async function syncAbandonedCheckouts(store: any): Promise<number> {
+export async function syncAbandonedCheckouts(
+  store: any,
+  options?: { probeRecoveryUrls?: boolean },
+): Promise<number> {
   let accessToken: string | null
   try {
     accessToken = await getAccessToken(store)
@@ -1170,7 +1230,7 @@ export async function syncAbandonedCheckouts(store: any): Promise<number> {
 
   let result: AbandonedCheckoutFetchResult
   try {
-    result = await fetchAbandonedCheckoutsDetailed(store, 50)
+    result = await fetchAbandonedCheckoutsDetailed(store, 50, options)
   } catch (error) {
     if (error instanceof ShopifyReconnectRequiredError) {
       console.log(`🔌 ${store.domain}: ${error.message}`)
@@ -1187,20 +1247,21 @@ export async function syncAbandonedCheckouts(store: any): Promise<number> {
     return 0
   }
 
-  const { checkouts, urlAccess, urlStatusCounts, checkedAt, deniedReason } = result
+  const { checkouts, urlAccess, urlStatusCounts, checkedAt, urlCheckedAt, deniedReason } = result
   const prisma = (await import('@/lib/db')).default
 
-  // Cache the store's recovery-URL capability so a denied field is skipped
-  // instead of breaking checkout discovery on every sweep.
+  // Cache the store's recovery-URL capability only when Query B actually ran or
+  // the effective capability changed. A skipped probe must never advance
+  // `abandonedCheckoutUrlCheckedAt` or write every 5 minutes on unchanged state.
   const capabilityChanged =
     normalizeStoreUrlAccessState(store.abandonedCheckoutUrlAccess) !== urlAccess
-  if (capabilityChanged || !store.abandonedCheckoutUrlCheckedAt || Boolean(deniedReason)) {
+  if (urlCheckedAt || capabilityChanged) {
     await prisma.store
       .update({
         where: { id: store.id },
         data: {
           abandonedCheckoutUrlAccess: urlAccess,
-          abandonedCheckoutUrlCheckedAt: checkedAt,
+          ...(urlCheckedAt ? { abandonedCheckoutUrlCheckedAt: urlCheckedAt } : {}),
         },
       })
       .catch((err: any) => {
@@ -1208,38 +1269,40 @@ export async function syncAbandonedCheckouts(store: any): Promise<number> {
       })
   }
 
-  if (urlAccess !== 'AVAILABLE') {
-    console.warn(
-      `[recovery-url] store=${store.id} access=${urlAccess} statuses=${JSON.stringify(urlStatusCounts)}` +
-        (deniedReason ? ` reason=${deniedReason}` : ''),
-    )
+  if (urlCheckedAt) {
+    if (urlAccess !== 'AVAILABLE') {
+      console.warn(
+        `[recovery-url] store=${store.id} access=${urlAccess} statuses=${JSON.stringify(urlStatusCounts)}` +
+          (deniedReason ? ` reason=${deniedReason}` : ''),
+      )
+    }
+    try {
+      const { track } = await import('@/lib/analytics/track')
+      await track({
+        name: 'cartgain_checkout_url_access',
+        storeId: store.id,
+        properties: { access: urlAccess, statuses: urlStatusCounts, denied: Boolean(deniedReason) },
+      })
+    } catch {}
+    try {
+      const { logDataAccess } = await import('@/lib/data-protection')
+      await logDataAccess({
+        actorType: 'system',
+        action: 'read',
+        resourceType: 'cart_recovery_url',
+        resourceId: store.id,
+        purpose: 'abandoned checkout recovery',
+        actorId: store.userId,
+        metadata: {
+          field: 'abandonedCheckoutUrl',
+          access: urlAccess,
+          statuses: urlStatusCounts,
+          // Never log the URL or token.
+        },
+      })
+    } catch {}
   }
-  try {
-    const { track } = await import('@/lib/analytics/track')
-    await track({
-      name: 'cartgain_checkout_url_access',
-      storeId: store.id,
-      properties: { access: urlAccess, statuses: urlStatusCounts, denied: Boolean(deniedReason) },
-    })
-  } catch {}
-  try {
-    const { logDataAccess } = await import('@/lib/data-protection')
-    await logDataAccess({
-      actorType: 'system',
-      action: 'read',
-      resourceType: 'cart_recovery_url',
-      resourceId: store.id,
-      purpose: 'abandoned checkout recovery',
-      actorId: store.userId,
-      metadata: {
-        field: 'abandonedCheckoutUrl',
-        access: urlAccess,
-        statuses: urlStatusCounts,
-        // Never log the URL or token.
-      },
-    })
-  } catch {}
-  if (urlAccess === 'ACCESS_DENIED' && capabilityChanged) {
+  if (urlAccess === 'ACCESS_DENIED' && capabilityChanged && urlCheckedAt) {
     try {
       const { sendAlert } = await import('@/lib/alerter')
       await sendAlert(
@@ -1253,11 +1316,15 @@ export async function syncAbandonedCheckouts(store: any): Promise<number> {
   }
 
   if (checkouts.length === 0) {
-    console.log(`No resumeable abandoned checkouts found for ${store.domain} in last 24h`)
+    console.log(`No abandoned checkouts found for ${store.domain}`)
     return 0
   }
 
-  console.log(`Found ${checkouts.length} abandoned checkouts for ${store.domain}`)
+  const tokenCount = checkouts.filter((checkout) => Boolean(checkout.token || checkout.cart_token)).length
+  console.log(
+    `Found ${checkouts.length} abandoned checkouts for ${store.domain} ` +
+      `(${tokenCount} with recovery token, urlAccess=${urlAccess}; webhook capture supplies cart tokens)`,
+  )
 
   let synced = 0
 

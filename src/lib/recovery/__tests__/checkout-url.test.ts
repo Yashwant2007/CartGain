@@ -106,6 +106,26 @@ describe('Shopify checkout recovery URLs', () => {
       expect(isRecoveryUrlAccessDenied(new Error('ACCESS_DENIED: protected customer data'))).toBe(true)
       expect(isRecoveryUrlAccessDenied(new Error('Field is not approved'))).toBe(true)
       expect(isRecoveryUrlAccessDenied(new Error('socket hang up'))).toBe(false)
+      expect(
+        isRecoveryUrlAccessDenied({
+          message: "Field 'abandonedCheckoutUrl' is not accessible",
+          extensions: { code: 'ACCESS_DENIED' },
+        }),
+      ).toBe(true)
+      expect(isRecoveryUrlAccessDenied(Object.assign(new Error('denied'), { code: 'ACCESS_DENIED' }))).toBe(true)
+      expect(
+        isRecoveryUrlAccessDenied({
+          message: 'Query failed',
+          graphQLErrors: [{ message: 'Field is not accessible', extensions: { code: 'ACCESS_DENIED' } }],
+        }),
+      ).toBe(true)
+      expect(isRecoveryUrlAccessDenied({ cause: { extensions: { code: 'ACCESS_DENIED' } } })).toBe(true)
+      expect(
+        isRecoveryUrlAccessDenied({
+          message: 'Throttled',
+          extensions: { code: 'THROTTLED' },
+        }),
+      ).toBe(false)
     })
 
     it('counts statuses for monitoring without URLs', () => {
