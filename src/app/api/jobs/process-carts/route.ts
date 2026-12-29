@@ -150,11 +150,23 @@ export async function GET(request: NextRequest) {
         let targetStores = stores
         if (syncCursor) {
           const cursorIdx = stores.findIndex(s => s.id === syncCursor)
-          if (cursorIdx >= 0) targetStores = stores.slice(cursorIdx + 1)
+          if (cursorIdx >= 0) {
+            // Wrap around to the start of the store list immediately once the
+            // cursor passes the last store (and for a single store, keep syncing
+            // it every sweep) instead of producing an empty batch until the
+            // 30-minute cursor TTL expires.
+            targetStores = [...stores.slice(cursorIdx + 1), ...stores.slice(0, cursorIdx + 1)]
+          }
         }
         const batch = targetStores.slice(0, 1)
         if (batch.length > 0) {
-          const result = await syncAbandonedCheckouts(batch[0]).catch(() => 0)
+          const result = await syncAbandonedCheckouts(batch[0]).catch((err) => {
+            console.error(
+              `Checkout sync failed for ${batch[0].domain}:`,
+              err instanceof Error ? err.message : String(err),
+            )
+            return 0
+          })
           if (result === -1) {
             console.log(`Skipping store ${batch[0].domain} due to auth failure`)
           } else {
