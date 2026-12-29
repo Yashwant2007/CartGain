@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client'
 import prisma from '@/lib/db'
 
 export interface CustomerMemoryProfile {
@@ -70,59 +71,71 @@ export async function resolveCustomerMemory(input: CustomerMemoryInput): Promise
   if (cartToken) identityMatchedBy.push('cartToken')
   if (customerFingerprint) identityMatchedBy.push('fingerprint')
 
-  const or: Array<Record<string, string>> = []
-  if (customerEmail) or.push({ customerEmail })
-  if (customerPhone) or.push({ customerPhone })
-  if (customerId) or.push({ customerId })
-  if (cartToken) or.push({ cartToken })
-  if (customerFingerprint) or.push({ customerFingerprint })
+  // Per-model columns only: BargainPurchaseMemory has customerId but no
+  // customerFingerprint; BargainSession has customerFingerprint but no customerId.
+  const purchaseOr: Prisma.BargainPurchaseMemoryWhereInput[] = []
+  if (customerEmail) purchaseOr.push({ customerEmail })
+  if (customerPhone) purchaseOr.push({ customerPhone })
+  if (customerId) purchaseOr.push({ customerId })
+  if (cartToken) purchaseOr.push({ cartToken })
 
-  if (or.length === 0) {
+  const sessionOr: Prisma.BargainSessionWhereInput[] = []
+  if (customerEmail) sessionOr.push({ customerEmail })
+  if (customerPhone) sessionOr.push({ customerPhone })
+  if (cartToken) sessionOr.push({ cartToken })
+  if (customerFingerprint) sessionOr.push({ customerFingerprint })
+
+  if (sessionOr.length === 0) {
     return emptyProfile()
   }
 
-  const purchaseFindMany = (prisma as any).bargainPurchaseMemory?.findMany
-  const sessionFindMany = (prisma as any).bargainSession?.findMany
-
-  const [purchasesRaw, sessionsRaw] = await Promise.all([
-    purchaseFindMany
-      ? purchaseFindMany({
-          where: { storeId, OR: or },
-          orderBy: { purchasedAt: 'desc' },
-          take: 50,
-          select: {
-            shopifyOrderId: true,
-            shopifyProductId: true,
-            variantId: true,
-            productTitle: true,
-            price: true,
-            currency: true,
-            purchasedAt: true,
-            platform: true,
-            platformProductId: true,
-            platformOrderId: true,
-          },
-        })
-      : [],
-    sessionFindMany
-      ? sessionFindMany({
-          where: {
-            storeId,
-            OR: or,
-            status: { in: ['accepted', 'rejected', 'abandoned', 'expired'] },
-          },
-          orderBy: { startedAt: 'desc' },
-          take: 20,
-          select: {
-            status: true,
-            startedAt: true,
-            originalPrice: true,
-            finalPrice: true,
-            shopifyProductId: true,
-          },
-        })
-      : [],
-  ])
+  let purchasesRaw: unknown
+  let sessionsRaw: unknown
+  try {
+    ;[purchasesRaw, sessionsRaw] = await Promise.all([
+      purchaseOr.length > 0
+        ? prisma.bargainPurchaseMemory.findMany({
+            where: { storeId, OR: purchaseOr },
+            orderBy: { purchasedAt: 'desc' },
+            take: 50,
+            select: {
+              shopifyOrderId: true,
+              shopifyProductId: true,
+              variantId: true,
+              productTitle: true,
+              price: true,
+              currency: true,
+              purchasedAt: true,
+              platform: true,
+              platformProductId: true,
+              platformOrderId: true,
+            },
+          })
+        : [],
+      prisma.bargainSession.findMany({
+        where: {
+          storeId,
+          OR: sessionOr,
+          status: { in: ['accepted', 'rejected', 'abandoned', 'expired'] },
+        },
+        orderBy: { startedAt: 'desc' },
+        take: 20,
+        select: {
+          status: true,
+          startedAt: true,
+          originalPrice: true,
+          finalPrice: true,
+          shopifyProductId: true,
+        },
+      }),
+    ])
+  } catch (error) {
+    console.warn(
+      '[CUSTOMER_MEMORY] lookup failed; continuing without memory',
+      error instanceof Error ? error.message : error,
+    )
+    return { ...emptyProfile(), identityMatchedBy }
+  }
 
   const purchaseList = (Array.isArray(purchasesRaw) ? purchasesRaw : []) as Array<{
     shopifyOrderId: string

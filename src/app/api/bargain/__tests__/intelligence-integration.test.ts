@@ -332,15 +332,27 @@ describe('Scenario G — Platform compatibility', () => {
       expect.objectContaining({
         orderBy: { purchasedAt: 'desc' },
         take: 50,
-        where: expect.objectContaining({
+        where: {
           storeId: 'store-woo-1',
-          OR: expect.arrayContaining([
+          OR: [
             { customerEmail: 'buyer@example.com' },
             { customerPhone: '+919876543210' },
             { customerId: 'woo-customer-42' },
             { cartToken: 'wc_cart_abc' },
+          ],
+        },
+      }),
+    )
+    expect(db.bargainSession.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          storeId: 'store-woo-1',
+          OR: [
+            { customerEmail: 'buyer@example.com' },
+            { customerPhone: '+919876543210' },
+            { cartToken: 'wc_cart_abc' },
             { customerFingerprint: 'fp-woo-xyz' },
-          ]),
+          ],
         }),
       }),
     )
