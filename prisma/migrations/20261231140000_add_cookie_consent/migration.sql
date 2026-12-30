@@ -1,5 +1,5 @@
 -- Add CookieConsent model for ePrivacy/GDPR cookie consent management
-CREATE TABLE "CookieConsent" (
+CREATE TABLE IF NOT EXISTS "CookieConsent" (
     "id" TEXT NOT NULL,
     "consentId" TEXT NOT NULL,
     "essential" BOOLEAN NOT NULL DEFAULT true,
@@ -15,6 +15,6 @@ CREATE TABLE "CookieConsent" (
     CONSTRAINT "CookieConsent_pkey" PRIMARY KEY ("id")
 );
 
-CREATE UNIQUE INDEX "CookieConsent_consentId_key" ON "CookieConsent"("consentId");
-CREATE INDEX "CookieConsent_country_idx" ON "CookieConsent"("country");
-CREATE INDEX "CookieConsent_consentAt_idx" ON "CookieConsent"("consentAt");
+CREATE UNIQUE INDEX IF NOT EXISTS "CookieConsent_consentId_key" ON "CookieConsent"("consentId");
+CREATE INDEX IF NOT EXISTS "CookieConsent_country_idx" ON "CookieConsent"("country");
+CREATE INDEX IF NOT EXISTS "CookieConsent_consentAt_idx" ON "CookieConsent"("consentAt");
