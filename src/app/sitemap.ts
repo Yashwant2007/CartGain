@@ -15,6 +15,7 @@ const PAGE_FILES: Record<PublicPagePath, string> = {
   '/security-policy': 'src/app/(site)/security-policy/page.tsx',
   '/cookies': 'src/app/(site)/cookies/page.tsx',
   '/docs/api': 'src/app/(site)/docs/api/page.tsx',
+  '/subprocessors': 'src/app/(site)/subprocessors/page.tsx',
 }
 
 function lastModifiedFor(page: PublicPagePath): Date | undefined {

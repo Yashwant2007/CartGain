@@ -62,6 +62,11 @@ export const PUBLIC_PAGE_SEO = {
     description:
       'Explore the CartGain merchant API reference for storefront integrations, recovery events, bargain experiences, endpoints, and authentication details.',
   },
+  '/subprocessors': {
+    title: 'Subprocessor Disclosure | CartGain Third-Party Processors',
+    description:
+      'View the full list of CartGain third-party subprocessors for infrastructure, messaging, billing, and analytics with data categories, locations, and safeguards.',
+  },
 } as const
 
 export type PublicPagePath = keyof typeof PUBLIC_PAGE_SEO

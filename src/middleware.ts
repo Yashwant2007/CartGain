@@ -324,6 +324,7 @@ export const config = {
     '/dpa',
     '/security-policy',
     '/cookies',
+    '/subprocessors',
     '/docs/api',
     '/video/:path*',
   ],

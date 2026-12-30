@@ -102,8 +102,9 @@ export const storeDomainSchema = z
 export const storeUpdateSchema = z.object({
   name: nonEmptyString('Store name').min(2).max(100).optional(),
   domain: storeDomainSchema.optional(),
+  country: z.string().min(2).max(2).optional(),
   timezone: z.string().max(50).optional(),
-  currency: z.enum(['INR', 'USD']).optional(),
+  currency: z.enum(['INR', 'USD', 'GBP', 'EUR', 'AED', 'CAD', 'AUD', 'SGD']).optional(),
   platform: z.enum(['shopify', 'woocommerce', 'magento', 'bigcommerce', 'custom']).optional(),
   webhookUrl: z.string().url('Invalid webhook URL').optional().or(z.literal('')),
   apiKey: z.string().max(500).optional(),

@@ -33,6 +33,9 @@ function SetupContent() {
   const [formData, setFormData] = useState({
     storeName: '',
     storeDomain: '',
+    country: 'IN',
+    currency: 'INR',
+    timezone: 'Asia/Kolkata',
     password: '',
     confirmPassword: '',
   })
@@ -103,6 +106,9 @@ function SetupContent() {
           body: JSON.stringify({
             name: formData.storeName,
             domain: formData.storeDomain,
+            country: formData.country,
+            currency: formData.currency,
+            timezone: formData.timezone,
           }),
         })
         if (!storeRes.ok) {
@@ -207,6 +213,69 @@ function SetupContent() {
                   value={formData.storeDomain}
                   onChange={(e) => setFormData({ ...formData, storeDomain: e.target.value })}
                 />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label htmlFor="country" className="block text-xs sm:text-sm font-medium text-blue-200 mb-2">Country</label>
+                  <select
+                    id="country"
+                    required
+                    disabled={isLoading}
+                    className="input w-full bg-slate-800/40 border border-blue-700/50 text-white focus:border-blue-500/70 text-base rounded-lg px-4 py-3"
+                    value={formData.country}
+                    onChange={(e) => {
+                      const country = e.target.value as string
+                      const currencyMap: Record<string, string> = {
+                        IN: 'INR', US: 'USD', GB: 'GBP', EU: 'EUR', AE: 'AED',
+                        CA: 'CAD', AU: 'AUD', SGD: 'SGD',
+                      }
+                      const tzMap: Record<string, string> = {
+                        IN: 'Asia/Kolkata', US: 'America/New_York', GB: 'Europe/London', EU: 'Europe/Berlin',
+                        AE: 'Asia/Dubai', CA: 'America/Toronto', AU: 'Australia/Sydney', SGD: 'Asia/Singapore',
+                      }
+                      setFormData(prev => ({
+                        ...prev,
+                        country,
+                        currency: currencyMap[country] || 'INR',
+                        timezone: tzMap[country] || 'UTC',
+                      }))
+                    }}
+                  >
+                    <option value="IN">India (INR)</option>
+                    <option value="US">United States (USD)</option>
+                    <option value="GB">United Kingdom (GBP)</option>
+                    <option value="EU">European Union (EUR)</option>
+                    <option value="AE">United Arab Emirates (AED)</option>
+                    <option value="CA">Canada (CAD)</option>
+                    <option value="AU">Australia (AUD)</option>
+                    <option value="SG">Singapore (SGD)</option>
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="currency" className="block text-xs sm:text-sm font-medium text-blue-200 mb-2">Currency</label>
+                  <input
+                    id="currency"
+                    type="text"
+                    required
+                    disabled={isLoading}
+                    className="input w-full bg-slate-800/40 border border-blue-700/50 text-white focus:border-blue-500/70 text-base rounded-lg px-4 py-3"
+                    value={formData.currency}
+                    onChange={(e) => setFormData({ ...formData, currency: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="timezone" className="block text-xs sm:text-sm font-medium text-blue-200 mb-2">Timezone</label>
+                  <input
+                    id="timezone"
+                    type="text"
+                    required
+                    disabled={isLoading}
+                    className="input w-full bg-slate-800/40 border border-blue-700/50 text-white focus:border-blue-500/70 text-base rounded-lg px-4 py-3"
+                    value={formData.timezone}
+                    onChange={(e) => setFormData({ ...formData, timezone: e.target.value })}
+                  />
+                </div>
               </div>
             </>
           )}

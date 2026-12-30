@@ -36,6 +36,7 @@ model User {
   analytics     Analytics[]
   subscriptions Subscription[]
   apiKeys       ApiKey[]
+  legalAcceptances LegalAcceptance[]
 }
 
 model Account {
@@ -112,6 +113,7 @@ model Store {
   name                          String
   platform                      String // shopify, woocommerce, magento, bigcommerce, custom
   domain                        String
+  country                       String?   // ISO 3166-1 alpha-2 (IN, US, GB, EU, AE, ...). Additive: existing stores keep working without it.
   currency                      String    @default("USD")
   timezone                      String    @default("UTC")
   isActive                      Boolean   @default(true)
@@ -185,6 +187,7 @@ model Store {
   platformOrders             PlatformOrder[]
   webhookDeliveries          WebhookDelivery[]
   customerProductReminders   CustomerProductReminder[]
+  legalAcceptances           LegalAcceptance[]
 
   @@unique([userId, domain])
   @@index([userId])
@@ -2067,4 +2070,51 @@ model WebhookDelivery {
   @@unique([storeId, platform, eventId])
   @@index([platform, receivedAt])
   @@index([status, receivedAt])
+}
+
+// ── Legal acceptance tracking ────────────────────────────────────────────────
+// Tracks which merchant accepted which version of which legal document, and when.
+// Used for GDPR/CCPA/DPDP compliance: proves consent to terms, privacy policy,
+// DPA, and cookie policy. Additive — existing merchants are not forced to
+// re-accept unless a document version changes.
+model LegalAcceptance {
+  id           String   @id @default(cuid())
+  userId       String
+  storeId      String?
+  documentType String   // terms | privacy | dpa | cookie | acceptable-use
+  documentVersion String // e.g. "2.0", "2026-12-31"
+  acceptedAt   DateTime @default(now())
+  acceptedFrom String? // IP address
+  userAgent    String?
+
+  user  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  store Store?   @relation(fields: [storeId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, documentType, documentVersion])
+  @@index([userId])
+  @@index([storeId])
+  @@index([documentType, documentVersion])
+}
+
+// ── Cookie consent management ────────────────────────────────────────────────
+// Stores visitor cookie consent preferences for ePrivacy/GDPR compliance.
+// Keyed by a pseudonymous consentId (stored in a first-party cookie), never
+// by customer PII unless the visitor provides it. Additive — no existing
+// cookies or tracking behavior is changed.
+model CookieConsent {
+  id             String   @id @default(cuid())
+  consentId      String   @unique // Pseudonymous id stored in first-party cookie
+  essential      Boolean  @default(true)   // Always true — required for site function
+  analytics      Boolean  @default(false)  // Optional analytics cookies
+  marketing      Boolean  @default(false)  // Optional marketing cookies
+  functional     Boolean  @default(true)   // Required for site function
+  country        String?  // Detected or declared country (ISO 3166-1 alpha-2)
+  consentAt      DateTime @default(now()) // When consent was last given/updated
+  withdrawnAt    DateTime?  // When consent was withdrawn
+  userAgent      String?
+  ipHash         String?  // Hashed IP (not stored in plaintext)
+
+  @@index([consentId])
+  @@index([country])
+  @@index([consentAt])
 }

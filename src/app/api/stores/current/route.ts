@@ -101,6 +101,7 @@ export async function PATCH(request: NextRequest) {
     const updateData: Record<string, any> = {}
     if (data.name !== undefined) updateData.name = data.name
     if (data.domain !== undefined) updateData.domain = data.domain
+    if (data.country !== undefined) updateData.country = data.country
     if (data.timezone !== undefined) updateData.timezone = data.timezone
     if (data.currency !== undefined) updateData.currency = data.currency
     if (data.platform !== undefined) updateData.platform = data.platform
@@ -135,6 +136,7 @@ export async function PATCH(request: NextRequest) {
         id: true,
         name: true,
         domain: true,
+        country: true,
         timezone: true,
         currency: true,
         platform: true,

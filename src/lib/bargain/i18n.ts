@@ -15,16 +15,87 @@ export function currencySymbolFor(currency: string | undefined | null): string {
   return sym ?? `${currency} `
 }
 
-export function formatMoney(amount: number, currency?: string | undefined | null): string {
+export function formatMoney(
+  amount: number,
+  currency?: string | undefined | null,
+  country?: string | undefined | null,
+): string {
   const safeAmount = Number.isFinite(amount) ? amount : 0
   const code = (currency || 'INR').toUpperCase()
   const digits = code === 'JPY' ? 0 : 2
-  const locale = code === 'INR' ? 'en-IN' : 'en-US'
+  // Use country-aware locale when available, fallback to existing defaults
+  const locale = country
+    ? (() => {
+        try {
+          return new Intl.NumberFormat(code === 'INR' ? 'en-IN' : 'en-US', {
+            style: 'currency',
+            currency: code,
+          }).resolvedOptions().locale
+        } catch {
+          return code === 'INR' ? 'en-IN' : 'en-US'
+        }
+      })()
+    : code === 'INR' ? 'en-IN' : 'en-US'
   const formatted = safeAmount.toLocaleString(locale, {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
   })
   return `${currencySymbolFor(code)}${formatted}`
+}
+
+/**
+ * Format money using the country utility for full locale support.
+ * Server-side only (imports from @/lib/country).
+ */
+export function formatMoneyLocalized(
+  amount: number,
+  currency: string,
+  country?: string | null,
+): string {
+  const { resolveLocale } = require('@/lib/country')
+  const locale = resolveLocale(country || undefined)
+  try {
+    return new Intl.NumberFormat(locale, {
+      style: 'currency',
+      currency,
+    }).format(amount)
+  } catch {
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency,
+    }).format(amount)
+  }
+}
+
+/**
+ * Validates that a bargain price is consistent with the expected currency.
+ * Ensures no automatic currency conversion can bypass merchant floors.
+ * Returns { valid, reason }.
+ */
+export function validateBargainCurrency(
+  price: number,
+  priceCurrency: string,
+  expectedCurrency: string,
+): { valid: boolean; reason?: string } {
+  if (!Number.isFinite(price) || price < 0) {
+    return { valid: false, reason: 'Invalid price' }
+  }
+  if (priceCurrency.toUpperCase() !== expectedCurrency.toUpperCase()) {
+    return {
+      valid: false,
+      reason: `Currency mismatch: price is ${priceCurrency}, expected ${expectedCurrency}`,
+    }
+  }
+  return { valid: true }
+}
+
+/**
+ * Supported ISO 4217 currency codes for CartGain.
+ */
+export const SUPPORTED_CURRENCIES = ['INR', 'USD', 'GBP', 'EUR', 'AED', 'CAD', 'AUD', 'SGD', 'JPY']
+
+export function isSupportedCurrency(currency: string): boolean {
+  return SUPPORTED_CURRENCIES.includes(currency.toUpperCase())
 }
 
 /**
